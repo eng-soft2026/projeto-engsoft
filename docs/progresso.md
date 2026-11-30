@@ -10,11 +10,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 ## Open items
 
 - Media: BE-61 rechecks real `bytes`/`duration` of review media (as `validateStoredImage` does) and adds the `REVIEW` scope and videos. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
-- Schema part 3: doc 25 §14 onwards.
-- Media: BE-61 rechecks real `bytes`/`duration` of review media (as `validateStoredImage` does) and adds the `REVIEW` scope and videos. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers.
-- Schema part 3: doc 25 §13 onwards.
-- Media: BE-61 rechecks real `bytes`/`duration` of review media (as `validateStoredImage` does) and adds the `REVIEW` scope and videos. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
-- Schema part 3: doc 25 §15 onwards (§23 search tables done in DB-16).
+- Schema part 3: doc 25 §15 onwards (§21-23 done in DB-14, DB-15, DB-16).
 - DB-13 must add the FK `reservation_room.promotion_id → promotion(id)` `RESTRICT` (column and index exist since DB-06).
 - Rooms: extend `roomRepository.hasHistory` and `roomTypeRepository.hasRoomReferences` with blocks and reservations (price periods already count in `hasHistory`); warn on future reservations when blocking/deactivating (RN012, RN134); block type change with future reservations; deactivating a unit or type does not touch its rooms.
 - Public catalog: `rating` is a fixed `{ average: null, count: 0 }` until BE-60 adds reviews; `PUBLIC_HOTEL_FIELDS` in `hotel-repository.js` is the manager select (has CNPJ), not the public one.
