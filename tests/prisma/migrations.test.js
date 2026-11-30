@@ -571,6 +571,10 @@ describe("prisma migrations", () => {
             );
             expect(sql).toContain(
                 "ALTER TABLE `reservation_room_night` ADD CONSTRAINT `reservation_room_night_price_check` CHECK (`applied_price` >= 0);",
+            );
+        });
+    });
+
     describe("job_execution (doc 25 §22, doc 24)", () => {
         it("stores the job type, optional reference, payload, attempts and correlation id", () => {
             const body = readTableBody("job_execution");
