@@ -467,6 +467,10 @@ describe("prisma migrations", () => {
             );
             expect(sql).toContain(
                 "ALTER TABLE `email_delivery` ADD CONSTRAINT `email_delivery_attempt_count_check` CHECK (`status` <> 'SENT' OR `attempt_count` >= 1);",
+            );
+        });
+    });
+
     describe("job_execution (doc 25 §22, doc 24)", () => {
         it("stores the job type, optional reference, payload, attempts and correlation id", () => {
             const body = readTableBody("job_execution");

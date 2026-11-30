@@ -43,6 +43,8 @@ enum EmailDeliveryStatus {
     PENDING
     SENT
     FAILED
+}
+
 enum JobExecutionStatus {
     PENDING
     PROCESSING
@@ -652,6 +654,8 @@ model EmailDelivery {
     @@index([notificationId])
     @@index([status, createdAt])
     @@map("email_delivery")
+}
+
 model JobExecution {
     id            String             @id @default(uuid()) @db.Char(36)
     type          String             @db.VarChar(50)
