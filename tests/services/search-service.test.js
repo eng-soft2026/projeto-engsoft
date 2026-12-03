@@ -1,0 +1,228 @@
+import { describe, expect, it, vi } from "vitest";
+import { Decimal } from "../../src/generated/prisma/internal/prismaNamespace.ts";
+import { ERROR_CODES, ValidationError } from "../../src/lib/errors.js";
+import {
+    canHostParty,
+    createSearchService,
+} from "../../src/services/search-service.js";
+import { createFakeClock } from "../helpers/factories/fake-clock.js";
+
+const NOW = "2026-12-02T15:00:00.000Z";
+
+function buildRooms(...capacities) {
+    return capacities.map((maxGuests, index) => ({
+        id: `room-${index + 1}`,
+        roomType: { maxGuests },
+    }));
+}
+
+function buildUnit(id, rooms = buildRooms(2)) {
+    return {
+        id,
+        name: `Unidade ${id}`,
+        hotel: { id: `hotel-${id}`, name: `Hotel ${id}`, category: "Pousada" },
+        address: {
+            neighborhood: "Centro",
+            city: "Santos",
+            state: "SP",
+            latitude: new Decimal("-23.960833"),
+            longitude: null,
+        },
+        images: [{ url: `https://img/${id}.jpg`, width: 800, height: 600 }],
+        rooms,
+    };
+}
+
+const DEFAULT_QUERY = Object.freeze({
+    adults: 1,
+    children: 0,
+    rooms: 1,
+});
+
+function createService(units = [buildUnit("a")], overrides = {}) {
+    const searchRepository = {
+        findCandidateUnits: vi.fn().mockResolvedValue(units),
+    };
+    const availabilityService = { assertBookableDates: vi.fn() };
+    const clock = createFakeClock(NOW);
+    const service = createSearchService({
+        searchRepository,
+        availabilityService,
+        clock: clock.now,
+        ...overrides,
+    });
+    return { service, searchRepository, availabilityService };
+}
+
+describe("canHostParty", () => {
+    it.each([
+        ["one room for two", [2], { roomCount: 1, guests: 2 }, true],
+        ["one room too small", [2], { roomCount: 1, guests: 3 }, false],
+        ["fewer rooms than asked", [4], { roomCount: 2, guests: 2 }, false],
+        [
+            "the largest rooms together",
+            [1, 4, 2],
+            { roomCount: 2, guests: 6 },
+            true,
+        ],
+        [
+            "the largest rooms still too small",
+            [1, 4, 2],
+            { roomCount: 2, guests: 7 },
+            false,
+        ],
+    ])("%s", (name, capacities, party, expected) => {
+        expect(canHostParty(buildRooms(...capacities), party)).toBe(expected);
+    });
+});
+
+describe("SearchService.search", () => {
+    it("passes the text filters without dates and presents unit cards", async () => {
+        const { service, searchRepository, availabilityService } =
+            createService();
+
+        const result = await service.search({
+            ...DEFAULT_QUERY,
+            q: "Mar",
+            city: "Santos",
+            state: "SP",
+            neighborhood: "Centro",
+        });
+
+        expect(searchRepository.findCandidateUnits).toHaveBeenCalledWith(
+            { q: "Mar", city: "Santos", state: "SP", neighborhood: "Centro" },
+            null,
+        );
+        expect(availabilityService.assertBookableDates).not.toHaveBeenCalled();
+        expect(result).toEqual({
+            items: [
+                {
+                    unitId: "a",
+                    unitName: "Unidade a",
+                    hotel: {
+                        id: "hotel-a",
+                        name: "Hotel a",
+                        category: "Pousada",
+                    },
+                    location: {
+                        neighborhood: "Centro",
+                        city: "Santos",
+                        state: "SP",
+                        latitude: "-23.960833",
+                        longitude: null,
+                    },
+                    coverImage: {
+                        url: "https://img/a.jpg",
+                        width: 800,
+                        height: 600,
+                    },
+                    availableRoomCount: 1,
+                    rating: { average: null, count: 0 },
+                },
+            ],
+            page: 1,
+            pageSize: 20,
+            total: 1,
+        });
+    });
+
+    it("checks the dates and searches only free rooms of the stay", async () => {
+        const { service, searchRepository, availabilityService } =
+            createService();
+
+        await service.search({
+            ...DEFAULT_QUERY,
+            checkIn: "2026-12-10",
+            checkOut: "2026-12-12",
+        });
+
+        expect(availabilityService.assertBookableDates).toHaveBeenCalledWith({
+            checkIn: "2026-12-10",
+            checkOut: "2026-12-12",
+        });
+        expect(searchRepository.findCandidateUnits).toHaveBeenCalledWith(
+            {},
+            {
+                range: {
+                    checkIn: new Date("2026-12-10T00:00:00.000Z"),
+                    checkOut: new Date("2026-12-12T00:00:00.000Z"),
+                },
+                now: new Date(NOW),
+            },
+        );
+    });
+
+    it("stops on invalid dates before reading the database", async () => {
+        const { service, searchRepository } = createService(undefined, {
+            availabilityService: {
+                assertBookableDates: () => {
+                    throw new ValidationError(
+                        "invalid",
+                        ERROR_CODES.INVALID_BOOKING_PERIOD,
+                    );
+                },
+            },
+        });
+
+        await expect(
+            service.search({
+                ...DEFAULT_QUERY,
+                checkIn: "2028-12-10",
+                checkOut: "2028-12-12",
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.INVALID_BOOKING_PERIOD });
+        expect(searchRepository.findCandidateUnits).not.toHaveBeenCalled();
+    });
+
+    it("drops units that cannot host the guests in the asked rooms", async () => {
+        const { service } = createService([
+            buildUnit("small", buildRooms(2)),
+            buildUnit("two-rooms", buildRooms(2, 2)),
+            buildUnit("empty", []),
+        ]);
+
+        const result = await service.search({
+            adults: 3,
+            children: 1,
+            rooms: 2,
+        });
+
+        expect(result.items.map((item) => item.unitId)).toEqual(["two-rooms"]);
+        expect(result.total).toBe(1);
+    });
+
+    it("counts children as guests", async () => {
+        const { service } = createService([buildUnit("a", buildRooms(2))]);
+
+        const result = await service.search({
+            adults: 2,
+            children: 1,
+            rooms: 1,
+        });
+
+        expect(result.total).toBe(0);
+    });
+
+    it("paginates after filtering", async () => {
+        const units = ["a", "b", "c", "d", "e"].map((id) => buildUnit(id));
+        const { service } = createService(units);
+
+        const result = await service.search(DEFAULT_QUERY, {
+            page: 2,
+            pageSize: 2,
+        });
+
+        expect(result.items.map((item) => item.unitId)).toEqual(["c", "d"]);
+        expect(result).toMatchObject({ page: 2, pageSize: 2, total: 5 });
+    });
+
+    it("returns a null cover and location when missing", async () => {
+        const unit = { ...buildUnit("a"), images: [], address: null };
+        const { service } = createService([unit]);
+
+        const [card] = (await service.search(DEFAULT_QUERY)).items;
+
+        expect(card.coverImage).toBeNull();
+        expect(card.location).toBeNull();
+    });
+});
