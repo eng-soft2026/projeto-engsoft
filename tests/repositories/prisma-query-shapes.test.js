@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createTransactionRunner } from "../../src/lib/transaction.js";
 import { createAmenityRepository } from "../../src/repositories/amenity-repository.js";
+import { createAvailabilityRepository } from "../../src/repositories/availability-repository.js";
 import { createAuditLogRepository } from "../../src/repositories/audit-log-repository.js";
 import { createHotelAcceptanceRepository } from "../../src/repositories/hotel-acceptance-repository.js";
 import { createHotelImageRepository } from "../../src/repositories/hotel-image-repository.js";
@@ -66,6 +67,13 @@ const hotelImages = createHotelImageRepository(() => prisma);
 const unitImages = createUnitImageRepository(() => prisma);
 const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
+const availability = createAvailabilityRepository(() => prisma);
+
+const STAY = {
+    checkIn: new Date("2026-12-10T00:00:00.000Z"),
+    checkOut: new Date("2026-12-12T00:00:00.000Z"),
+};
+const AVAILABILITY_OPTIONS = { now: new Date("2026-12-02T15:00:00.000Z") };
 
 const NEW_HOTEL_IMAGE = {
     hotelId: ID,
@@ -543,6 +551,43 @@ const QUERIES = [
         "publicCatalog.findPublishedRoom",
         () => publicCatalog.findPublishedRoom(ID),
     ],
+    ["availability.findPublicUnit", () => availability.findPublicUnit(ID)],
+    [
+        "availability.findUnavailableRoomIds by unit",
+        () =>
+            availability.findUnavailableRoomIds(
+                { unitId: ID },
+                STAY,
+                AVAILABILITY_OPTIONS,
+            ),
+    ],
+    [
+        "availability.findUnavailableRoomIds by hotel",
+        () =>
+            availability.findUnavailableRoomIds(
+                { hotelId: ID },
+                STAY,
+                AVAILABILITY_OPTIONS,
+            ),
+    ],
+    [
+        "availability.findUnavailableRoomIds by rooms excluding a reservation",
+        () =>
+            availability.findUnavailableRoomIds({ roomIds: [ID] }, STAY, {
+                ...AVAILABILITY_OPTIONS,
+                excludeReservationId: ID,
+            }),
+    ],
+    [
+        "availability.findAvailableRooms",
+        () =>
+            availability.findAvailableRooms(
+                { unitId: ID, guests: 2 },
+                STAY,
+                AVAILABILITY_OPTIONS,
+            ),
+    ],
+    ["availability.lockRooms", () => availability.lockRooms([ID], prisma)],
     [
         "$transaction with a callback",
         () =>

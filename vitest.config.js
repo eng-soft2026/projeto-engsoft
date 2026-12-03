@@ -32,7 +32,6 @@ export const COVERAGE_THRESHOLDS = {
 
 export default defineConfig({
     test: {
-        passWithNoTests: true,
         coverage: {
             provider: "v8",
             include: ["src/**/*.{js,jsx,mjs}"],

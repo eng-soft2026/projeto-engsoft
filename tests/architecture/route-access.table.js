@@ -94,6 +94,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             access: "authjs",
         },
         {
+            path: "/api/availability",
+            method: "GET",
+            access: "public",
+            resourceAccess:
+                "Only an active unit of a published hotel; anything else answers 404.",
+        },
+        {
             path: "/api/health",
             method: "GET",
             access: "public",

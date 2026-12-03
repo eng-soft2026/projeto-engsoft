@@ -28,6 +28,8 @@ TTL:
 
 O hold deverá guardar contexto mínimo necessário para identificar usuário, quarto, período e tentativa.
 
+A disponibilidade lê o hold no MySQL: item de reserva `PENDING_PAYMENT` com `reservation.hold_expires_at` no futuro. A chave Redis é só apoio e nunca decide disponibilidade. A confirmação revalida com `availabilityService.assertRoomsAvailable`, que trava os quartos (`FOR UPDATE`, em ordem de id) na transação e ignora o hold da própria reserva.
+
 ## Cache sugerido
 
 ```text

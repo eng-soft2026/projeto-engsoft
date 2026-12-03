@@ -4,7 +4,6 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 
 ## Tooling gaps
 
-- Vitest runs with `passWithNoTests`; remove once availability tests exist (doc 16).
 - `src/domain/` is legacy (Portuguese names, 2 spaces); migrate into `src/modules/` when touched.
 
 ## Open items
@@ -29,6 +28,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 - Add `global-error.jsx`.
 - Product questions: RN120 blocks any edit of a published hotel (also amenities, acceptances, policies); can a MANAGER book as customer (unique CPF, one role); require `currentPassword` for e-mail change; admin moderation of manager amenities.
 - Admin user management: use `auditLogger.recordAdminAction`, add `USER` to `AUDIT_ENTITY_TYPES`.
+- Availability: RN072 (room back 1 h after a cancellation) needs `RESERVATION_ROOM.cancelled_at` (cancellation BE); block creation must lock the rooms like `assertRoomsAvailable`; the Redis hold key (doc 11) is not read, only the MySQL hold.
 
 ## Decisions log
 
@@ -73,3 +73,4 @@ One line per decision not recorded in the spec or `CLAUDE.md`: date, decision, w
 - 2026-12-02: QA-07: e2e checks state with no UI (audit log) through Prisma on the `_test` DB (`e2e/support/database.js`); unique names per run, so reruns need no reset.
 - 2026-11-11: DB-16: search tables keyed by `unit_id` as doc 25 §23/§27 (the issue said hotel); `search_id` FKs stay `RESTRICT`, so BE-33 nulls `search_id` in impressions/clicks before pruning history past 10 per user.
 - 2026-11-11: FE-30: `/admin/hotels` opens on `UNDER_REVIEW`; filters are links (`?status=`, `ALL` = no status sent to the API), invalid status/page fall back to the defaults; items have no link until FE-31 adds the detail page.
+- 2026-12-02: BE-22: an active hold is `RESERVATION_ROOM` `PENDING_PAYMENT` with `reservation.hold_expires_at > now` (MySQL, never Redis); a room is unavailable when not `AVAILABLE`, inactive or of an inactive type. `GET /api/availability` is public; RN020 (1 h notice) is left to checkout. `assertRoomsAvailable` locks rooms by id order (`FOR UPDATE`) and takes `excludeReservationId` for the caller's own hold.

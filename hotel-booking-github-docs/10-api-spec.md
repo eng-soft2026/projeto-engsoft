@@ -289,6 +289,8 @@ GET /api/search
 GET /api/availability
 ```
 
+- `GET /api/availability?unitId&checkIn&checkOut&guests` (público): datas `AAAA-MM-DD`, check-out depois do check-in, check-in de hoje (`America/Sao_Paulo`) até 1 ano à frente (`400 INVALID_BOOKING_PERIOD`), `guests` de 1 a 50 (padrão 1). Unidade fora do catálogo público: `404 UNIT_NOT_FOUND`. Responde `data: { unitId, checkIn, checkOut, guests, rooms }`, quartos livres por número (`id`, `number`, `floor`, `isAccessible`, `roomType { id, name, maxGuests }`), sem preço até a BE-40. Ocupa o quarto: status diferente de `AVAILABLE`, quarto ou tipo inativo, `ROOM_BLOCK` ou `UNIT_BLOCK` sobreposto, item de reserva `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo sobreposto (doc 11).
+
 ### Reservation
 
 ```text
