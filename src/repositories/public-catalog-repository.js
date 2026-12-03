@@ -7,7 +7,7 @@ const PUBLISHED_HOTEL_WHERE = Object.freeze({
     isActive: true,
 });
 
-const PUBLIC_UNIT_WHERE = Object.freeze({
+export const PUBLIC_UNIT_WHERE = Object.freeze({
     isActive: true,
     hotel: PUBLISHED_HOTEL_WHERE,
 });

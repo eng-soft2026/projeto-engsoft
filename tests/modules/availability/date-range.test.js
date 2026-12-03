@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { hasDateConflict } from "../../../src/modules/availability/date-range.js";
+import {
+    buildOverlapWhere,
+    hasDateConflict,
+} from "../../../src/modules/availability/date-range.js";
 
 const range = (checkIn, checkOut) => ({
     checkIn: new Date(checkIn),
@@ -41,5 +44,25 @@ describe("hasDateConflict (RN037)", () => {
         const second = range("2026-11-01", "2026-11-03");
 
         expect(hasDateConflict(first, second)).toBe(false);
+    });
+});
+
+describe("buildOverlapWhere", () => {
+    it("builds the half-open conflict condition on block fields", () => {
+        const stay = range("2026-10-10", "2026-10-12");
+
+        expect(buildOverlapWhere(stay)).toEqual({
+            startAt: { lt: stay.checkOut },
+            endAt: { gt: stay.checkIn },
+        });
+    });
+
+    it("builds the same condition on reservation fields", () => {
+        const stay = range("2026-10-10", "2026-10-12");
+
+        expect(buildOverlapWhere(stay, "checkIn", "checkOut")).toEqual({
+            checkIn: { lt: stay.checkOut },
+            checkOut: { gt: stay.checkIn },
+        });
     });
 });
