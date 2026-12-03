@@ -100,6 +100,15 @@ describe("resolveNightPrice (period > room > type)", () => {
         expect(resolved.source).toBe(source);
     });
 
+    it("falls back to the type price without periods or room price fields", () => {
+        const resolved = resolveNightPrice("2026-12-10", {
+            roomTypePrice: "180.00",
+        });
+
+        expect(resolved.price.toFixed(2)).toBe("180.00");
+        expect(resolved.source).toBe(PRICE_SOURCES.ROOM_TYPE);
+    });
+
     it("uses the type price as base when the room has no own price", () => {
         expect(resolveBasePrice(buildRoom()).source).toBe(
             PRICE_SOURCES.ROOM_TYPE,
@@ -235,6 +244,17 @@ describe("calculateRoomQuote", () => {
             expect(quote.grossAmount).toBe(gross);
         },
     );
+
+    it("treats a promotion without discount amount as no discount", () => {
+        const quote = calculateRoomQuote(
+            buildRoom({ roomTypePrice: "100.00" }),
+            ["2026-12-10"],
+            () => ({ promotion: null }),
+        );
+
+        expect(quote.discountAmount).toBe("0.00");
+        expect(quote.grossAmount).toBe("100.00");
+    });
 
     it("has no promotion by default", () => {
         expect(applyNoPromotion()).toMatchObject({ promotion: null });
