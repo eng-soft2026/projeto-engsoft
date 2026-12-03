@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     createDecimalPattern,
+    floorToCents,
     formatDecimal,
     toDecimalString,
 } from "../../src/utils/money.js";
@@ -33,5 +34,14 @@ describe("createDecimalPattern", () => {
         expect(pattern.test("1000")).toBe(false);
         expect(pattern.test("9.999")).toBe(false);
         expect(pattern.test("-1")).toBe(false);
+    });
+});
+
+describe("floorToCents", () => {
+    it("always rounds down to 2 places", () => {
+        expect(floorToCents("12.349").toString()).toBe("12.34");
+        expect(floorToCents("12.341").toString()).toBe("12.34");
+        expect(floorToCents("0.009").toString()).toBe("0");
+        expect(floorToCents("10").toString()).toBe("10");
     });
 });
