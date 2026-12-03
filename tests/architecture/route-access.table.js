@@ -265,6 +265,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             resourceAccess: "Only an authorized manager may create a unit.",
         },
         {
+            path: "/api/blocks/:id",
+            method: "DELETE",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Owner or additional manager of the block's hotel, DRAFT or PUBLISHED; others get 404.",
+        },
+        {
             path: "/api/geocoding/resolve-address",
             method: "POST",
             access: "roles",
@@ -408,6 +416,21 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only an authorized manager, in DRAFT and on an active type, may remove a room type photo.",
         },
         {
+            path: "/api/rooms/:id/blocks",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER", "ADMIN"],
+            resourceAccess: "MANAGER: room's hotel; ADMIN: global read.",
+        },
+        {
+            path: "/api/rooms/:id/blocks",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Owner or additional manager of the room's hotel, DRAFT or PUBLISHED.",
+        },
+        {
             path: "/api/rooms/:id",
             method: "GET",
             access: "roles",
@@ -456,6 +479,21 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             roles: ["MANAGER"],
             resourceAccess:
                 "Only an authorized manager may add a price period to an active room.",
+        },
+        {
+            path: "/api/units/:id/blocks",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER", "ADMIN"],
+            resourceAccess: "MANAGER: unit's hotel; ADMIN: global read.",
+        },
+        {
+            path: "/api/units/:id/blocks",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Owner or additional manager of the unit's hotel, DRAFT or PUBLISHED.",
         },
         {
             path: "/api/units/:id",

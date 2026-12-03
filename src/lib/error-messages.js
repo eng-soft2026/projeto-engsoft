@@ -71,6 +71,12 @@ export const ERROR_MESSAGES = Object.freeze({
         "Períodos já iniciados não podem ser alterados nem excluídos.",
     [ERROR_CODES.GEOCODING_NOT_FOUND]:
         "Não encontramos esse endereço no mapa. Confira os dados.",
+    [ERROR_CODES.BLOCK_NOT_FOUND]: "Bloqueio não encontrado.",
+    [ERROR_CODES.BLOCK_OVERLAP]: "Já existe um bloqueio nessas datas.",
+    [ERROR_CODES.BLOCK_CONFLICTS_WITH_RESERVATION]:
+        "Há reservas no período. Cancele-as antes de bloquear.",
+    [ERROR_CODES.BLOCK_PAST]:
+        "Bloqueios já encerrados não podem ser excluídos.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

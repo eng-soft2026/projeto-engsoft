@@ -17,6 +17,9 @@ import * as hotelPolicies from "../../../src/app/api/hotels/[id]/policies/route.
 import * as hotelRoomTypes from "../../../src/app/api/hotels/[id]/room-types/route.js";
 import * as hotelSubmitReview from "../../../src/app/api/hotels/[id]/submit-review/route.js";
 import * as hotelUnits from "../../../src/app/api/hotels/[id]/units/route.js";
+import * as blocks from "../../../src/app/api/blocks/[id]/route.js";
+import * as roomBlocks from "../../../src/app/api/rooms/[id]/blocks/route.js";
+import * as unitBlocks from "../../../src/app/api/units/[id]/blocks/route.js";
 import * as geocodingResolveAddress from "../../../src/app/api/geocoding/resolve-address/route.js";
 import * as media from "../../../src/app/api/media/[id]/route.js";
 import * as mediaSignUpload from "../../../src/app/api/media/sign-upload/route.js";
@@ -61,6 +64,9 @@ vi.mock("../../../src/services/amenity-association-service.js", () => ({
 }));
 vi.mock("../../../src/services/amenity-service.js", () => ({
     amenityService: service,
+}));
+vi.mock("../../../src/services/availability-block-service.js", () => ({
+    availabilityBlockService: service,
 }));
 vi.mock("../../../src/services/hotel-image-service.js", () => ({
     hotelImageService: service,
@@ -109,6 +115,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/admin/hotels/:id/request-changes", adminHotelActionsRequestChanges],
     ["/api/admin/hotels/:id/unblock", adminHotelActionsUnblock],
     ["/api/amenities", amenities],
+    ["/api/blocks/:id", blocks],
     ["/api/hotels", hotels],
     ["/api/hotels/:id", hotel],
     ["/api/hotels/:id/acceptances", hotelAcceptances],
@@ -132,9 +139,11 @@ const ROUTE_HANDLERS = new Map([
     ["/api/room-types/:id/images/:imageId", roomTypeImage],
     ["/api/rooms/:id", rooms],
     ["/api/rooms/:id/amenities", roomAmenities],
+    ["/api/rooms/:id/blocks", roomBlocks],
     ["/api/rooms/:id/price-periods", roomPricePeriods],
     ["/api/units/:id", units],
     ["/api/units/:id/amenities", unitAmenities],
+    ["/api/units/:id/blocks", unitBlocks],
     ["/api/units/:id/location", unitLocation],
     ["/api/units/:id/images", unitImages],
     ["/api/units/:id/images/:imageId", unitImage],
@@ -213,7 +222,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(64);
+        expect(PROTECTED_ROUTES).toHaveLength(69);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
