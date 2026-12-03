@@ -30,6 +30,9 @@ function createFakePrisma() {
         roomPricePeriod: {
             count: vi.fn(async () => 0),
         },
+        roomBlock: {
+            count: vi.fn(async () => 0),
+        },
     };
 }
 
@@ -143,6 +146,15 @@ describe("roomRepository", () => {
 
         await expect(repository.hasHistory("room-1")).resolves.toBe(true);
         expect(prisma.roomPricePeriod.count).toHaveBeenCalledWith({
+            where: { roomId: "room-1" },
+        });
+    });
+
+    it("hasHistory is true when the room has a block", async () => {
+        prisma.roomBlock.count.mockResolvedValue(1);
+
+        await expect(repository.hasHistory("room-1")).resolves.toBe(true);
+        expect(prisma.roomBlock.count).toHaveBeenCalledWith({
             where: { roomId: "room-1" },
         });
     });

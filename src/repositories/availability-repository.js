@@ -22,7 +22,11 @@ function buildScopeWhere({ unitId, hotelId, roomIds }) {
     return { unit: { hotelId } };
 }
 
-function buildOccupyingReservationWhere(range, now, excludeReservationId) {
+export function buildOccupyingReservationWhere(
+    range,
+    now,
+    excludeReservationId,
+) {
     const where = {
         reservation: buildOverlapWhere(range, "checkIn", "checkOut"),
         OR: [
