@@ -117,7 +117,11 @@ export function createAvailabilityService({
         }
     }
 
-    return Object.freeze({ listAvailableRooms, assertRoomsAvailable });
+    return Object.freeze({
+        assertBookableDates,
+        listAvailableRooms,
+        assertRoomsAvailable,
+    });
 }
 
 export const availabilityService = createAvailabilityService();
