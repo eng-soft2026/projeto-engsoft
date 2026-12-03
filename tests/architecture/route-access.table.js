@@ -340,6 +340,22 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only an active unit of a published hotel; anything else answers 404.",
         },
         {
+            path: "/api/reservation-holds",
+            method: "POST",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Any customer may hold public rooms; the hold belongs to its creator.",
+        },
+        {
+            path: "/api/reservation-holds/:id",
+            method: "DELETE",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Only the customer who created the hold may release it; others get 404.",
+        },
+        {
             path: "/api/room-types/:id",
             method: "GET",
             access: "roles",

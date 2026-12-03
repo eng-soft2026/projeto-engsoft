@@ -552,6 +552,7 @@ const QUERIES = [
         () => publicCatalog.findPublishedRoom(ID),
     ],
     ["availability.findPublicUnit", () => availability.findPublicUnit(ID)],
+    ["availability.findPublicRooms", () => availability.findPublicRooms([ID])],
     [
         "availability.findUnavailableRoomIds by unit",
         () =>
