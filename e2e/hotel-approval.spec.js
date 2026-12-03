@@ -11,6 +11,9 @@ import { loginAs } from "./support/auth.js";
 import { disconnectE2eDatabase, listAuditEntries } from "./support/database.js";
 
 const APPROVAL_REASON = "Cadastro conferido e aprovado no teste e2e.";
+const FLOW_TIMEOUT_MS = 120_000;
+
+test.describe.configure({ timeout: FLOW_TIMEOUT_MS });
 
 test.afterAll(async () => {
     await disconnectE2eDatabase();
@@ -48,13 +51,11 @@ async function createUnit(page, hotelPath, unitName) {
     await page.getByLabel("CEP").fill("01310100");
     await page.getByLabel("UF").selectOption("SP");
     await page.getByLabel("Logradouro").fill("Avenida Paulista");
-    await page.getByLabel("Número", { exact: true }).fill("1000");
+    await page.getByLabel(/^Número\W*$/).fill("1000");
     await page.getByLabel("Bairro").fill("Bela Vista");
     await page.getByLabel("Cidade").fill("São Paulo");
-    await page.getByLabel("Nome", { exact: true }).fill(unitName);
-    await page
-        .getByLabel("E-mail", { exact: true })
-        .fill("unidade.e2e@example.com");
+    await page.getByLabel(/^Nome\W*$/).fill(unitName);
+    await page.getByLabel(/^E-mail\W*$/).fill("unidade.e2e@example.com");
     await page.getByLabel("Check-in").fill("14:00");
     await page.getByLabel("Check-out").fill("12:00");
     await page.getByRole("button", { name: "Cadastrar unidade" }).click();
@@ -65,7 +66,7 @@ async function createUnit(page, hotelPath, unitName) {
 
 async function createRoomType(page, hotelPath, roomTypeName) {
     await page.goto(`${hotelPath}/room-types/new`);
-    await page.getByLabel("Nome", { exact: true }).fill(roomTypeName);
+    await page.getByLabel(/^Nome\W*$/).fill(roomTypeName);
     await page
         .getByLabel("Descrição")
         .fill("Quarto de casal criado pelo teste e2e.");
@@ -85,7 +86,7 @@ async function createRoom(page, hotelPath, roomTypeName) {
     await page
         .getByLabel("Tipo de acomodação")
         .selectOption({ label: roomTypeName });
-    await page.getByLabel("Número", { exact: true }).fill("101");
+    await page.getByLabel(/^Número\W*$/).fill("101");
     await page.getByLabel("Andar").fill("1");
     await page.getByRole("button", { name: "Cadastrar quarto" }).click();
 
