@@ -610,9 +610,9 @@ describe("prisma migrations", () => {
             );
         });
 
-        it("pairs the cancellation author and reason with the cancellation date", () => {
+        it("requires the cancellation date when a reason is stored", () => {
             expect(readAllMigrationsSql()).toContain(
-                "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_cancellation_check` CHECK ((`cancelled_by_user_id` IS NULL AND `cancellation_reason` IS NULL) OR (`cancelled_by_user_id` IS NOT NULL AND `cancellation_reason` IS NOT NULL AND `cancelled_at` IS NOT NULL));",
+                "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_cancellation_check` CHECK (`cancellation_reason` IS NULL OR `cancelled_at` IS NOT NULL);",
             );
         });
     });

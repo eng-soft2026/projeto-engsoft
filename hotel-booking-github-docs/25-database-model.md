@@ -634,7 +634,7 @@ COMPLETED
 NO_SHOW
 ```
 
-`cancelled_at`, `cancellation_reason` (até 1000) e `cancelled_by_user_id` (cliente ou gestor que cancelou, `RESTRICT`) registram o cancelamento do quarto; autor e motivo andam juntos e exigem `cancelled_at` (CHECK). Um cancelamento sem autor (expiração do hold) pode gravar só `cancelled_at`.
+`cancelled_at`, `cancellation_reason` (até 1000) e `cancelled_by_user_id` (cliente ou gestor que cancelou, `RESTRICT`) registram o cancelamento do quarto; motivo exige `cancelled_at` (CHECK; o MySQL não aceita em CHECK uma coluna de FK com ação referencial, então o serviço grava autor e motivo juntos). Um cancelamento sem autor (expiração do hold) pode gravar só `cancelled_at`.
 
 Cálculo do item (RN111, ver `12-payments-and-billing.md`):
 
