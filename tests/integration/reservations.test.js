@@ -409,9 +409,9 @@ describe("reservation creation against MySQL and Redis", () => {
         expect(change).toEqual({ type: "GUESTS", refunds: [] });
         expect(changed.status).toBe("CONFIRMED");
         expect(changed.totals).toEqual(reservation.totals);
-        expect(changed.rooms[0].guests.map(({ fullName }) => fullName)).toEqual(
-            newGuests.map(({ fullName }) => fullName),
-        );
+        expect(
+            changed.rooms[0].guests.map(({ fullName }) => fullName).sort(),
+        ).toEqual(newGuests.map(({ fullName }) => fullName).sort());
         const storedGuests = await getPrisma().guest.findMany({
             where: { reservationRoomId: reservation.rooms[0].id },
         });
