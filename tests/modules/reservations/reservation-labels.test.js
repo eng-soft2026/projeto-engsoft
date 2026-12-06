@@ -8,6 +8,7 @@ import {
     EXPIRED_HOLD_LABEL,
     formatDateTime,
     formatRoomCount,
+    getReservationRoomStatusLabel,
     getReservationStatusLabel,
     getReservationStatusTone,
     isReservationActive,
@@ -54,6 +55,35 @@ describe("reservation status labels", () => {
         );
         expect(isReservationActive(active, NOW)).toBe(true);
         expect(isReservationActive(expired, NOW)).toBe(false);
+    });
+});
+
+describe("unknown and room statuses", () => {
+    it("falls back to the raw status with a neutral tone", () => {
+        const reservation = { status: "ARCHIVED", holdExpiresAt: null };
+
+        expect(getReservationStatusLabel(reservation, NOW)).toBe("ARCHIVED");
+        expect(getReservationStatusTone(reservation, NOW)).toBe("neutral");
+        expect(getReservationRoomStatusLabel("ARCHIVED")).toBe("ARCHIVED");
+    });
+
+    it("gives an expired hold a neutral tone", () => {
+        const expired = {
+            status: RESERVATION_STATUSES.PENDING_PAYMENT,
+            holdExpiresAt: "2026-12-06T14:00:00.000Z",
+        };
+
+        expect(getReservationStatusTone(expired, NOW)).toBe("neutral");
+    });
+
+    it.each([
+        ["PENDING_PAYMENT", "Aguardando pagamento"],
+        ["CONFIRMED", "Confirmado"],
+        ["CANCELLED", "Cancelado"],
+        ["COMPLETED", "Concluído"],
+        ["NO_SHOW", "Não comparecimento"],
+    ])("labels the room status %s", (status, label) => {
+        expect(getReservationRoomStatusLabel(status)).toBe(label);
     });
 });
 

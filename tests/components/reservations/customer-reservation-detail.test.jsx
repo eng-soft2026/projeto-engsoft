@@ -106,6 +106,41 @@ describe("CustomerReservationDetail", () => {
         ).toHaveAttribute("href", "/reservations?tab=upcoming");
     });
 
+    it("tells when a room has no guests", () => {
+        const reservation = buildDetail({});
+        reservation.rooms[0].guests = [];
+
+        render(
+            <CustomerReservationDetail reservation={reservation} now={NOW} />,
+        );
+
+        expect(
+            screen.getByText("Nenhum hóspede informado."),
+        ).toBeInTheDocument();
+    });
+
+    it("still shows a reservation whose unit can no longer be loaded", () => {
+        const reservation = buildDetail({
+            unit: null,
+            hotel: null,
+            cancellationPolicy: null,
+        });
+
+        render(
+            <CustomerReservationDetail reservation={reservation} now={NOW} />,
+        );
+
+        expect(
+            screen.getByRole("heading", { level: 1, name: "Reserva" }),
+        ).toBeInTheDocument();
+        expect(screen.getByText("Código ABCD2345")).toBeInTheDocument();
+        expect(screen.getByText("10/12/2026")).toBeInTheDocument();
+        expect(screen.getByText("12/12/2026")).toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Política de cancelamento" }),
+        ).not.toBeInTheDocument();
+    });
+
     it("shows a discount when there is one", () => {
         const reservation = buildDetail({
             totals: {

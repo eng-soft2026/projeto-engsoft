@@ -102,6 +102,23 @@ describe("CustomerReservationList", () => {
         ).toBeInTheDocument();
     });
 
+    it("names a reservation without a unit as an unavailable hotel", () => {
+        render(
+            <CustomerReservationList
+                items={[buildSummary({ unit: null, hotel: null })]}
+                tab="past"
+                page={1}
+                pageSize={20}
+                total={1}
+                now={NOW}
+            />,
+        );
+
+        expect(
+            screen.getByRole("link", { name: "Hotel indisponível" }),
+        ).toBeInTheDocument();
+    });
+
     it("keeps the tab in the pagination links", () => {
         render(
             <CustomerReservationList
