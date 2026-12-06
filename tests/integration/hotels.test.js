@@ -248,7 +248,11 @@ describe("hotel lifecycle against MySQL", () => {
         await hotelService.approveHotel(admin, hotel.id, { reason: "Ok." });
         await hotelService.blockHotel(admin, hotel.id, { reason: "Fraude." });
 
-        expect(Object.keys(auditLogRepository)).toEqual(["create"]);
+        expect(Object.keys(auditLogRepository)).toEqual([
+            "create",
+            "listForAdmin",
+            "countForAdmin",
+        ]);
         const rows = await listAuditRows(hotel.id);
         expect(rows).toHaveLength(2);
         expect(rows[0]).toMatchObject({

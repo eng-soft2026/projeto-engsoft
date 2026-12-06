@@ -244,6 +244,31 @@ const QUERIES = [
     ],
     ["auditLog.create", () => auditLogs.create(AUDIT_ENTRY)],
     [
+        "auditLog.listForAdmin with every filter",
+        () =>
+            auditLogs.listForAdmin({
+                userId: ID,
+                action: "BLOCK",
+                entityType: "HOTEL",
+                entityId: ID,
+                result: "SUCCESS",
+                requestId: "req-123",
+                createdFrom: new Date("2026-12-01T03:00:00.000Z"),
+                createdBefore: new Date("2026-12-02T03:00:00.000Z"),
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    ["auditLog.listForAdmin without filters", () => auditLogs.listForAdmin()],
+    [
+        "auditLog.countForAdmin with an open-ended period",
+        () =>
+            auditLogs.countForAdmin({
+                entityType: "RESERVATION",
+                createdFrom: new Date("2026-12-01T03:00:00.000Z"),
+            }),
+    ],
+    [
         "auditLog.create without snapshots, user or context",
         () =>
             auditLogs.create({

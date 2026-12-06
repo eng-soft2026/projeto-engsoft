@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as adminAuditLogs from "../../../src/app/api/admin/audit-logs/route.js";
 import * as adminDashboard from "../../../src/app/api/admin/dashboard/route.js";
 import * as adminHotelActionsApprove from "../../../src/app/api/admin/hotels/[id]/approve/route.js";
 import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/block/route.js";
@@ -77,6 +78,9 @@ vi.mock("../../../src/services/acceptance-service.js", () => ({
 vi.mock("../../../src/services/amenity-association-service.js", () => ({
     amenityAssociationService: service,
 }));
+vi.mock("../../../src/services/admin-audit-log-service.js", () => ({
+    adminAuditLogService: service,
+}));
 vi.mock("../../../src/services/admin-user-service.js", () => ({
     adminUserService: service,
 }));
@@ -142,6 +146,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/admin/hotels/:id/block", adminHotelActionsBlock],
     ["/api/admin/hotels/:id/request-changes", adminHotelActionsRequestChanges],
     ["/api/admin/hotels/:id/unblock", adminHotelActionsUnblock],
+    ["/api/admin/audit-logs", adminAuditLogs],
     ["/api/admin/reservations/:id", adminReservation],
     ["/api/admin/users", adminUsers],
     ["/api/admin/users/:id/deactivate", adminUserDeactivate],
@@ -264,7 +269,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(86);
+        expect(PROTECTED_ROUTES).toHaveLength(87);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

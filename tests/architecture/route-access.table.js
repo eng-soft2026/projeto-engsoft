@@ -1,6 +1,13 @@
 export const ROUTE_ACCESS_TABLE = Object.freeze(
     [
         {
+            path: "/api/admin/audit-logs",
+            method: "GET",
+            access: "roles",
+            roles: ["ADMIN"],
+            resourceAccess: "Read-only global audit log query.",
+        },
+        {
             path: "/api/admin/dashboard",
             method: "GET",
             access: "roles",
