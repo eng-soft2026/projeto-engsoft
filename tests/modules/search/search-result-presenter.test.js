@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    buildStayHref,
     buildUnitResultHref,
     countNights,
+    pickStayParams,
     presentSearchResult,
 } from "../../../src/modules/search/search-result-presenter.js";
 
@@ -69,5 +71,41 @@ describe("buildUnitResultHref", () => {
         expect(
             buildUnitResultHref(UNIT_ID, { checkIn: "", checkOut: null }),
         ).toBe(`/units/${UNIT_ID}`);
+    });
+});
+
+describe("pickStayParams", () => {
+    it("keeps only filled stay parameters", () => {
+        expect(
+            pickStayParams({
+                checkIn: "2027-01-05",
+                checkOut: "2027-01-08",
+                adults: 2,
+                children: 0,
+                rooms: "",
+                q: "Gramado",
+            }),
+        ).toEqual({
+            checkIn: "2027-01-05",
+            checkOut: "2027-01-08",
+            adults: 2,
+            children: 0,
+        });
+    });
+
+    it("accepts a missing query", () => {
+        expect(pickStayParams(undefined)).toEqual({});
+    });
+});
+
+describe("buildStayHref", () => {
+    it("appends the stay parameters to any path", () => {
+        expect(
+            buildStayHref("/rooms/room-1", {
+                checkIn: "2027-01-05",
+                checkOut: "2027-01-08",
+                page: 2,
+            }),
+        ).toBe("/rooms/room-1?checkIn=2027-01-05&checkOut=2027-01-08");
     });
 });

@@ -36,17 +36,27 @@ function presentPrice(totalPrice, nights) {
     };
 }
 
-export function buildUnitResultHref(unitId, query) {
+export function pickStayParams(query) {
+    const entries = STAY_PARAM_KEYS.map((key) => [key, query?.[key]]).filter(
+        ([, value]) => value !== undefined && value !== null && value !== "",
+    );
+    return Object.fromEntries(entries);
+}
+
+export function buildStayHref(path, query) {
     const params = new URLSearchParams();
-    for (const key of STAY_PARAM_KEYS) {
-        const value = query[key];
-        if (value !== undefined && value !== null && value !== "") {
-            params.set(key, String(value));
-        }
+    for (const [key, value] of Object.entries(pickStayParams(query))) {
+        params.set(key, String(value));
     }
     const queryString = params.toString();
-    const path = `${UNIT_PATH_PREFIX}/${encodeURIComponent(unitId)}`;
     return queryString ? `${path}?${queryString}` : path;
+}
+
+export function buildUnitResultHref(unitId, query) {
+    return buildStayHref(
+        `${UNIT_PATH_PREFIX}/${encodeURIComponent(unitId)}`,
+        query,
+    );
 }
 
 export function presentSearchResult(card, query) {
