@@ -29,6 +29,8 @@ import * as reservationHold from "../../../src/app/api/reservation-holds/[id]/ro
 import * as reservations from "../../../src/app/api/reservations/route.js";
 import * as reservation from "../../../src/app/api/reservations/[id]/route.js";
 import * as reservationCancelRoom from "../../../src/app/api/reservations/[id]/cancel-room/route.js";
+import * as reservationComplete from "../../../src/app/api/reservations/[id]/complete/route.js";
+import * as reservationNoShow from "../../../src/app/api/reservations/[id]/no-show/route.js";
 import * as policies from "../../../src/app/api/policies/[id]/route.js";
 import * as roomTypes from "../../../src/app/api/room-types/[id]/route.js";
 import * as roomTypeAmenities from "../../../src/app/api/room-types/[id]/amenities/route.js";
@@ -148,6 +150,8 @@ const ROUTE_HANDLERS = new Map([
     ["/api/reservations", reservations],
     ["/api/reservations/:id", reservation],
     ["/api/reservations/:id/cancel-room", reservationCancelRoom],
+    ["/api/reservations/:id/complete", reservationComplete],
+    ["/api/reservations/:id/no-show", reservationNoShow],
     ["/api/room-types/:id", roomTypes],
     ["/api/room-types/:id/amenities", roomTypeAmenities],
     ["/api/room-types/:id/images", roomTypeImages],
@@ -237,7 +241,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(77);
+        expect(PROTECTED_ROUTES).toHaveLength(79);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

@@ -37,6 +37,11 @@ import {
     buildReservationRoomCancelledEvent,
     noopReservationEventPublisher,
 } from "../modules/reservations/reservation-events.js";
+import {
+    assertReservationRoomTransition,
+    assertReservationTransition,
+    createInvalidReservationStatusError,
+} from "../modules/reservations/reservation-status-machine.js";
 import { validateStay } from "../modules/reservations/stay-rules.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
 import {
@@ -59,6 +64,25 @@ import { dateToTimeOfDay } from "../utils/time-of-day.js";
 const START_OF_DAY = "00:00";
 const MS_PER_SECOND = 1000;
 const ZERO_AMOUNT = "0.00";
+
+const STAY_OUTCOMES = Object.freeze({
+    NO_SHOW: Object.freeze({
+        status: RESERVATION_STATUSES.NO_SHOW,
+        roomStatus: RESERVATION_ROOM_STATUSES.NO_SHOW,
+        dateField: "checkIn",
+        timeField: "checkInTime",
+        tooEarlyMessage:
+            "O no-show só pode ser registrado a partir do horário de check-in.",
+    }),
+    COMPLETED: Object.freeze({
+        status: RESERVATION_STATUSES.COMPLETED,
+        roomStatus: RESERVATION_ROOM_STATUSES.COMPLETED,
+        dateField: "checkOut",
+        timeField: "checkOutTime",
+        tooEarlyMessage:
+            "A estadia só pode ser concluída a partir do horário de check-out.",
+    }),
+});
 
 function toMoney(record) {
     return {
@@ -859,13 +883,83 @@ export function createReservationService({
         };
     }
 
+    function resolveOutcomeInstant(reservation, outcome) {
+        const unit = reservation.rooms[0].room.unit;
+        return zonedDateTimeToDate(
+            dateToCalendarDate(reservation[outcome.dateField]),
+            dateToTimeOfDay(unit[outcome.timeField]),
+            timeZone,
+        );
+    }
+
+    function assertOutcomeApplicable(reservation, outcome, now) {
+        assertReservationTransition(reservation.status, outcome.status);
+        const activeRooms = reservation.rooms.filter(
+            (room) => room.status !== RESERVATION_ROOM_STATUSES.CANCELLED,
+        );
+        if (activeRooms.length === 0) {
+            throw createInvalidReservationStatusError();
+        }
+        for (const room of activeRooms) {
+            assertReservationRoomTransition(room.status, outcome.roomStatus);
+        }
+        const startsAt = resolveOutcomeInstant(reservation, outcome);
+        if (now.getTime() < startsAt.getTime()) {
+            throw createInvalidReservationStatusError(outcome.tooEarlyMessage);
+        }
+    }
+
+    async function applyStayOutcome(user, reservationId, outcome) {
+        const now = clock();
+        await transactionRunner.run(async (client) => {
+            await reservationRepository.lockForUpdate(reservationId, client);
+            const reservation = await reservationRepository.findForStatusChange(
+                reservationId,
+                client,
+            );
+            const hotel = reservation?.rooms[0]?.room?.unit?.hotel;
+            if (!hotel || !canManageHotel(user, hotel)) {
+                throw createReservationNotFoundError();
+            }
+            assertOutcomeApplicable(reservation, outcome, now);
+            await reservationRepository.updateRoomsStatus(
+                reservation.id,
+                RESERVATION_ROOM_STATUSES.CONFIRMED,
+                outcome.roomStatus,
+                client,
+            );
+            const isUpdated = await reservationRepository.updateStatusIfCurrent(
+                reservation.id,
+                reservation.status,
+                outcome.status,
+                client,
+            );
+            if (!isUpdated) {
+                throw createInvalidReservationStatusError();
+            }
+        });
+        const detail =
+            await reservationRepository.findByIdWithHotel(reservationId);
+        return { reservation: toReservationDetail(detail) };
+    }
+
+    function markNoShow(user, reservationId) {
+        return applyStayOutcome(user, reservationId, STAY_OUTCOMES.NO_SHOW);
+    }
+
+    function completeReservation(user, reservationId) {
+        return applyStayOutcome(user, reservationId, STAY_OUTCOMES.COMPLETED);
+    }
+
     return Object.freeze({
         cancelReservationRoom,
         changeReservation,
+        completeReservation,
         createReservation,
         getReservation,
         listCustomerReservations,
         listHotelReservations,
+        markNoShow,
     });
 }
 
