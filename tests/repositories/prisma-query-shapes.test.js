@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createTransactionRunner } from "../../src/lib/transaction.js";
 import { createAmenityRepository } from "../../src/repositories/amenity-repository.js";
+import { createAvailabilityBlockRepository } from "../../src/repositories/availability-block-repository.js";
 import { createAvailabilityRepository } from "../../src/repositories/availability-repository.js";
 import { createAuditLogRepository } from "../../src/repositories/audit-log-repository.js";
 import { createHotelAcceptanceRepository } from "../../src/repositories/hotel-acceptance-repository.js";
@@ -12,6 +13,7 @@ import { createHotelRepository } from "../../src/repositories/hotel-repository.j
 import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-review-note-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
+import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
@@ -70,6 +72,8 @@ const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
+const blocks = createAvailabilityBlockRepository(() => prisma);
+const pricing = createPricingRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -554,6 +558,7 @@ const QUERIES = [
         () => publicCatalog.findPublishedRoom(ID),
     ],
     ["availability.findPublicUnit", () => availability.findPublicUnit(ID)],
+    ["availability.findPublicRooms", () => availability.findPublicRooms([ID])],
     [
         "availability.findUnavailableRoomIds by unit",
         () =>
@@ -606,6 +611,83 @@ const QUERIES = [
                 },
                 { range: STAY, now: AVAILABILITY_OPTIONS.now },
             ),
+        "blocks.unitBlocks.create",
+        () =>
+            blocks.unitBlocks.create({
+                unitId: ID,
+                startAt: STAY.checkIn,
+                endAt: STAY.checkOut,
+                reason: "Manutenção",
+                createdByUserId: ID,
+            }),
+    ],
+    [
+        "blocks.unitBlocks.list",
+        () => blocks.unitBlocks.list(ID, { skip: 0, take: 20 }),
+    ],
+    ["blocks.unitBlocks.count", () => blocks.unitBlocks.count(ID)],
+    [
+        "blocks.unitBlocks.findByIdWithAccess",
+        () => blocks.unitBlocks.findByIdWithAccess(ID),
+    ],
+    [
+        "blocks.unitBlocks.findOverlapping",
+        () => blocks.unitBlocks.findOverlapping(ID, STAY),
+    ],
+    [
+        "blocks.unitBlocks.updateEnd",
+        () => blocks.unitBlocks.updateEnd(ID, STAY.checkOut),
+    ],
+    ["blocks.unitBlocks.deleteById", () => blocks.unitBlocks.deleteById(ID)],
+    [
+        "blocks.roomBlocks.create",
+        () =>
+            blocks.roomBlocks.create({
+                roomId: ID,
+                startAt: STAY.checkIn,
+                endAt: STAY.checkOut,
+                reason: "Manutenção",
+                createdByUserId: ID,
+            }),
+    ],
+    [
+        "blocks.roomBlocks.list",
+        () => blocks.roomBlocks.list(ID, { skip: 0, take: 20 }),
+    ],
+    ["blocks.roomBlocks.count", () => blocks.roomBlocks.count(ID)],
+    [
+        "blocks.roomBlocks.findByIdWithAccess",
+        () => blocks.roomBlocks.findByIdWithAccess(ID),
+    ],
+    [
+        "blocks.roomBlocks.findOverlapping",
+        () => blocks.roomBlocks.findOverlapping(ID, STAY),
+    ],
+    [
+        "blocks.roomBlocks.updateEnd",
+        () => blocks.roomBlocks.updateEnd(ID, STAY.checkOut),
+    ],
+    ["blocks.roomBlocks.deleteById", () => blocks.roomBlocks.deleteById(ID)],
+    ["blocks.listRoomIdsByUnit", () => blocks.listRoomIdsByUnit(ID)],
+    [
+        "blocks.countOccupyingReservations by unit",
+        () =>
+            blocks.countOccupyingReservations(
+                { unitId: ID },
+                STAY,
+                AVAILABILITY_OPTIONS.now,
+            ),
+    ],
+    [
+        "blocks.countOccupyingReservations by room",
+        () =>
+            blocks.countOccupyingReservations(
+                { roomId: ID },
+                STAY,
+                AVAILABILITY_OPTIONS.now,
+            ),
+        "pricing.findRoomsForPricing",
+        () => pricing.findRoomsForPricing([ID], STAY),
     ],
     [
         "$transaction with a callback",

@@ -57,7 +57,6 @@ const DOC_TABLES_BY_SECTION = {
 };
 
 const PENDING_TABLES = [
-    "GUEST",
     "PAYMENT",
     "STRIPE_WEBHOOK_EVENT",
     "REFUND",

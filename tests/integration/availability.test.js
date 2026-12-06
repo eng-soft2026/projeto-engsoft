@@ -272,4 +272,109 @@ describe("availability against MySQL", () => {
             ),
         ).resolves.toBeUndefined();
     });
+
+    it.each([
+        ["ends on the existing check-in", "2027-03-08", "2027-03-10", false],
+        ["overlaps the existing start", "2027-03-08", "2027-03-11", true],
+        ["is contained in the existing stay", "2027-03-11", "2027-03-12", true],
+        ["is identical to the existing stay", "2027-03-10", "2027-03-13", true],
+        ["contains the existing stay", "2027-03-09", "2027-03-14", true],
+        ["overlaps the existing end", "2027-03-12", "2027-03-15", true],
+        ["starts on the existing check-out", "2027-03-13", "2027-03-15", false],
+    ])(
+        "against a confirmed 10-13 stay, a search that %s finds the room taken: %s",
+        async (name, checkIn, checkOut, isTaken) => {
+            await createReservation(
+                owner.id,
+                room.id,
+                range("2027-03-10", "2027-03-13"),
+            );
+
+            expect(await findUnavailable(range(checkIn, checkOut))).toEqual(
+                isTaken ? [room.id] : [],
+            );
+        },
+    );
+
+    it.each([
+        ["inactive", { isActive: false, status: ROOM_STATUSES.INACTIVE }],
+        ["unavailable", { status: ROOM_STATUSES.UNAVAILABLE }],
+        ["blocked by status", { status: ROOM_STATUSES.BLOCKED }],
+    ])("treats a %s room as unavailable", async (name, data) => {
+        await getPrisma().room.update({ where: { id: room.id }, data });
+
+        expect(await findUnavailable()).toEqual([room.id]);
+    });
+
+    it("treats the rooms of an inactive room type as unavailable", async () => {
+        const [stored] = await getPrisma().room.findMany({
+            where: { id: room.id },
+            select: { roomTypeId: true },
+        });
+        await getPrisma().roomType.update({
+            where: { id: stored.roomTypeId },
+            data: { isActive: false },
+        });
+
+        expect([...(await findUnavailable())].sort()).toEqual(
+            [room.id, otherRoom.id].sort(),
+        );
+    });
+
+    it("treats a pending payment without hold as free", async () => {
+        await createReservation(owner.id, room.id, STAY, {
+            status: RESERVATION_STATUSES.PENDING_PAYMENT,
+            roomStatus: RESERVATION_ROOM_STATUSES.PENDING_PAYMENT,
+            holdExpiresAt: null,
+        });
+
+        expect(await findUnavailable()).toEqual([]);
+    });
+
+    it.each([
+        RESERVATION_ROOM_STATUSES.COMPLETED,
+        RESERVATION_ROOM_STATUSES.NO_SHOW,
+    ])("ignores a %s reservation room", async (roomStatus) => {
+        await createReservation(owner.id, room.id, STAY, { roomStatus });
+
+        expect(await findUnavailable()).toEqual([]);
+    });
+
+    it("keeps one cancelled room of a reservation free and the other taken", async () => {
+        await createReservation(owner.id, room.id, STAY, {
+            roomStatus: RESERVATION_ROOM_STATUSES.CANCELLED,
+        });
+        await createReservation(owner.id, otherRoom.id, STAY);
+
+        expect(await findUnavailable()).toEqual([otherRoom.id]);
+    });
+
+    it("frees the unit after a touching unit block", async () => {
+        await getPrisma().unitBlock.create({
+            data: {
+                unitId: unit.id,
+                startAt: calendarDateToDate("2027-03-08"),
+                endAt: calendarDateToDate("2027-03-10"),
+                reason: "Reforma",
+                createdByUserId: owner.id,
+            },
+        });
+
+        expect(await findUnavailable()).toEqual([]);
+    });
+
+    it("does not let a block of another unit take this unit's rooms", async () => {
+        const other = await createHotelWithUnit(owner);
+        await getPrisma().unitBlock.create({
+            data: {
+                unitId: other.unit.id,
+                startAt: STAY.checkIn,
+                endAt: STAY.checkOut,
+                reason: "Reforma",
+                createdByUserId: owner.id,
+            },
+        });
+
+        expect(await findUnavailable()).toEqual([]);
+    });
 });

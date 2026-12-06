@@ -585,6 +585,7 @@ model ReservationRoom {
     reservation Reservation            @relation(fields: [reservationId], references: [id], onDelete: Restrict)
     room        Room                   @relation(fields: [roomId], references: [id], onDelete: Restrict)
     nights      ReservationRoomNight[]
+    guests      Guest[]
 
     @@index([reservationId])
     @@index([roomId])
@@ -603,6 +604,20 @@ model ReservationRoomNight {
 
     @@unique([reservationRoomId, stayDate])
     @@map("reservation_room_night")
+}
+
+model Guest {
+    id                String   @id @default(uuid()) @db.Char(36)
+    reservationRoomId String   @map("reservation_room_id") @db.Char(36)
+    fullName          String   @map("full_name") @db.VarChar(150)
+    cpf               String   @db.Char(11)
+    birthDate         DateTime @map("birth_date") @db.Date
+    createdAt         DateTime @default(now()) @map("created_at")
+
+    reservationRoom ReservationRoom @relation(fields: [reservationRoomId], references: [id], onDelete: Restrict)
+
+    @@index([reservationRoomId])
+    @@map("guest")
 }
 
 model Amenity {
