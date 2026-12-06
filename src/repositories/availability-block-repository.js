@@ -43,6 +43,22 @@ const ROOM_BLOCK_WITH_ACCESS_FIELDS = Object.freeze({
 
 const BLOCK_ORDER = Object.freeze([{ startAt: "asc" }, { id: "asc" }]);
 
+const CALENDAR_ROOM_FIELDS = Object.freeze({
+    id: true,
+    number: true,
+    floor: true,
+    status: true,
+    roomType: { select: { name: true, isActive: true } },
+});
+
+const CALENDAR_RESERVATION_ROOM_FIELDS = Object.freeze({
+    id: true,
+    roomId: true,
+    reservation: {
+        select: { code: true, checkIn: true, checkOut: true },
+    },
+});
+
 function buildReservationScopeWhere({ unitId, roomId }) {
     if (roomId !== undefined) {
         return { roomId };
@@ -77,6 +93,17 @@ function createBlockModelAccess(
             return client[model].findUnique({
                 where: { id },
                 select: accessFields,
+            });
+        },
+
+        listOverlapping(ownerIds, range, client = getClient()) {
+            return client[model].findMany({
+                where: {
+                    [ownerField]: { in: ownerIds },
+                    ...buildOverlapWhere(range),
+                },
+                select: fields,
+                orderBy: BLOCK_ORDER,
             });
         },
 
@@ -127,6 +154,30 @@ export function createAvailabilityBlockRepository(getClient = getPrisma) {
                 orderBy: { id: "asc" },
             });
             return rooms.map((room) => room.id);
+        },
+
+        listCalendarRooms(unitId, client = getClient()) {
+            return client.room.findMany({
+                where: { unitId, isActive: true },
+                select: CALENDAR_ROOM_FIELDS,
+                orderBy: [{ number: "asc" }, { id: "asc" }],
+            });
+        },
+
+        listOccupyingReservationRooms(
+            unitId,
+            range,
+            now,
+            client = getClient(),
+        ) {
+            return client.reservationRoom.findMany({
+                where: {
+                    room: { unitId },
+                    ...buildOccupyingReservationWhere(range, now),
+                },
+                select: CALENDAR_RESERVATION_ROOM_FIELDS,
+                orderBy: [{ reservation: { checkIn: "asc" } }, { id: "asc" }],
+            });
         },
 
         countOccupyingReservations(scope, range, now, client = getClient()) {

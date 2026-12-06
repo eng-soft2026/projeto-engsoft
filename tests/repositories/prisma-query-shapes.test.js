@@ -763,6 +763,24 @@ const QUERIES = [
     ["blocks.roomBlocks.deleteById", () => blocks.roomBlocks.deleteById(ID)],
     ["blocks.listRoomIdsByUnit", () => blocks.listRoomIdsByUnit(ID)],
     [
+        "blocks.unitBlocks.listOverlapping",
+        () => blocks.unitBlocks.listOverlapping([ID], STAY),
+    ],
+    [
+        "blocks.roomBlocks.listOverlapping",
+        () => blocks.roomBlocks.listOverlapping([ID], STAY),
+    ],
+    ["blocks.listCalendarRooms", () => blocks.listCalendarRooms(ID)],
+    [
+        "blocks.listOccupyingReservationRooms",
+        () =>
+            blocks.listOccupyingReservationRooms(
+                ID,
+                STAY,
+                AVAILABILITY_OPTIONS.now,
+            ),
+    ],
+    [
         "blocks.countOccupyingReservations by unit",
         () =>
             blocks.countOccupyingReservations(
