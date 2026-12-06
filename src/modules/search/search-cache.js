@@ -11,6 +11,7 @@ const SEARCH_CACHE_KEY_FIELDS = Object.freeze([
     ...SEARCH_FILTER_KEYS,
     "checkIn",
     "checkOut",
+    "sort",
 ]);
 
 function normalizeKeyValue(value) {

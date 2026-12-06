@@ -7,11 +7,13 @@ import {
     MAX_ROOM_TYPE_GUESTS,
 } from "../constants/room.js";
 import {
+    DEFAULT_SEARCH_SORT,
     MAX_SEARCH_AMENITIES,
     MAX_SEARCH_RADIUS_KM,
     MAX_SEARCH_RATING,
     MIN_SEARCH_RADIUS_KM,
     MIN_SEARCH_RATING,
+    SEARCH_SORTS,
 } from "../constants/search.js";
 import { BRAZILIAN_STATES } from "../constants/unit.js";
 import { isValidCalendarDate } from "../utils/calendar-date.js";
@@ -144,6 +146,25 @@ function hasAllOrNone(values) {
     return present.length === 0 || present.length === values.length;
 }
 
+function hasOrigin({ lat, lng }) {
+    return lat !== undefined && lng !== undefined;
+}
+
+function isPriceSort(sort) {
+    return sort === SEARCH_SORTS.PRICE_ASC || sort === SEARCH_SORTS.PRICE_DESC;
+}
+
+function hasValidLocation({ lat, lng, radiusKm, sort }) {
+    if (hasAllOrNone([lat, lng, radiusKm])) {
+        return true;
+    }
+    return (
+        sort === SEARCH_SORTS.DISTANCE &&
+        hasOrigin({ lat, lng }) &&
+        radiusKm === undefined
+    );
+}
+
 export const searchQuerySchema = z
     .object(
         {
@@ -218,6 +239,14 @@ export const searchQuerySchema = z
                 min: MIN_SEARCH_RADIUS_KM,
                 max: MAX_SEARCH_RADIUS_KM,
             }),
+            sort: z.preprocess(
+                emptyToUndefined,
+                z
+                    .enum(Object.values(SEARCH_SORTS), {
+                        error: "Ordenação inválida.",
+                    })
+                    .default(DEFAULT_SEARCH_SORT),
+            ),
         },
         { error: "Parâmetros de busca inválidos." },
     )
@@ -252,7 +281,18 @@ export const searchQuerySchema = z
             path: ["checkIn"],
         },
     )
-    .refine(({ lat, lng, radiusKm }) => hasAllOrNone([lat, lng, radiusKm]), {
+    .refine(hasValidLocation, {
         error: "Informe latitude, longitude e raio juntos.",
         path: ["radiusKm"],
-    });
+    })
+    .refine(({ sort, checkIn }) => !isPriceSort(sort) || Boolean(checkIn), {
+        error: "Informe as datas da estadia para ordenar por preço.",
+        path: ["checkIn"],
+    })
+    .refine(
+        (query) => query.sort !== SEARCH_SORTS.DISTANCE || hasOrigin(query),
+        {
+            error: "Informe latitude e longitude para ordenar por distância.",
+            path: ["lat"],
+        },
+    );

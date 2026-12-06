@@ -1,7 +1,9 @@
 import { DEFAULT_PAGE_SIZE } from "../constants/pagination.js";
+import { DEFAULT_SEARCH_SORT, SEARCH_SORTS } from "../constants/search.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import {
     buildBoundingBox,
+    calculateDistanceToKm,
     isWithinRadius,
 } from "../modules/search/distance.js";
 import { calculateRelevance } from "../modules/search/relevance-calculator.js";
@@ -101,6 +103,39 @@ function meetsMinRating(rating, minRating) {
     return rating.average !== null && rating.average >= minRating;
 }
 
+function compareNullsLast(first, second, compare) {
+    if (first === null) {
+        return second === null ? 0 : 1;
+    }
+    if (second === null) {
+        return -1;
+    }
+    return compare(first, second);
+}
+
+function compareDescending(first, second) {
+    return second - first;
+}
+
+function compareAscending(first, second) {
+    return first - second;
+}
+
+function compareAmountsDescending(first, second) {
+    return compareAmounts(second, first);
+}
+
+function rankEntries(entries, readKey, compare) {
+    return entries
+        .map((entry, position) => ({ entry, position, key: readKey(entry) }))
+        .sort(
+            (first, second) =>
+                compareNullsLast(first.key, second.key, compare) ||
+                first.position - second.position,
+        )
+        .map(({ entry }) => entry);
+}
+
 function countByUnit(rows) {
     return new Map(rows.map((row) => [row.unitId, row._count._all]));
 }
@@ -149,22 +184,21 @@ export function createSearchService({
         };
     }
 
-    async function sortByRelevance(units) {
-        if (units.length === 0) {
-            return units;
+    async function rankByRelevance(entries) {
+        if (entries.length === 0) {
+            return entries;
         }
         const metrics = await loadRelevanceMetrics(
-            units.map((unit) => unit.id),
+            entries.map(({ unit }) => unit.id),
         );
         const maxCompletedStays = Math.max(
             0,
             ...metrics.completedStays.values(),
         );
-        return units
-            .map((unit, position) => ({
-                unit,
-                position,
-                score: calculateRelevance(
+        return rankEntries(
+            entries,
+            ({ unit }) =>
+                calculateRelevance(
                     {
                         averageRating: EMPTY_RATING.average,
                         completedStays:
@@ -175,13 +209,42 @@ export function createSearchService({
                     },
                     { maxCompletedStays },
                 ),
-            }))
-            .sort(
-                (first, second) =>
-                    second.score - first.score ||
-                    first.position - second.position,
-            )
-            .map(({ unit }) => unit);
+            compareDescending,
+        );
+    }
+
+    async function sortEntries(entries, query) {
+        const sort = query.sort ?? DEFAULT_SEARCH_SORT;
+        if (sort === SEARCH_SORTS.PRICE_ASC) {
+            return rankEntries(
+                entries,
+                ({ card }) => card.price,
+                compareAmounts,
+            );
+        }
+        if (sort === SEARCH_SORTS.PRICE_DESC) {
+            return rankEntries(
+                entries,
+                ({ card }) => card.price,
+                compareAmountsDescending,
+            );
+        }
+        if (sort === SEARCH_SORTS.RATING) {
+            return rankEntries(
+                entries,
+                ({ card }) => card.rating.average,
+                compareDescending,
+            );
+        }
+        if (sort === SEARCH_SORTS.DISTANCE) {
+            const origin = { latitude: query.lat, longitude: query.lng };
+            return rankEntries(
+                entries,
+                ({ unit }) => calculateDistanceToKm(origin, unit.address),
+                compareAscending,
+            );
+        }
+        return rankByRelevance(entries);
     }
 
     async function loadRoomTotals(units, { checkIn, checkOut }) {
@@ -240,11 +303,8 @@ export function createSearchService({
                     isWithinPriceRange(card.price, query) &&
                     meetsMinRating(card.rating, query.minRating),
             );
-        const cardsByUnit = new Map(
-            priced.map(({ unit, card }) => [unit.id, card]),
-        );
-        const ordered = await sortByRelevance(priced.map(({ unit }) => unit));
-        const cards = ordered.map((unit) => cardsByUnit.get(unit.id));
+        const ordered = await sortEntries(priced, query);
+        const cards = ordered.map(({ card }) => card);
         await searchCache.write(query, cards);
         return cards;
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     buildBoundingBox,
     calculateDistanceKm,
+    calculateDistanceToKm,
     isWithinRadius,
 } from "../../../src/modules/search/distance.js";
 
@@ -74,5 +75,24 @@ describe("isWithinRadius", () => {
         ["no longitude", { latitude: "-23.5", longitude: null }],
     ])("refuses a unit with %s", (name, coordinates) => {
         expect(isWithinRadius(SAO_PAULO, coordinates, 500)).toBe(false);
+    });
+});
+
+describe("calculateDistanceToKm", () => {
+    it("measures the distance to coordinates given as decimal strings", () => {
+        expect(
+            calculateDistanceToKm(SAO_PAULO, {
+                latitude: String(RIO_DE_JANEIRO.latitude),
+                longitude: String(RIO_DE_JANEIRO.longitude),
+            }),
+        ).toBeCloseTo(calculateDistanceKm(SAO_PAULO, RIO_DE_JANEIRO), 6);
+    });
+
+    it.each([
+        ["no address", null],
+        ["no latitude", { latitude: null, longitude: "-46.6" }],
+        ["no longitude", { latitude: "-23.5", longitude: undefined }],
+    ])("is null for a unit with %s", (name, coordinates) => {
+        expect(calculateDistanceToKm(SAO_PAULO, coordinates)).toBeNull();
     });
 });

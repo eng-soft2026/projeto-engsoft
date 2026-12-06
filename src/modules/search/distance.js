@@ -33,20 +33,25 @@ export function buildBoundingBox({ latitude, longitude }, radiusKm) {
     };
 }
 
-export function isWithinRadius(origin, coordinates, radiusKm) {
+function isMissing(value) {
+    return value === null || value === undefined;
+}
+
+export function calculateDistanceToKm(origin, coordinates) {
     if (!coordinates) {
-        return false;
+        return null;
     }
     const { latitude, longitude } = coordinates;
-    if (latitude === null || latitude === undefined) {
-        return false;
+    if (isMissing(latitude) || isMissing(longitude)) {
+        return null;
     }
-    if (longitude === null || longitude === undefined) {
-        return false;
-    }
-    const destination = {
+    return calculateDistanceKm(origin, {
         latitude: Number(latitude),
         longitude: Number(longitude),
-    };
-    return calculateDistanceKm(origin, destination) <= radiusKm;
+    });
+}
+
+export function isWithinRadius(origin, coordinates, radiusKm) {
+    const distanceKm = calculateDistanceToKm(origin, coordinates);
+    return distanceKm !== null && distanceKm <= radiusKm;
 }

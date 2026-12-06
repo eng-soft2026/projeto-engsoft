@@ -11,6 +11,7 @@ describe("searchQuerySchema", () => {
             adults: 1,
             children: 0,
             rooms: 1,
+            sort: "relevance",
         });
     });
 
@@ -36,6 +37,7 @@ describe("searchQuerySchema", () => {
             rooms: 2,
             checkIn: "2026-12-10",
             checkOut: "2026-12-12",
+            sort: "relevance",
         });
     });
 
@@ -112,6 +114,7 @@ describe("searchQuerySchema filters", () => {
             lat: -23.9608,
             lng: -46.3336,
             radiusKm: 10,
+            sort: "relevance",
         });
     });
 
@@ -123,7 +126,7 @@ describe("searchQuerySchema filters", () => {
                 amenityIds: " , ",
                 bedTypes: "",
             }),
-        ).toEqual({ adults: 1, children: 0, rooms: 1 });
+        ).toEqual({ adults: 1, children: 0, rooms: 1, sort: "relevance" });
     });
 
     it("accepts equal price and area bounds", () => {
@@ -171,6 +174,58 @@ describe("searchQuerySchema filters", () => {
         ["a radius over 200 km", { lat: "-23", lng: "-46", radiusKm: "201" }],
         ["a radius without a point", { radiusKm: "10" }],
         ["a point without a radius", { lat: "-23", lng: "-46" }],
+    ])("refuses %s", (name, query) => {
+        expect(parse(query).success).toBe(false);
+    });
+});
+
+describe("searchQuerySchema sort", () => {
+    const STAY = Object.freeze({
+        checkIn: "2026-12-10",
+        checkOut: "2026-12-12",
+    });
+
+    it("defaults a blank sort to relevance", () => {
+        expect(searchQuerySchema.parse({ sort: " " }).sort).toBe("relevance");
+    });
+
+    it.each([
+        ["relevance", {}],
+        ["rating", {}],
+        ["price_asc", STAY],
+        ["price_desc", STAY],
+        ["distance", { lat: "-23.96", lng: "-46.33", radiusKm: "10" }],
+    ])("accepts %s", (sort, query) => {
+        expect(searchQuerySchema.parse({ ...query, sort }).sort).toBe(sort);
+    });
+
+    it("sorts by distance from a point without a radius", () => {
+        expect(
+            searchQuerySchema.parse({
+                sort: "distance",
+                lat: "-23.96",
+                lng: "-46.33",
+            }),
+        ).toMatchObject({ sort: "distance", lat: -23.96, lng: -46.33 });
+    });
+
+    it.each([
+        ["an unknown sort", { sort: "cheapest" }],
+        ["a price sort without dates", { sort: "price_asc" }],
+        ["a descending price sort without dates", { sort: "price_desc" }],
+        ["a distance sort without a point", { sort: "distance" }],
+        [
+            "a distance sort with only the latitude",
+            { sort: "distance", lat: "-23.96" },
+        ],
+        [
+            "a distance sort with a radius but no point",
+            { sort: "distance", radiusKm: "10" },
+        ],
+        [
+            "a point without a radius on another sort",
+            { sort: "rating", lat: "-23.96", lng: "-46.33" },
+        ],
     ])("refuses %s", (name, query) => {
         expect(parse(query).success).toBe(false);
     });
