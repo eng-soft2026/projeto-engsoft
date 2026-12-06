@@ -19,6 +19,7 @@ import { createReservationRepository } from "../../src/repositories/reservation-
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
+import { createSearchHistoryRepository } from "../../src/repositories/search-history-repository.js";
 import { createSearchMetricsRepository } from "../../src/repositories/search-metrics-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
 import { createRoomRepository } from "../../src/repositories/room-repository.js";
@@ -78,6 +79,7 @@ const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
+const searchHistory = createSearchHistoryRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
@@ -640,6 +642,25 @@ const QUERIES = [
                 searchId: ID,
             }),
     ],
+    ["searchHistory.findByUser", () => searchHistory.findByUser(ID)],
+    [
+        "searchHistory.findByUser with take",
+        () => searchHistory.findByUser(ID, { take: 10 }),
+    ],
+    [
+        "searchHistory.create",
+        () =>
+            searchHistory.create({
+                userId: ID,
+                destination: "Gramado, RS",
+                checkIn: new Date("2027-03-10T00:00:00.000Z"),
+                checkOut: new Date("2027-03-12T00:00:00.000Z"),
+                guests: 2,
+                filters: {},
+            }),
+    ],
+    ["searchHistory.detachMetrics", () => searchHistory.detachMetrics([ID])],
+    ["searchHistory.deleteMany", () => searchHistory.deleteMany([ID])],
     [
         "search.countImpressionsByUnit",
         () => search.countImpressionsByUnit([ID]),

@@ -51,14 +51,29 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
             .mockResolvedValue(metrics.rooms ?? []),
     };
     const availabilityService = { assertBookableDates: vi.fn() };
+    const searchCache = {
+        read: vi.fn().mockResolvedValue({ isHit: false }),
+        write: vi.fn().mockResolvedValue(undefined),
+    };
+    const searchHistoryService = {
+        recordSearch: vi.fn().mockResolvedValue(null),
+    };
     const clock = createFakeClock(NOW);
     const service = createSearchService({
         searchRepository,
         availabilityService,
+        searchCache,
+        searchHistoryService,
         clock: clock.now,
         ...overrides,
     });
-    return { service, searchRepository, availabilityService };
+    return {
+        service,
+        searchRepository,
+        availabilityService,
+        searchCache,
+        searchHistoryService,
+    };
 }
 
 describe("canHostParty", () => {
@@ -130,6 +145,7 @@ describe("SearchService.search", () => {
             page: 1,
             pageSize: 20,
             total: 1,
+            searchId: null,
         });
     });
 
@@ -285,5 +301,88 @@ describe("SearchService.search", () => {
 
         expect(card.coverImage).toBeNull();
         expect(card.location).toBeNull();
+    });
+
+    describe("cache", () => {
+        it("stores the ordered cards on a miss", async () => {
+            const { service, searchCache } = createService();
+
+            const result = await service.search(DEFAULT_QUERY);
+
+            expect(searchCache.read).toHaveBeenCalledWith(DEFAULT_QUERY);
+            expect(searchCache.write).toHaveBeenCalledWith(
+                DEFAULT_QUERY,
+                result.items,
+            );
+        });
+
+        it("skips the heavy query on a hit and paginates the cached cards", async () => {
+            const cards = ["a", "b", "c"].map((unitId) => ({ unitId }));
+            const { service, searchRepository, searchCache } = createService();
+            searchCache.read.mockResolvedValue({ isHit: true, cards });
+
+            const result = await service.search(DEFAULT_QUERY, {
+                page: 2,
+                pageSize: 2,
+            });
+
+            expect(searchRepository.findCandidateUnits).not.toHaveBeenCalled();
+            expect(
+                searchRepository.countImpressionsByUnit,
+            ).not.toHaveBeenCalled();
+            expect(searchCache.write).not.toHaveBeenCalled();
+            expect(result).toMatchObject({
+                items: [{ unitId: "c" }],
+                page: 2,
+                total: 3,
+            });
+        });
+
+        it("validates the dates even on a hit", async () => {
+            const { service, availabilityService, searchCache } =
+                createService();
+            searchCache.read.mockResolvedValue({ isHit: true, cards: [] });
+            availabilityService.assertBookableDates.mockImplementation(() => {
+                throw new ValidationError("Datas inválidas.");
+            });
+
+            await expect(
+                service.search({
+                    ...DEFAULT_QUERY,
+                    checkIn: "2026-12-10",
+                    checkOut: "2026-12-12",
+                }),
+            ).rejects.toBeInstanceOf(ValidationError);
+        });
+    });
+
+    describe("history", () => {
+        const user = { id: "user-1" };
+
+        it("records the first page and returns its search id", async () => {
+            const { service, searchHistoryService } = createService();
+            searchHistoryService.recordSearch.mockResolvedValue("search-1");
+
+            const result = await service.search(DEFAULT_QUERY, {}, { user });
+
+            expect(searchHistoryService.recordSearch).toHaveBeenCalledWith(
+                user,
+                DEFAULT_QUERY,
+            );
+            expect(result.searchId).toBe("search-1");
+        });
+
+        it("does not record other pages", async () => {
+            const { service, searchHistoryService } = createService();
+
+            const result = await service.search(
+                DEFAULT_QUERY,
+                { page: 2, pageSize: 20 },
+                { user },
+            );
+
+            expect(searchHistoryService.recordSearch).not.toHaveBeenCalled();
+            expect(result.searchId).toBeNull();
+        });
     });
 });

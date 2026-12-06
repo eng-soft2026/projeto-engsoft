@@ -31,6 +31,7 @@ import * as reservation from "../../../src/app/api/reservations/[id]/route.js";
 import * as reservationCancelRoom from "../../../src/app/api/reservations/[id]/cancel-room/route.js";
 import * as reservationComplete from "../../../src/app/api/reservations/[id]/complete/route.js";
 import * as reservationNoShow from "../../../src/app/api/reservations/[id]/no-show/route.js";
+import * as searchRecent from "../../../src/app/api/search/recent/route.js";
 import * as policies from "../../../src/app/api/policies/[id]/route.js";
 import * as roomTypes from "../../../src/app/api/room-types/[id]/route.js";
 import * as roomTypeAmenities from "../../../src/app/api/room-types/[id]/amenities/route.js";
@@ -112,6 +113,9 @@ vi.mock("../../../src/services/room-type-service.js", () => ({
 vi.mock("../../../src/services/unit-image-service.js", () => ({
     unitImageService: service,
 }));
+vi.mock("../../../src/services/search-history-service.js", () => ({
+    searchHistoryService: service,
+}));
 vi.mock("../../../src/services/unit-service.js", () => ({
     unitService: service,
 }));
@@ -160,6 +164,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/rooms/:id/amenities", roomAmenities],
     ["/api/rooms/:id/blocks", roomBlocks],
     ["/api/rooms/:id/price-periods", roomPricePeriods],
+    ["/api/search/recent", searchRecent],
     ["/api/units/:id", units],
     ["/api/units/:id/amenities", unitAmenities],
     ["/api/units/:id/blocks", unitBlocks],
@@ -241,7 +246,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(79);
+        expect(PROTECTED_ROUTES).toHaveLength(80);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

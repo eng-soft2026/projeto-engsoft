@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { HOTEL_STATUSES } from "../../src/constants/hotel-statuses.js";
+import { MAX_RECENT_SEARCHES } from "../../src/constants/search.js";
+import { USER_ROLES } from "../../src/constants/user-roles.js";
 import { getPrisma } from "../../src/lib/prisma.js";
+import { searchHistoryService } from "../../src/services/search-history-service.js";
 import { searchService } from "../../src/services/search-service.js";
 import { calendarDateToDate } from "../../src/utils/calendar-date.js";
 import { resetDatabase, seedBaseData } from "./helpers/database.js";
@@ -10,6 +13,7 @@ import {
     createRoom,
     createRoomType,
     createUnit,
+    createUser,
 } from "./helpers/fixtures.js";
 import { flushRedis } from "./helpers/redis.js";
 
@@ -190,5 +194,104 @@ describe("search against MySQL", () => {
         });
 
         expect(result.items[0].availableRoomCount).toBe(1);
+    });
+
+    describe("cache", () => {
+        it("answers a repeated search from Redis", async () => {
+            const first = await searchService.search(DEFAULT_QUERY);
+            await publish(draft.hotel.id);
+
+            const repeated = await searchService.search(DEFAULT_QUERY);
+            await flushRedis();
+            const fresh = await searchService.search(DEFAULT_QUERY);
+
+            expect(unitIds(repeated)).toEqual(unitIds(first));
+            expect(unitIds(fresh)).toContain(draft.unit.id);
+        });
+    });
+
+    describe("history", () => {
+        let customer;
+
+        beforeEach(async () => {
+            customer = await createUser({ role: USER_ROLES.CUSTOMER });
+        });
+
+        it("records only searches of a signed-in user", async () => {
+            const anonymous = await searchService.search({
+                ...DEFAULT_QUERY,
+                ...STAY,
+            });
+            const signedIn = await searchService.search(
+                { ...DEFAULT_QUERY, ...STAY, city: "Santos" },
+                {},
+                { user: customer },
+            );
+
+            expect(anonymous.searchId).toBeNull();
+            expect(signedIn.searchId).toEqual(expect.any(String));
+            const recent = await searchHistoryService.listRecent(customer);
+            expect(recent.items).toEqual([
+                expect.objectContaining({
+                    id: signedIn.searchId,
+                    destination: "Santos",
+                    ...STAY,
+                    guests: 1,
+                }),
+            ]);
+        });
+
+        it("keeps the latest searches and detaches metrics of pruned ones", async () => {
+            const oldest = await searchService.search(
+                { ...DEFAULT_QUERY, ...STAY },
+                {},
+                { user: customer },
+            );
+            await getPrisma().searchImpression.create({
+                data: {
+                    unitId: beach.unit.id,
+                    userId: customer.id,
+                    searchId: oldest.searchId,
+                },
+            });
+            for (
+                let adults = 2;
+                adults <= MAX_RECENT_SEARCHES + 1;
+                adults += 1
+            ) {
+                await searchService.search(
+                    { ...DEFAULT_QUERY, ...STAY, adults },
+                    {},
+                    { user: customer },
+                );
+            }
+
+            const stored = await getPrisma().searchHistory.findMany({
+                where: { userId: customer.id },
+                select: { id: true },
+            });
+            const impression = await getPrisma().searchImpression.findFirst({
+                where: { userId: customer.id },
+                select: { searchId: true },
+            });
+            expect(stored).toHaveLength(MAX_RECENT_SEARCHES);
+            expect(stored.map(({ id }) => id)).not.toContain(oldest.searchId);
+            expect(impression.searchId).toBeNull();
+        });
+
+        it("replaces a repeated search", async () => {
+            const query = { ...DEFAULT_QUERY, ...STAY, city: "Santos" };
+            await searchService.search(query, {}, { user: customer });
+            const repeated = await searchService.search(
+                query,
+                {},
+                { user: customer },
+            );
+
+            const recent = await searchHistoryService.listRecent(customer);
+            expect(recent.items.map(({ id }) => id)).toEqual([
+                repeated.searchId,
+            ]);
+        });
     });
 });
