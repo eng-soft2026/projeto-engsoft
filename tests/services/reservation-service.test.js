@@ -1244,8 +1244,8 @@ describe("ReservationService.changeReservation", () => {
                 hoursBeforeCheckIn(72).getTime() + 15 * 60 * 1000,
             ),
         });
-        expect(data.subtotalAmount.toFixed(2)).toBe("760.00");
-        expect(data.totalAmount.toFixed(2)).toBe("836.00");
+        expect(data.subtotalAmount).toBe("760.00");
+        expect(data.totalAmount).toBe("836.00");
         expect(data.rooms.create).toHaveLength(2);
         expect(data.rooms.create[0]).toMatchObject({
             roomId: ROOM_A,
