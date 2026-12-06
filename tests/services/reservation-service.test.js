@@ -123,6 +123,15 @@ function createTransactionRunner(repository) {
     };
 }
 
+function createOverbookingService(limitReachedNights = []) {
+    return {
+        lockUnit: vi.fn(),
+        assertWithinCommercialLimit: vi
+            .fn()
+            .mockResolvedValue({ limitReachedNights }),
+    };
+}
+
 function createService(overrides = {}) {
     const clock = createFakeClock(NOW);
     const reservationRepository = createMemoryReservationRepository();
@@ -132,6 +141,7 @@ function createService(overrides = {}) {
             getActiveHold: vi.fn().mockResolvedValue(HOLD),
         },
         availabilityService: { assertRoomsAvailable: vi.fn() },
+        overbookingService: createOverbookingService(),
         pricingService: createPricingService({
             pricingRepository: {
                 findRoomsForPricing: vi.fn().mockResolvedValue(PRICING_ROOMS),
@@ -475,6 +485,113 @@ describe("ReservationService.createReservation", () => {
             expect.objectContaining({
                 type: RESERVATION_EVENT_TYPES.CREATED,
             }),
+        );
+    });
+
+    it("locks the unit, checks the rooms and then the commercial limit in the transaction (RN050, DT006)", async () => {
+        const { service, availabilityService, overbookingService } =
+            createService();
+
+        await service.createReservation(CUSTOMER, buildInput());
+
+        const range = {
+            checkIn: new Date("2026-12-10T00:00:00.000Z"),
+            checkOut: new Date("2026-12-12T00:00:00.000Z"),
+        };
+        expect(overbookingService.lockUnit).toHaveBeenCalledWith(
+            UNIT_ID,
+            expect.any(Object),
+        );
+        expect(
+            overbookingService.assertWithinCommercialLimit,
+        ).toHaveBeenCalledWith(
+            { unitId: UNIT_ID, range, roomIds: HOLD.roomIds },
+            expect.any(Object),
+        );
+        const [lockOrder] =
+            overbookingService.lockUnit.mock.invocationCallOrder;
+        const [roomOrder] =
+            availabilityService.assertRoomsAvailable.mock.invocationCallOrder;
+        const [limitOrder] =
+            overbookingService.assertWithinCommercialLimit.mock
+                .invocationCallOrder;
+        expect(lockOrder).toBeLessThan(roomOrder);
+        expect(roomOrder).toBeLessThan(limitOrder);
+    });
+
+    it("answers 409 OVERBOOKING_LIMIT_REACHED and writes nothing (RN050, RF070)", async () => {
+        const overbookingService = createOverbookingService();
+        overbookingService.assertWithinCommercialLimit.mockRejectedValue(
+            new ConflictError(ERROR_CODES.OVERBOOKING_LIMIT_REACHED, "full"),
+        );
+        const { service, reservationRepository, reservationEvents } =
+            createService({ overbookingService });
+
+        await expect(
+            service.createReservation(CUSTOMER, buildInput()),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+        });
+        expect(reservationRepository.committed).toHaveLength(0);
+        expect(reservationEvents.publish).not.toHaveBeenCalled();
+    });
+
+    it("never shares a physical room even when overbooking allows more sales (DT006, RN049)", async () => {
+        const { service, reservationRepository, overbookingService } =
+            createService({
+                availabilityService: {
+                    assertRoomsAvailable: vi
+                        .fn()
+                        .mockRejectedValue(
+                            new ConflictError(
+                                ERROR_CODES.ROOM_NOT_AVAILABLE,
+                                "taken",
+                            ),
+                        ),
+                },
+            });
+
+        await expect(
+            service.createReservation(CUSTOMER, buildInput()),
+        ).rejects.toMatchObject({ code: ERROR_CODES.ROOM_NOT_AVAILABLE });
+        expect(
+            overbookingService.assertWithinCommercialLimit,
+        ).not.toHaveBeenCalled();
+        expect(reservationRepository.committed).toHaveLength(0);
+    });
+
+    it("alerts once when the reservation makes the unit reach its limit (RN051, RF069)", async () => {
+        const { service, reservationEvents } = createService({
+            overbookingService: createOverbookingService(["2026-12-10"]),
+        });
+
+        const { reservation } = await service.createReservation(
+            CUSTOMER,
+            buildInput(),
+        );
+        await service.createReservation(CUSTOMER, buildInput());
+
+        const alerts = reservationEvents.publish.mock.calls.filter(
+            ([event]) =>
+                event.type ===
+                RESERVATION_EVENT_TYPES.OVERBOOKING_LIMIT_REACHED,
+        );
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0][0]).toMatchObject({
+            unitId: UNIT_ID,
+            reservationId: reservation.id,
+            nights: ["2026-12-10"],
+        });
+    });
+
+    it("does not alert while the unit stays below its limit", async () => {
+        const { service, reservationEvents } = createService();
+
+        await service.createReservation(CUSTOMER, buildInput());
+
+        expect(reservationEvents.publish).toHaveBeenCalledTimes(1);
+        expect(reservationEvents.publish).toHaveBeenCalledWith(
+            expect.objectContaining({ type: RESERVATION_EVENT_TYPES.CREATED }),
         );
     });
 });
@@ -1133,6 +1250,7 @@ function createChangeService({
     target = buildChangeTarget(),
     now = hoursBeforeCheckIn(72),
     bookingRooms = BOOKING_ROOMS,
+    overbookingService = createOverbookingService(),
 } = {}) {
     const clock = createFakeClock(now);
     const reservationRepository = {
@@ -1151,6 +1269,7 @@ function createChangeService({
     const service = createReservationService({
         reservationRepository,
         availabilityService,
+        overbookingService,
         pricingService: createPricingService({
             pricingRepository: {
                 findRoomsForPricing: vi.fn().mockResolvedValue(PRICING_ROOMS),
@@ -1167,6 +1286,7 @@ function createChangeService({
         service,
         reservationRepository,
         availabilityService,
+        overbookingService,
         reservationEvents,
     };
 }
@@ -1450,5 +1570,99 @@ describe("ReservationService.changeReservation", () => {
                 buildGuestChangeInput(),
             ),
         ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+    });
+
+    it("locks the unit and checks the commercial limit excluding the reservation itself (RN050)", async () => {
+        const { service, overbookingService, reservationRepository } =
+            createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(overbookingService.lockUnit).toHaveBeenCalledWith(UNIT_ID, {
+            transaction: true,
+        });
+        expect(
+            overbookingService.assertWithinCommercialLimit,
+        ).toHaveBeenCalledWith(
+            {
+                unitId: UNIT_ID,
+                range: {
+                    checkIn: new Date("2026-12-12T00:00:00.000Z"),
+                    checkOut: new Date("2026-12-14T00:00:00.000Z"),
+                },
+                roomIds: [ROOM_A, ROOM_B],
+                excludeReservationId: RESERVATION_ID,
+            },
+            { transaction: true },
+        );
+        const [lockOrder] =
+            overbookingService.lockUnit.mock.invocationCallOrder;
+        const [reservationLockOrder] =
+            reservationRepository.lockForUpdate.mock.invocationCallOrder;
+        expect(lockOrder).toBeLessThan(reservationLockOrder);
+    });
+
+    it("refuses a stay change over the commercial limit and writes nothing (RN050)", async () => {
+        const overbookingService = createOverbookingService();
+        overbookingService.assertWithinCommercialLimit.mockRejectedValue(
+            new ConflictError(ERROR_CODES.OVERBOOKING_LIMIT_REACHED, "full"),
+        );
+        const { service, reservationRepository } = createChangeService({
+            overbookingService,
+        });
+
+        await expect(
+            service.changeReservation(
+                CUSTOMER,
+                RESERVATION_ID,
+                buildStayChangeInput(),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+        });
+        expect(
+            reservationRepository.cancelRoomsForChange,
+        ).not.toHaveBeenCalled();
+        expect(reservationRepository.applyStayChange).not.toHaveBeenCalled();
+    });
+
+    it("alerts when a stay change makes the unit reach its limit (RN051)", async () => {
+        const { service, reservationEvents } = createChangeService({
+            overbookingService: createOverbookingService(["2026-12-13"]),
+        });
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(reservationEvents.publish).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: RESERVATION_EVENT_TYPES.OVERBOOKING_LIMIT_REACHED,
+                unitId: UNIT_ID,
+                reservationId: RESERVATION_ID,
+                nights: ["2026-12-13"],
+            }),
+        );
+    });
+
+    it("does not touch the commercial limit on a guests-only change", async () => {
+        const { service, overbookingService } = createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildGuestChangeInput(),
+        );
+
+        expect(overbookingService.lockUnit).not.toHaveBeenCalled();
+        expect(
+            overbookingService.assertWithinCommercialLimit,
+        ).not.toHaveBeenCalled();
     });
 });
