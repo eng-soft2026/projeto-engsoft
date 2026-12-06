@@ -39,3 +39,11 @@ export function formatFloor(floor) {
     }
     return `${floor}º andar`;
 }
+
+export function formatGuestCapacity(maxGuests) {
+    return maxGuests === 1 ? "Até 1 hóspede" : `Até ${maxGuests} hóspedes`;
+}
+
+export function formatNightCount(nightCount) {
+    return nightCount === 1 ? "1 noite" : `${nightCount} noites`;
+}

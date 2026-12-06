@@ -3,18 +3,12 @@ import { HOTEL_PAGE_TITLE_SUFFIX } from "../hotels/public-hotel-presenter.js";
 import { sumAmounts } from "../pricing/price-calculation.js";
 import { buildUnitResultHref } from "../search/search-result-presenter.js";
 
+export { formatGuestCapacity, formatNightCount } from "./room-labels.js";
+
 export const MISSING_STAY_MESSAGE =
     "Escolha as datas para reservar este quarto.";
 export const UNAVAILABLE_ROOM_MESSAGE =
     "Este quarto não está disponível nas datas escolhidas.";
-
-export function formatGuestCapacity(maxGuests) {
-    return maxGuests === 1 ? "Até 1 hóspede" : `Até ${maxGuests} hóspedes`;
-}
-
-export function formatNightCount(nightCount) {
-    return nightCount === 1 ? "1 noite" : `${nightCount} noites`;
-}
 
 export function formatRoomTitle(room) {
     return `Quarto ${room.number} · ${room.roomType.name}`;
@@ -47,7 +41,7 @@ export function groupNightPrices(nights) {
     }));
 }
 
-function hasDiscount(discountAmount) {
+export function hasDiscount(discountAmount) {
     return /[1-9]/.test(discountAmount);
 }
 

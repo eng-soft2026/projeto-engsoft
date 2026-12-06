@@ -12,6 +12,7 @@ export const GUEST_NAVIGATION_LINKS = Object.freeze([
 ]);
 
 export const CUSTOMER_NAVIGATION_LINKS = Object.freeze([
+    { href: "/checkout", label: "Carrinho" },
     { href: "/reservations", label: "Minhas reservas" },
     { href: "/favorites", label: "Favoritos" },
     NOTIFICATIONS_LINK,
