@@ -56,6 +56,9 @@ describe("buildSearchCacheKey", () => {
             buildSearchCacheKey({ ...QUERY, checkIn: "2027-03-11" }),
         ).not.toBe(key);
         expect(buildSearchCacheKey({ ...QUERY, q: "mar" })).not.toBe(key);
+        expect(buildSearchCacheKey({ ...QUERY, sort: "price_asc" })).not.toBe(
+            buildSearchCacheKey({ ...QUERY, sort: "price_desc" }),
+        );
         expect(buildSearchCacheKey({ ...QUERY, maxPrice: "300.00" })).not.toBe(
             key,
         );

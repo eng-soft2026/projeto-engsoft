@@ -31,3 +31,12 @@ export const MAX_SEARCH_RADIUS_KM = 200;
 export const MAX_SEARCH_AMENITIES = 20;
 export const MIN_SEARCH_RATING = 1;
 export const MAX_SEARCH_RATING = 5;
+
+export const SEARCH_SORTS = Object.freeze({
+    RELEVANCE: "relevance",
+    PRICE_ASC: "price_asc",
+    PRICE_DESC: "price_desc",
+    RATING: "rating",
+    DISTANCE: "distance",
+});
+export const DEFAULT_SEARCH_SORT = SEARCH_SORTS.RELEVANCE;

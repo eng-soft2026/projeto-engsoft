@@ -547,6 +547,160 @@ describe("SearchService.search", () => {
         });
     });
 
+    describe("sort", () => {
+        const STAY_QUERY = Object.freeze({
+            ...DEFAULT_QUERY,
+            checkIn: "2026-12-10",
+            checkOut: "2026-12-12",
+        });
+
+        function buildPricedUnit(id) {
+            return buildUnit(id, [
+                { id: `${id}-1`, roomType: { maxGuests: 2 } },
+            ]);
+        }
+
+        function createPricedService(prices) {
+            const units = Object.keys(prices).map(buildPricedUnit);
+            const pricingService = {
+                quoteStay: vi.fn(async ({ roomIds }) => ({
+                    rooms: roomIds
+                        .filter((roomId) => prices[roomId.slice(0, -2)])
+                        .map((roomId) => ({
+                            roomId,
+                            totalPrice: prices[roomId.slice(0, -2)],
+                        })),
+                })),
+            };
+            return createService(units, { pricingService });
+        }
+
+        function placeUnit(id, latitude, longitude) {
+            const unit = buildUnit(id);
+            return {
+                ...unit,
+                address: {
+                    ...unit.address,
+                    latitude: latitude === null ? null : new Decimal(latitude),
+                    longitude:
+                        longitude === null ? null : new Decimal(longitude),
+                },
+            };
+        }
+
+        const PRICES = Object.freeze({
+            a: "300.00",
+            b: "200.00",
+            c: "200.00",
+            d: null,
+            e: "1000.00",
+        });
+
+        it.each([
+            ["price_asc", ["b", "c", "a", "e", "d"]],
+            ["price_desc", ["e", "a", "b", "c", "d"]],
+        ])(
+            "orders by %s with ties in the base order and no price last",
+            async (sort, expected) => {
+                const { service, searchRepository } =
+                    createPricedService(PRICES);
+
+                const result = await service.search({ ...STAY_QUERY, sort });
+
+                expect(result.items.map((item) => item.unitId)).toEqual(
+                    expected,
+                );
+                expect(
+                    searchRepository.countImpressionsByUnit,
+                ).not.toHaveBeenCalled();
+            },
+        );
+
+        it("keeps the order stable across pages", async () => {
+            const { service } = createPricedService(PRICES);
+            const query = { ...STAY_QUERY, sort: "price_asc" };
+
+            const pages = await Promise.all(
+                [1, 2, 3].map((page) =>
+                    service.search(query, { page, pageSize: 2 }),
+                ),
+            );
+
+            expect(
+                pages.flatMap(({ items }) => items.map((item) => item.unitId)),
+            ).toEqual(["b", "c", "a", "e", "d"]);
+            expect(pages[2].total).toBe(5);
+        });
+
+        it("keeps the base order by rating while no unit has reviews", async () => {
+            const units = ["a", "b", "c"].map((id) => buildUnit(id));
+            const { service, searchRepository } = createService(units);
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                sort: "rating",
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual([
+                "a",
+                "b",
+                "c",
+            ]);
+            expect(
+                searchRepository.countImpressionsByUnit,
+            ).not.toHaveBeenCalled();
+        });
+
+        it("orders by distance from the point, ties in the base order and unlocated last", async () => {
+            const { service } = createService([
+                placeUnit("unlocated", null, null),
+                placeUnit("far", "-23.55", "-46.63"),
+                placeUnit("near", "-23.967", "-46.333"),
+                placeUnit("near-twin", "-23.967", "-46.333"),
+                { ...buildUnit("no-address"), address: null },
+            ]);
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                sort: "distance",
+                lat: -23.9608,
+                lng: -46.3336,
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual([
+                "near",
+                "near-twin",
+                "far",
+                "unlocated",
+                "no-address",
+            ]);
+        });
+
+        it("filters by radius and sorts by distance together", async () => {
+            const { service, searchRepository } = createService([
+                placeUnit("outside", "-23.55", "-46.63"),
+                placeUnit("edge", "-23.99", "-46.30"),
+                placeUnit("center", "-23.961", "-46.334"),
+            ]);
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                sort: "distance",
+                lat: -23.9608,
+                lng: -46.3336,
+                radiusKm: 10,
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual([
+                "center",
+                "edge",
+            ]);
+            expect(
+                searchRepository.findCandidateUnits.mock.calls[0][0].bounds,
+            ).toBeDefined();
+        });
+    });
+
     describe("cache", () => {
         it("stores the ordered cards on a miss", async () => {
             const { service, searchCache } = createService();
