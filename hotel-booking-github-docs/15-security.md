@@ -146,3 +146,14 @@ Nominatim deverá ser chamado apenas pelo backend. Endereços enviados para geoc
 - workers não devem aceitar payload não validado;
 - jobs financeiros e notificações críticas devem ser idempotentes;
 - Dead Letter Queue deve ser acessível apenas a usuários administrativos/operacionais autorizados.
+
+## Headers de segurança
+
+Definidos em `src/config/security-headers.js` e aplicados pelo `next.config.js` a todas as rotas (páginas e API):
+
+- `Content-Security-Policy-Report-Only`: `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`; `img-src` com `res.cloudinary.com` e `tile.openstreetmap.org` (mais `data:` e `blob:`); `connect-src` com `api.cloudinary.com` (upload assinado) e `api.stripe.com`; `script-src` com `js.stripe.com`; `frame-src` com `js.stripe.com` e `hooks.stripe.com`. Scripts e estilos aceitam `'unsafe-inline'` (scripts inline do Next e estilos do Leaflet); `'unsafe-eval'` só fora de produção (React em desenvolvimento).
+- `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy` (câmera e microfone desligados; geolocalização e pagamento só na origem, pagamento também para o Stripe).
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains` só em produção.
+
+A CSP começa em modo `Report-Only`: o navegador só registra violações no console, sem bloquear. Para passar a bloquear, trocar o nome do header para `Content-Security-Policy` depois de navegar pelas telas (mapa, upload, pagamento) sem violações, e trocar `'unsafe-inline'` em `script-src` por nonce gerado no `proxy.js`. Nova origem externa entra em `CSP_EXTERNAL_ORIGINS`.
+
