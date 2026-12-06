@@ -14,6 +14,7 @@ import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-re
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
+import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
@@ -74,6 +75,7 @@ const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
+const reservations = createReservationRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -688,6 +690,66 @@ const QUERIES = [
             ),
         "pricing.findRoomsForPricing",
         () => pricing.findRoomsForPricing([ID], STAY),
+    ],
+    [
+        "reservations.findRoomsForBooking",
+        () => reservations.findRoomsForBooking([ID]),
+    ],
+    ["reservations.findByHoldId", () => reservations.findByHoldId(ID, ID)],
+    [
+        "reservations.create with rooms, nights and guests",
+        () =>
+            reservations.create({
+                userId: ID,
+                holdId: ID,
+                code: "ABCD2345",
+                checkIn: STAY.checkIn,
+                checkOut: STAY.checkOut,
+                status: "PENDING_PAYMENT",
+                subtotalAmount: "200.00",
+                discountAmount: "0.00",
+                grossAmount: "200.00",
+                serviceFee: "20.00",
+                platformCommission: "20.00",
+                totalAmount: "220.00",
+                holdExpiresAt: STAY.checkIn,
+                rooms: {
+                    create: [
+                        {
+                            roomId: ID,
+                            roomTypeNameSnapshot: "Standard",
+                            roomNumberSnapshot: "101",
+                            unitNameSnapshot: "Centro",
+                            basePriceSnapshot: "100.00",
+                            subtotalAmount: "200.00",
+                            discountAmount: "0.00",
+                            grossAmount: "200.00",
+                            serviceFee: "20.00",
+                            platformCommission: "20.00",
+                            totalPrice: "220.00",
+                            status: "PENDING_PAYMENT",
+                            nights: {
+                                create: [
+                                    {
+                                        stayDate: STAY.checkIn,
+                                        appliedPrice: "100.00",
+                                        priceSource: "ROOM_TYPE",
+                                    },
+                                ],
+                            },
+                            guests: {
+                                create: [
+                                    {
+                                        fullName: "Ana Souza",
+                                        cpf: "52998224725",
+                                        birthDate: STAY.checkIn,
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            }),
     ],
     [
         "$transaction with a callback",

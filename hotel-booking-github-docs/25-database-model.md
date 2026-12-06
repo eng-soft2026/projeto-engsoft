@@ -577,6 +577,7 @@ RESERVATION
 - platform_commission
 - total_amount
 - hold_expires_at nullable
+- hold_id UNIQUE nullable
 - created_at
 - updated_at
 ```
@@ -592,7 +593,7 @@ COMPLETED
 NO_SHOW
 ```
 
-Os valores financeiros da reserva são a soma dos itens `RESERVATION_ROOM` (RN111). `hold_expires_at` é preenchido enquanto a reserva está em `PENDING_PAYMENT` e permite ao job `reservation.expiration` cancelar tentativas expiradas.
+Os valores financeiros da reserva são a soma dos itens `RESERVATION_ROOM` (RN111). `hold_expires_at` é preenchido enquanto a reserva está em `PENDING_PAYMENT` e permite ao job `reservation.expiration` cancelar tentativas expiradas. `hold_id` é o hold Redis que originou a reserva: o `UNIQUE` faz um hold virar no máximo uma reserva (idempotência do `POST /api/reservations`). `code` tem 8 caracteres de `A-Z`/`2-9` sem `I`, `O`, `0` e `1`, sorteados.
 
 ### RESERVATION_ROOM
 
