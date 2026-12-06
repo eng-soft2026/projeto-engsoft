@@ -1,7 +1,12 @@
-import { SEARCH_FILTER_KEYS } from "../../constants/search.js";
+import { DEFAULT_PAGE_SIZE } from "../../constants/pagination.js";
+import {
+    DEFAULT_SEARCH_SORT,
+    SEARCH_FILTER_KEYS,
+} from "../../constants/search.js";
 
 export const SEARCH_PATH = "/search";
 
+const FIRST_PAGE = 1;
 const DATED_FILTER_KEYS = new Set(["minPrice", "maxPrice"]);
 
 function hasValue(value) {
@@ -24,6 +29,18 @@ export function buildSearchHref(query) {
     }
     const queryString = params.toString();
     return queryString ? `${SEARCH_PATH}?${queryString}` : SEARCH_PATH;
+}
+
+export function buildSearchPageHref(
+    query,
+    { page = FIRST_PAGE, pageSize = DEFAULT_PAGE_SIZE } = {},
+) {
+    return buildSearchHref({
+        ...query,
+        sort: query.sort === DEFAULT_SEARCH_SORT ? undefined : query.sort,
+        page: page === FIRST_PAGE ? undefined : page,
+        pageSize: pageSize === DEFAULT_PAGE_SIZE ? undefined : pageSize,
+    });
 }
 
 function keepDatedFilters(filters, checkIn) {

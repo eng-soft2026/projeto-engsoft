@@ -1,11 +1,7 @@
-import { DEFAULT_PAGE_SIZE } from "../../constants/pagination.js";
-import { DEFAULT_SEARCH_SORT } from "../../constants/search.js";
 import { paginationQuerySchema } from "../../schemas/pagination.js";
 import { searchQuerySchema } from "../../schemas/search-schemas.js";
 import { SEARCH_FORM_DEFAULT_VALUES } from "./search-form-schema.js";
-import { buildSearchHref } from "./search-href.js";
-
-const FIRST_PAGE = 1;
+export { buildSearchPageHref } from "./search-href.js";
 
 function readFirstValue(value) {
     return Array.isArray(value) ? value[0] : value;
@@ -48,18 +44,6 @@ export function parseSearchParams(searchParams) {
         pagination: paginationResult.data,
         error: null,
     };
-}
-
-export function buildSearchPageHref(
-    query,
-    { page = FIRST_PAGE, pageSize = DEFAULT_PAGE_SIZE } = {},
-) {
-    return buildSearchHref({
-        ...query,
-        sort: query.sort === DEFAULT_SEARCH_SORT ? undefined : query.sort,
-        page: page === FIRST_PAGE ? undefined : page,
-        pageSize: pageSize === DEFAULT_PAGE_SIZE ? undefined : pageSize,
-    });
 }
 
 export function buildSearchFormValues(query) {

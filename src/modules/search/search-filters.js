@@ -4,7 +4,7 @@ import {
     formatArea,
     formatPrice,
 } from "../room-types/room-type-labels.js";
-import { buildSearchPageHref } from "./search-query.js";
+import { buildSearchPageHref } from "./search-href.js";
 
 export const SEARCH_PANEL_FILTER_KEYS = Object.freeze([
     "minPrice",
