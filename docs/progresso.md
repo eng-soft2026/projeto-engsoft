@@ -23,7 +23,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 - `HotelService.submitForReview`: require an active unit with coordinates (after geocoding) and at least one hotel photo.
 - Geocoding runs synchronously in unit create/update (up to ~7 s); move it to a job with RabbitMQ (BE-80) and retry units left without coordinates. Search and maps skip units without them. Deploy must set `NOMINATIM_USER_AGENT` (contact per Nominatim policy), else geocoding answers 503.
 - Units: deactivated unit is still editable in the API (the manager screen shows it read-only; decide the API rule); block overbooking change and deactivation with active reservations.
-- Audit log: query API and screen (doc 14, route not in doc 10), `result = FAILURE` for denied attempts. Local app and CI still connect as `root` (the `hotel_app` grants are only probed by `db:check`); switching needs a separate migration URL.
+- Audit log: screen (`/admin/audit-logs`), `result = FAILURE` for denied attempts. Local app and CI still connect as `root` (the `hotel_app` grants are only probed by `db:check`); switching needs a separate migration URL.
 - Prisma 8 drops `prisma.$transaction`; only `src/lib/transaction.js` and the seed use it.
 - Health: QA-16 lists `/api/health*` as `public` in `route-access.table.js`; BE-80 adds the RabbitMQ probe. Redis client has no `reconnectStrategy` (logs every retry).
 - Pagination for `GET /api/admin/hotels` (capped 100) and `GET /api/hotels`.
@@ -123,3 +123,4 @@ One line per decision not recorded in the spec or `CLAUDE.md`: date, decision, w
 - 2026-12-06: BE-50: `GET /api/manager/dashboard` aggregates every managed hotel when `hotelId` is absent, defaults to the current month (`America/Sao_Paulo`), attributes reservations to the period by check-in date, and computes occupancy as sold nights over physical capacity (RN050), alerting nights above it (RN051); rules in doc 10.
 - 2026-12-06: Admin dashboard (BE-52): new users over the last 30 days, overbooking alert over the next 30 nights, "bloqueios" = hotels `BLOCKED`; no cache.
 - 2026-12-06: Admin user deactivation (BE-53) audits new actions `DEACTIVATE`/`REACTIVATE` on entity `USER`; an admin may deactivate another admin but not itself (`CANNOT_DEACTIVATE_SELF`); repeating the current status is 409 `INVALID_USER_STATUS`; admin user views never carry the CPF.
+- 2026-12-06: BE-55: `GET /api/admin/audit-logs` filters by actor, action, entity, entity id, result, request id and inclusive `from`/`to` days in `America/Sao_Paulo` (each optional, `from <= to`); rows carry every column plus `actor { id, name, email }` (`null` for the system); the repository only adds reads (`listForAdmin`, `countForAdmin`).
