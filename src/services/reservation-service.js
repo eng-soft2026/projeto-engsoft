@@ -4,6 +4,7 @@ import {
     RESERVATION_STATUSES,
 } from "../constants/reservation-statuses.js";
 import { BUSINESS_TIME_ZONE } from "../constants/time-zone.js";
+import { USER_ROLES } from "../constants/user-roles.js";
 import { ConflictError, ERROR_CODES, NotFoundError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
@@ -13,15 +14,21 @@ import {
     canManageHotel,
     canViewHotel,
 } from "../modules/hotels/hotel-access.js";
+import { evaluateCancellation } from "../modules/reservations/cancellation-rules.js";
 import { assignGuestsToRooms } from "../modules/reservations/guest-rules.js";
 import { generateReservationCode } from "../modules/reservations/reservation-code.js";
 import {
+    buildRefundRequestedEvent,
     buildReservationCreatedEvent,
+    buildReservationRoomCancelledEvent,
     noopReservationEventPublisher,
 } from "../modules/reservations/reservation-events.js";
 import { validateStay } from "../modules/reservations/stay-rules.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
-import { reservationRepository as defaultReservationRepository } from "../repositories/reservation-repository.js";
+import {
+    CANCELLABLE_ROOM_STATUSES,
+    reservationRepository as defaultReservationRepository,
+} from "../repositories/reservation-repository.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
 import { pricingService as defaultPricingService } from "./pricing-service.js";
 import { reservationHoldService as defaultReservationHoldService } from "./reservation-hold-service.js";
@@ -35,6 +42,7 @@ import { toDecimalString } from "../utils/money.js";
 import { dateToTimeOfDay } from "../utils/time-of-day.js";
 
 const START_OF_DAY = "00:00";
+const ZERO_AMOUNT = "0.00";
 
 function toMoney(record) {
     return {
@@ -135,6 +143,42 @@ function createHotelNotFoundError() {
         ERROR_CODES.HOTEL_NOT_FOUND,
         "Hotel não encontrado.",
     );
+}
+
+function createReservationRoomNotFoundError() {
+    return new NotFoundError(
+        ERROR_CODES.RESERVATION_ROOM_NOT_FOUND,
+        "Quarto não encontrado nesta reserva.",
+    );
+}
+
+function isCancellableRoom(room) {
+    return CANCELLABLE_ROOM_STATUSES.includes(room.status);
+}
+
+function canCancelReservation(user, reservation) {
+    if (user.role === USER_ROLES.CUSTOMER) {
+        return reservation.userId === user.id;
+    }
+    const hotel = reservation.rooms[0]?.room?.unit?.hotel;
+    return Boolean(hotel) && canManageHotel(user, hotel);
+}
+
+function resolveStatusAfterCancellation(reservation, cancelledRoomId) {
+    const hasActiveRoom = reservation.rooms.some(
+        (room) => room.id !== cancelledRoomId && isCancellableRoom(room),
+    );
+    return hasActiveRoom
+        ? RESERVATION_STATUSES.PARTIALLY_CANCELLED
+        : RESERVATION_STATUSES.CANCELLED;
+}
+
+function resolveRefundAmount(room, isRefundable) {
+    const isPaid = room.status === RESERVATION_ROOM_STATUSES.CONFIRMED;
+    if (!isRefundable || !isPaid || room.totalPrice.lte(0)) {
+        return null;
+    }
+    return toDecimalString(room.totalPrice);
 }
 
 function buildRoomData(room, quote, guests) {
@@ -407,7 +451,137 @@ export function createReservationService({
         };
     }
 
+    function resolveCheckInInstant(reservation, room) {
+        return zonedDateTimeToDate(
+            dateToCalendarDate(reservation.checkIn),
+            dateToTimeOfDay(room.room.unit.checkInTime),
+            timeZone,
+        );
+    }
+
+    async function loadCancellationTarget(
+        user,
+        reservationId,
+        reservationRoomId,
+        client,
+    ) {
+        await reservationRepository.lockForUpdate(reservationId, client);
+        const reservation = await reservationRepository.findForCancellation(
+            reservationId,
+            client,
+        );
+        if (!reservation || !canCancelReservation(user, reservation)) {
+            throw createReservationNotFoundError();
+        }
+        const room = reservation.rooms.find(
+            ({ id }) => id === reservationRoomId,
+        );
+        if (!room) {
+            throw createReservationRoomNotFoundError();
+        }
+        return { reservation, room };
+    }
+
+    async function cancelRoomInTransaction(user, reservationId, input, now) {
+        return transactionRunner.run(async (client) => {
+            const { reservation, room } = await loadCancellationTarget(
+                user,
+                reservationId,
+                input.reservationRoomId,
+                client,
+            );
+            if (room.status === RESERVATION_ROOM_STATUSES.CANCELLED) {
+                return { reservation, cancellation: null };
+            }
+            if (!isCancellableRoom(room)) {
+                throw new ConflictError(
+                    ERROR_CODES.RESERVATION_CANNOT_BE_CANCELLED,
+                    "Este quarto não pode mais ser cancelado.",
+                );
+            }
+            const { isRefundable } = evaluateCancellation({
+                requestedByRole: user.role,
+                checkIn: resolveCheckInInstant(reservation, room),
+                now,
+            });
+            await reservationRepository.cancelRoomIfActive(
+                {
+                    reservationRoomId: room.id,
+                    cancelledAt: now,
+                    reason: input.reason,
+                    cancelledByUserId: user.id,
+                },
+                client,
+            );
+            const status = resolveStatusAfterCancellation(reservation, room.id);
+            await reservationRepository.updateStatus(
+                reservation.id,
+                status,
+                client,
+            );
+            return {
+                reservation,
+                cancellation: {
+                    reservationRoomId: room.id,
+                    reservationStatus: status,
+                    refundAmount: resolveRefundAmount(room, isRefundable),
+                },
+            };
+        });
+    }
+
+    async function publishCancellationEvents(user, reservation, cancellation) {
+        const occurredAt = clock();
+        await publishEvent(
+            buildReservationRoomCancelledEvent({
+                reservationId: reservation.id,
+                reservationRoomId: cancellation.reservationRoomId,
+                userId: reservation.userId,
+                cancelledByUserId: user.id,
+                cancelledByRole: user.role,
+                reservationStatus: cancellation.reservationStatus,
+                occurredAt,
+            }),
+        );
+        if (!cancellation.refundAmount) {
+            return;
+        }
+        await publishEvent(
+            buildRefundRequestedEvent({
+                reservationId: reservation.id,
+                reservationRoomId: cancellation.reservationRoomId,
+                userId: reservation.userId,
+                amount: cancellation.refundAmount,
+                occurredAt,
+            }),
+        );
+    }
+
+    async function cancelReservationRoom(user, reservationId, input) {
+        const { reservation, cancellation } = await cancelRoomInTransaction(
+            user,
+            reservationId,
+            input,
+            clock(),
+        );
+        if (cancellation) {
+            await publishCancellationEvents(user, reservation, cancellation);
+        }
+        const detail =
+            await reservationRepository.findByIdWithHotel(reservationId);
+        return {
+            reservation: toReservationDetail(detail),
+            cancellation: {
+                reservationRoomId: input.reservationRoomId,
+                isAlreadyCancelled: !cancellation,
+                isRefundable: Boolean(cancellation?.refundAmount),
+                refundAmount: cancellation?.refundAmount ?? ZERO_AMOUNT,
+            },
+        };
+    }
+
     return Object.freeze({
+        cancelReservationRoom,
         createReservation,
         getReservation,
         listCustomerReservations,

@@ -11,3 +11,11 @@ export function buildReservationInput({
         ...overrides,
     };
 }
+
+export function buildCancelReservationRoomInput(overrides = {}) {
+    return {
+        reservationRoomId: randomUUID(),
+        reason: "Mudança de planos",
+        ...overrides,
+    };
+}

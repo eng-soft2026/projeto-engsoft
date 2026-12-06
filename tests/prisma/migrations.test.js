@@ -586,6 +586,37 @@ describe("prisma migrations", () => {
         });
     });
 
+    describe("reservation_room cancellation (doc 25 §14)", () => {
+        it("adds the cancellation date, reason and author to reservation_room", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `reservation_room` ADD COLUMN `cancellation_reason` VARCHAR(1000) NULL,",
+            );
+            expect(sql).toContain(
+                "ADD COLUMN `cancelled_at` DATETIME(3) NULL,",
+            );
+            expect(sql).toContain(
+                "ADD COLUMN `cancelled_by_user_id` CHAR(36) NULL;",
+            );
+            expect(sql).toContain(
+                "CREATE INDEX `reservation_room_cancelled_by_user_id_idx` ON `reservation_room`(`cancelled_by_user_id`);",
+            );
+        });
+
+        it("keeps reservation_room.cancelled_by_user_id as a RESTRICT foreign key", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_cancelled_by_user_id_fkey` FOREIGN KEY (`cancelled_by_user_id`) REFERENCES `user`(`id`) ON DELETE RESTRICT",
+            );
+        });
+
+        it("pairs the cancellation author and reason with the cancellation date", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_cancellation_check` CHECK ((`cancelled_by_user_id` IS NULL AND `cancellation_reason` IS NULL) OR (`cancelled_by_user_id` IS NOT NULL AND `cancellation_reason` IS NOT NULL AND `cancelled_at` IS NOT NULL));",
+            );
+        });
+    });
+
     describe("notifications (doc 25 §21)", () => {
         it("stores an in-app notification with JSON metadata and a read flag", () => {
             const body = readTableBody("notification");

@@ -72,6 +72,7 @@ HOLD_EXPIRED
 HOLD_NOT_FOUND
 OVERBOOKING_LIMIT_REACHED
 RESERVATION_NOT_FOUND
+RESERVATION_ROOM_NOT_FOUND
 RESERVATION_CANNOT_BE_CANCELLED
 RESERVATION_CANNOT_BE_CHANGED
 PAYMENT_FAILED
@@ -324,6 +325,7 @@ POST /api/reservations/:id/cancel-room
 - `GET /api/reservations/:id` (CUSTOMER, MANAGER, ADMIN): o cliente da reserva, o gestor proprietário ou adicional do hotel ou o `ADMIN`; qualquer outro `404 RESERVATION_NOT_FOUND`. Mesmo corpo do `POST` (hóspedes sem CPF) com `unit { id, name }` e `hotel { id, name }`.
 - `GET /api/reservations?status&page&pageSize` (CUSTOMER): só as reservas do próprio cliente, `createdAt` decrescente, lista paginada. Item resumido: `id`, `code`, `status`, `checkIn`, `checkOut`, `totalAmount`, `roomCount`, `unit { id, name }`, `hotel { id, name }`, `createdAt`.
 - `GET /api/hotels/:id/reservations?unitId&from&to&status&page&pageSize` (MANAGER proprietário ou adicional; outro `404 HOTEL_NOT_FOUND`): reservas com quarto do hotel, `checkIn` crescente, item como na lista do cliente. `from`/`to` (`AAAA-MM-DD`, juntos, `from < to`) pegam estadias que se sobrepõem ao período (`checkIn < to` e `checkOut > from`).
+- `POST /api/reservations/:id/cancel-room` (CUSTOMER dono da reserva, MANAGER proprietário ou adicional do hotel; outro `404 RESERVATION_NOT_FOUND`): `{ reservationRoomId, reason }` (motivo 1-1000). Item de outra reserva: `404 RESERVATION_ROOM_NOT_FOUND`. Prazo contado até o check-in no horário da unidade (`America/Sao_Paulo`): cliente cancela sempre, com reembolso do `total_price` com 24 h ou mais e sem reembolso com menos (RN039, RN077); gestor só com 48 h ou mais, sempre com reembolso (RN040), senão `409 RESERVATION_CANNOT_BE_CANCELLED`. Item `COMPLETED`/`NO_SHOW`: `409 RESERVATION_CANNOT_BE_CANCELLED`. Item `PENDING_PAYMENT` cancela sem reembolso (nada pago). Numa transação com a reserva travada: item `CANCELLED` com data, motivo e autor; reserva `PARTIALLY_CANCELLED` ou `CANCELLED` quando sai o último item ativo; totais não mudam. Depois do commit publica `RESERVATION_ROOM_CANCELLED` e, com reembolso, `REFUND_REQUESTED` (`reservationRoomId`, `amount`). `200` com `data: { reservation, cancellation: { reservationRoomId, isAlreadyCancelled, isRefundable, refundAmount } }` (`reservation` como no `GET`). Repetir com um item já cancelado responde `200` com `isAlreadyCancelled: true`, sem gravar nem publicar.
 
 ### Reviews
 

@@ -35,6 +35,8 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.OVERBOOKING_LIMIT_REACHED]:
         "Não há mais vagas disponíveis para este período.",
     [ERROR_CODES.RESERVATION_NOT_FOUND]: "Reserva não encontrada.",
+    [ERROR_CODES.RESERVATION_ROOM_NOT_FOUND]:
+        "Quarto não encontrado nesta reserva.",
     [ERROR_CODES.RESERVATION_CANNOT_BE_CANCELLED]:
         "Esta reserva não pode mais ser cancelada.",
     [ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED]:

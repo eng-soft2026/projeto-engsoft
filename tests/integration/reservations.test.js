@@ -221,4 +221,48 @@ describe("reservation creation against MySQL and Redis", () => {
         expect(result.items[0]).toMatchObject({ roomCount: 2 });
         expect(result.total).toBe(1);
     });
+
+    it("cancels the rooms one at a time and stores who cancelled and why", async () => {
+        const hold = await holdRooms([standardRoom.id, suiteRoom.id]);
+        const { reservation } = await reservationService.createReservation(
+            customer,
+            buildInput(hold),
+        );
+        const [firstRoom, secondRoom] = reservation.rooms;
+        const reason = "Mudança de planos";
+
+        const partial = await reservationService.cancelReservationRoom(
+            customer,
+            reservation.id,
+            { reservationRoomId: firstRoom.id, reason },
+        );
+        const repeated = await reservationService.cancelReservationRoom(
+            owner,
+            reservation.id,
+            { reservationRoomId: firstRoom.id, reason },
+        );
+        const total = await reservationService.cancelReservationRoom(
+            customer,
+            reservation.id,
+            { reservationRoomId: secondRoom.id, reason },
+        );
+
+        expect(partial.reservation.status).toBe("PARTIALLY_CANCELLED");
+        expect(partial.cancellation).toMatchObject({
+            isAlreadyCancelled: false,
+            isRefundable: false,
+            refundAmount: "0.00",
+        });
+        expect(repeated.cancellation.isAlreadyCancelled).toBe(true);
+        expect(total.reservation.status).toBe("CANCELLED");
+        const stored = await getPrisma().reservationRoom.findUnique({
+            where: { id: firstRoom.id },
+        });
+        expect(stored).toMatchObject({
+            status: "CANCELLED",
+            cancellationReason: reason,
+            cancelledByUserId: customer.id,
+        });
+        expect(stored.cancelledAt).toBeInstanceOf(Date);
+    });
 });

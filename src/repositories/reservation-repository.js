@@ -1,3 +1,4 @@
+import { RESERVATION_ROOM_STATUSES } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 import { PUBLIC_UNIT_WHERE } from "./public-catalog-repository.js";
 
@@ -87,6 +88,43 @@ const RESERVATION_DETAIL_FIELDS = Object.freeze({
     },
 });
 
+const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    status: true,
+    checkIn: true,
+    rooms: {
+        select: {
+            id: true,
+            status: true,
+            totalPrice: true,
+            room: {
+                select: {
+                    unit: {
+                        select: {
+                            id: true,
+                            checkInTime: true,
+                            hotel: {
+                                select: {
+                                    id: true,
+                                    ownerUserId: true,
+                                    managers: { select: { userId: true } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: { roomNumberSnapshot: "asc" },
+    },
+});
+
+export const CANCELLABLE_ROOM_STATUSES = Object.freeze([
+    RESERVATION_ROOM_STATUSES.PENDING_PAYMENT,
+    RESERVATION_ROOM_STATUSES.CONFIRMED,
+]);
+
 const RESERVATION_SUMMARY_FIELDS = Object.freeze({
     id: true,
     code: true,
@@ -159,6 +197,44 @@ export function createReservationRepository(getClient = getPrisma) {
             return client.reservation.findUnique({
                 where: { id },
                 select: RESERVATION_DETAIL_FIELDS,
+            });
+        },
+
+        async lockForUpdate(id, client) {
+            await client.$queryRaw`SELECT id FROM reservation WHERE id = ${id} FOR UPDATE`;
+        },
+
+        findForCancellation(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_CANCELLATION_FIELDS,
+            });
+        },
+
+        async cancelRoomIfActive(
+            { reservationRoomId, cancelledAt, reason, cancelledByUserId },
+            client = getClient(),
+        ) {
+            const { count } = await client.reservationRoom.updateMany({
+                where: {
+                    id: reservationRoomId,
+                    status: { in: CANCELLABLE_ROOM_STATUSES },
+                },
+                data: {
+                    status: RESERVATION_ROOM_STATUSES.CANCELLED,
+                    cancelledAt,
+                    cancellationReason: reason,
+                    cancelledByUserId,
+                },
+            });
+            return count > 0;
+        },
+
+        updateStatus(id, status, client = getClient()) {
+            return client.reservation.update({
+                where: { id },
+                data: { status },
+                select: { id: true, status: true },
             });
         },
 

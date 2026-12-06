@@ -751,3 +751,350 @@ describe("ReservationService.listHotelReservations", () => {
         ).rejects.toMatchObject({ code: ERROR_CODES.HOTEL_NOT_FOUND });
     });
 });
+
+const ROOM_ITEM_A = "66666666-6666-4666-8666-666666666666";
+const ROOM_ITEM_B = "77777777-7777-4777-8777-777777777777";
+const FOREIGN_ROOM_ITEM = "88888888-8888-4888-8888-888888888888";
+const CHECK_IN_INSTANT = "2026-12-10T17:00:00.000Z";
+const CANCEL_REASON = "Mudança de planos";
+
+function hoursBeforeCheckIn(hours, minutes = 0) {
+    const offset = (hours * 60 + minutes) * 60 * 1000;
+    return new Date(new Date(CHECK_IN_INSTANT).getTime() - offset);
+}
+
+function buildCancellableRoom(id, status = "CONFIRMED") {
+    return {
+        id,
+        status,
+        totalPrice: new Decimal("440.00"),
+        room: {
+            unit: {
+                id: UNIT_ID,
+                checkInTime: UNIT.checkInTime,
+                hotel: ACCESS_HOTEL,
+            },
+        },
+    };
+}
+
+function buildCancellationTarget(rooms) {
+    return {
+        id: RESERVATION_ID,
+        userId: CUSTOMER.id,
+        status: "CONFIRMED",
+        checkIn: new Date("2026-12-10T00:00:00.000Z"),
+        rooms,
+    };
+}
+
+function createCancellationService({
+    rooms = [
+        buildCancellableRoom(ROOM_ITEM_A),
+        buildCancellableRoom(ROOM_ITEM_B),
+    ],
+    now = hoursBeforeCheckIn(72),
+} = {}) {
+    const clock = createFakeClock(now);
+    const reservationRepository = {
+        lockForUpdate: vi.fn(),
+        findForCancellation: vi
+            .fn()
+            .mockResolvedValue(buildCancellationTarget(rooms)),
+        cancelRoomIfActive: vi.fn().mockResolvedValue(true),
+        updateStatus: vi.fn(),
+        findByIdWithHotel: vi.fn().mockResolvedValue(buildStoredDetail()),
+    };
+    const transactionRunner = {
+        run: vi.fn(async (work) => work({ transaction: true })),
+    };
+    const reservationEvents = { publish: vi.fn() };
+    const service = createReservationService({
+        reservationRepository,
+        transactionRunner,
+        reservationEvents,
+        clock: clock.now,
+        logger: { error: vi.fn() },
+    });
+    return { service, reservationRepository, reservationEvents, clock };
+}
+
+function cancelInput(reservationRoomId = ROOM_ITEM_A) {
+    return { reservationRoomId, reason: CANCEL_REASON };
+}
+
+function publishedTypes(reservationEvents) {
+    return reservationEvents.publish.mock.calls.map(([event]) => event.type);
+}
+
+describe("ReservationService.cancelReservationRoom", () => {
+    it("cancels one room inside the transaction and keeps the reservation partially cancelled (RN044)", async () => {
+        const { service, reservationRepository } = createCancellationService();
+
+        const result = await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(reservationRepository.lockForUpdate).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            { transaction: true },
+        );
+        expect(reservationRepository.cancelRoomIfActive).toHaveBeenCalledWith(
+            {
+                reservationRoomId: ROOM_ITEM_A,
+                cancelledAt: hoursBeforeCheckIn(72),
+                reason: CANCEL_REASON,
+                cancelledByUserId: CUSTOMER.id,
+            },
+            { transaction: true },
+        );
+        expect(reservationRepository.updateStatus).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            "PARTIALLY_CANCELLED",
+            { transaction: true },
+        );
+        expect(result.reservation.id).toBe(RESERVATION_ID);
+        expect(result.cancellation).toEqual({
+            reservationRoomId: ROOM_ITEM_A,
+            isAlreadyCancelled: false,
+            isRefundable: true,
+            refundAmount: "440.00",
+        });
+    });
+
+    it("cancels the reservation when the last active room leaves", async () => {
+        const { service, reservationRepository } = createCancellationService({
+            rooms: [
+                buildCancellableRoom(ROOM_ITEM_A),
+                buildCancellableRoom(ROOM_ITEM_B, "CANCELLED"),
+            ],
+        });
+
+        await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(reservationRepository.updateStatus).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            "CANCELLED",
+            { transaction: true },
+        );
+    });
+
+    it("publishes the cancellation and the refund of the room total price after the commit (RN078, RN112)", async () => {
+        const { service, reservationEvents } = createCancellationService();
+
+        await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(reservationEvents.publish).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: RESERVATION_EVENT_TYPES.ROOM_CANCELLED,
+                reservationId: RESERVATION_ID,
+                reservationRoomId: ROOM_ITEM_A,
+                userId: CUSTOMER.id,
+                cancelledByUserId: CUSTOMER.id,
+                cancelledByRole: "CUSTOMER",
+                reservationStatus: "PARTIALLY_CANCELLED",
+            }),
+        );
+        expect(reservationEvents.publish).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
+                reservationRoomId: ROOM_ITEM_A,
+                userId: CUSTOMER.id,
+                amount: "440.00",
+            }),
+        );
+    });
+
+    it.each([
+        ["24h01", hoursBeforeCheckIn(24, 1), true],
+        ["24h00", hoursBeforeCheckIn(24), true],
+        ["23h59", hoursBeforeCheckIn(23, 59), false],
+    ])(
+        "lets the customer cancel %s before the unit check-in time with refund = %s (RN039, RN077)",
+        async (_label, now, isRefundable) => {
+            const { service, reservationRepository, reservationEvents } =
+                createCancellationService({ now });
+
+            const { cancellation } = await service.cancelReservationRoom(
+                CUSTOMER,
+                RESERVATION_ID,
+                cancelInput(),
+            );
+
+            expect(reservationRepository.cancelRoomIfActive).toHaveBeenCalled();
+            expect(cancellation.isRefundable).toBe(isRefundable);
+            expect(cancellation.refundAmount).toBe(
+                isRefundable ? "440.00" : "0.00",
+            );
+            expect(
+                publishedTypes(reservationEvents).includes(
+                    RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
+                ),
+            ).toBe(isRefundable);
+        },
+    );
+
+    it.each([
+        ["the hotel owner", OWNER],
+        ["an additional manager", ADDITIONAL_MANAGER],
+    ])(
+        "lets %s cancel 49 hours before check-in with full refund (RN040)",
+        async (_label, manager) => {
+            const { service, reservationRepository } =
+                createCancellationService({ now: hoursBeforeCheckIn(49) });
+
+            const { cancellation } = await service.cancelReservationRoom(
+                manager,
+                RESERVATION_ID,
+                cancelInput(),
+            );
+
+            expect(
+                reservationRepository.cancelRoomIfActive,
+            ).toHaveBeenCalledWith(
+                expect.objectContaining({ cancelledByUserId: manager.id }),
+                { transaction: true },
+            );
+            expect(cancellation.refundAmount).toBe("440.00");
+        },
+    );
+
+    it("refuses a manager cancellation 47 hours before check-in (RN040)", async () => {
+        const { service, reservationRepository, reservationEvents } =
+            createCancellationService({ now: hoursBeforeCheckIn(47) });
+
+        await expect(
+            service.cancelReservationRoom(OWNER, RESERVATION_ID, cancelInput()),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_CANNOT_BE_CANCELLED,
+        });
+        expect(reservationRepository.cancelRoomIfActive).not.toHaveBeenCalled();
+        expect(reservationEvents.publish).not.toHaveBeenCalled();
+    });
+
+    it("answers the current state without writing or publishing when the room is already cancelled", async () => {
+        const { service, reservationRepository, reservationEvents } =
+            createCancellationService({
+                rooms: [
+                    buildCancellableRoom(ROOM_ITEM_A, "CANCELLED"),
+                    buildCancellableRoom(ROOM_ITEM_B),
+                ],
+            });
+
+        const result = await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(result.cancellation).toEqual({
+            reservationRoomId: ROOM_ITEM_A,
+            isAlreadyCancelled: true,
+            isRefundable: false,
+            refundAmount: "0.00",
+        });
+        expect(reservationRepository.cancelRoomIfActive).not.toHaveBeenCalled();
+        expect(reservationRepository.updateStatus).not.toHaveBeenCalled();
+        expect(reservationEvents.publish).not.toHaveBeenCalled();
+    });
+
+    it("cancels an unpaid room without refund", async () => {
+        const { service, reservationEvents } = createCancellationService({
+            rooms: [buildCancellableRoom(ROOM_ITEM_A, "PENDING_PAYMENT")],
+        });
+
+        const { cancellation } = await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(cancellation.isRefundable).toBe(false);
+        expect(cancellation.refundAmount).toBe("0.00");
+        expect(publishedTypes(reservationEvents)).toEqual([
+            RESERVATION_EVENT_TYPES.ROOM_CANCELLED,
+        ]);
+    });
+
+    it.each(["COMPLETED", "NO_SHOW"])(
+        "refuses to cancel a %s room",
+        async (status) => {
+            const { service } = createCancellationService({
+                rooms: [buildCancellableRoom(ROOM_ITEM_A, status)],
+            });
+
+            await expect(
+                service.cancelReservationRoom(
+                    CUSTOMER,
+                    RESERVATION_ID,
+                    cancelInput(),
+                ),
+            ).rejects.toMatchObject({
+                code: ERROR_CODES.RESERVATION_CANNOT_BE_CANCELLED,
+            });
+        },
+    );
+
+    it("answers 404 RESERVATION_ROOM_NOT_FOUND for a room of another reservation", async () => {
+        const { service, reservationRepository } = createCancellationService();
+
+        await expect(
+            service.cancelReservationRoom(
+                CUSTOMER,
+                RESERVATION_ID,
+                cancelInput(FOREIGN_ROOM_ITEM),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_ROOM_NOT_FOUND,
+        });
+        expect(reservationRepository.cancelRoomIfActive).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["another customer", OTHER_CUSTOMER],
+        ["a manager of another hotel", OTHER_MANAGER],
+    ])("answers 404 RESERVATION_NOT_FOUND to %s", async (_label, user) => {
+        const { service, reservationRepository } = createCancellationService();
+
+        await expect(
+            service.cancelReservationRoom(user, RESERVATION_ID, cancelInput()),
+        ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+        expect(reservationRepository.cancelRoomIfActive).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 RESERVATION_NOT_FOUND when the reservation does not exist", async () => {
+        const { service, reservationRepository } = createCancellationService();
+        reservationRepository.findForCancellation.mockResolvedValue(null);
+
+        await expect(
+            service.cancelReservationRoom(
+                CUSTOMER,
+                RESERVATION_ID,
+                cancelInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+    });
+
+    it("keeps the cancellation when publishing an event fails", async () => {
+        const { service, reservationEvents } = createCancellationService();
+        reservationEvents.publish.mockRejectedValue(new Error("broker down"));
+
+        const { cancellation } = await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(cancellation.isRefundable).toBe(true);
+    });
+});

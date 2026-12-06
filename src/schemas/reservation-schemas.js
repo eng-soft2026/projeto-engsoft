@@ -54,3 +54,19 @@ export const hotelReservationListQuerySchema = paginationQuerySchema
         error: "A data final deve ser posterior à data inicial.",
         path: ["to"],
     });
+
+export const cancelReservationRoomSchema = z.object(
+    {
+        reservationRoomId: z.uuid({
+            error: "Identificador do quarto da reserva inválido.",
+        }),
+        reason: z
+            .string({ error: "Informe o motivo do cancelamento." })
+            .trim()
+            .min(1, { error: "Informe o motivo do cancelamento." })
+            .max(1000, {
+                error: "O motivo deve ter no máximo 1000 caracteres.",
+            }),
+    },
+    { error: "Informe os dados do cancelamento." },
+);

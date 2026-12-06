@@ -617,6 +617,9 @@ RESERVATION_ROOM
 - platform_commission
 - total_price
 - status
+- cancelled_at nullable
+- cancellation_reason nullable
+- cancelled_by_user_id FK nullable
 - created_at
 - updated_at
 ```
@@ -630,6 +633,8 @@ CANCELLED
 COMPLETED
 NO_SHOW
 ```
+
+`cancelled_at`, `cancellation_reason` (até 1000) e `cancelled_by_user_id` (cliente ou gestor que cancelou, `RESTRICT`) registram o cancelamento do quarto; autor e motivo andam juntos e exigem `cancelled_at` (CHECK). Um cancelamento sem autor (expiração do hold) pode gravar só `cancelled_at`.
 
 Cálculo do item (RN111, ver `12-payments-and-billing.md`):
 
