@@ -12,9 +12,9 @@ import {
 const { markers } = vi.hoisted(() => ({ markers: [] }));
 
 vi.mock("next/dynamic", async () => {
-    const module =
+    const mapModule =
         await import("../../../src/modules/search/components/search-results-map.jsx");
-    return { default: () => module.SearchResultsMap };
+    return { default: () => mapModule.SearchResultsMap };
 });
 vi.mock("next/link", () => ({
     default: function MockLink({ href, onClick, children, ...props }) {
