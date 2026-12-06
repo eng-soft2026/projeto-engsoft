@@ -13,7 +13,17 @@ import {
     getReservationStatusTone,
     isReservationActive,
 } from "../reservation-labels.js";
+import {
+    canCancelRoom,
+    canChangeReservation,
+    getRefundPreview,
+    listStayChangeRefunds,
+    resolveCheckInAt,
+    toChangeRooms,
+} from "../reservation-actions.js";
 import { DEFAULT_RESERVATION_TAB } from "../reservation-tabs.js";
+import { CancelRoomButton } from "./cancel-room-button.jsx";
+import { ChangeReservationPanel } from "./change-reservation-panel.jsx";
 
 const ZERO_AMOUNT = "0.00";
 
@@ -113,7 +123,26 @@ function GuestList({ guests }) {
     );
 }
 
-function ReservationRoomItem({ room }) {
+function RoomCancelAction({ reservation, room, now }) {
+    const checkInAt = resolveCheckInAt(reservation.cancellationPolicy);
+    if (
+        !checkInAt ||
+        !isReservationActive(reservation, now) ||
+        !canCancelRoom(reservation, room)
+    ) {
+        return null;
+    }
+
+    return (
+        <CancelRoomButton
+            reservationId={reservation.id}
+            room={{ id: room.id, roomNumber: room.roomNumber }}
+            preview={getRefundPreview({ checkInAt, now, room })}
+        />
+    );
+}
+
+function ReservationRoomItem({ reservation, room, now }) {
     return (
         <li className="border-border flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -139,6 +168,7 @@ function ReservationRoomItem({ room }) {
                 totalLabel="Total do quarto"
                 total={room.totalPrice}
             />
+            <RoomCancelAction reservation={reservation} room={room} now={now} />
         </li>
     );
 }
@@ -190,7 +220,12 @@ export function CustomerReservationDetail({ reservation, now }) {
                 <CardTitle>Quartos</CardTitle>
                 <ul className="flex flex-col gap-4">
                     {reservation.rooms.map((room) => (
-                        <ReservationRoomItem key={room.id} room={room} />
+                        <ReservationRoomItem
+                            key={room.id}
+                            reservation={reservation}
+                            room={room}
+                            now={now}
+                        />
                     ))}
                 </ul>
             </Card>
@@ -203,6 +238,15 @@ export function CustomerReservationDetail({ reservation, now }) {
                 />
             </Card>
             <CancellationPolicyCard reservation={reservation} now={now} />
+            {canChangeReservation(reservation, now) && (
+                <ChangeReservationPanel
+                    reservationId={reservation.id}
+                    rooms={toChangeRooms(reservation)}
+                    checkIn={reservation.checkIn}
+                    checkOut={reservation.checkOut}
+                    refunds={listStayChangeRefunds(reservation)}
+                />
+            )}
         </div>
     );
 }

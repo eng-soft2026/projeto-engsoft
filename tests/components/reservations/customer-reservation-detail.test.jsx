@@ -1,7 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RESERVATION_STATUSES } from "../../../src/constants/reservation-statuses.js";
 import { CustomerReservationDetail } from "../../../src/modules/reservations/components/customer-reservation-detail.jsx";
+
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ refresh: vi.fn() }),
+}));
 
 const NOW = new Date("2026-12-06T15:00:00.000Z");
 
@@ -212,6 +216,56 @@ describe("CustomerReservationDetail", () => {
         expect(screen.getByText(label)).toBeInTheDocument();
         expect(
             screen.queryByRole("heading", { name: "Política de cancelamento" }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("offers room cancellation and change before the 24-hour deadline (RN041, RN044)", () => {
+        render(
+            <CustomerReservationDetail
+                reservation={buildDetail({})}
+                now={NOW}
+            />,
+        );
+
+        expect(
+            screen.getByRole("button", { name: "Cancelar quarto" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole("heading", { name: "Alterar reserva" }),
+        ).toBeInTheDocument();
+    });
+
+    it("keeps room cancellation but hides the change within 24 hours", () => {
+        render(
+            <CustomerReservationDetail
+                reservation={buildDetail({})}
+                now={new Date("2026-12-10T00:00:00.000Z")}
+            />,
+        );
+
+        expect(
+            screen.getByRole("button", { name: "Cancelar quarto" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Alterar reserva" }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("hides the actions of a cancelled reservation", () => {
+        const reservation = buildDetail({
+            status: RESERVATION_STATUSES.CANCELLED,
+        });
+        reservation.rooms[0].status = "CANCELLED";
+
+        render(
+            <CustomerReservationDetail reservation={reservation} now={NOW} />,
+        );
+
+        expect(
+            screen.queryByRole("button", { name: "Cancelar quarto" }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("heading", { name: "Alterar reserva" }),
         ).not.toBeInTheDocument();
     });
 });
