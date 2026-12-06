@@ -24,3 +24,7 @@ export function formatDecimal(value) {
     }
     return toDecimalString(value);
 }
+
+export function compareAmounts(first, second) {
+    return new Decimal(first).comparedTo(new Decimal(second));
+}

@@ -1,10 +1,16 @@
 import { DEFAULT_PAGE_SIZE } from "../constants/pagination.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
+import {
+    buildBoundingBox,
+    isWithinRadius,
+} from "../modules/search/distance.js";
 import { calculateRelevance } from "../modules/search/relevance-calculator.js";
 import { searchCache as defaultSearchCache } from "../modules/search/search-cache.js";
 import { searchRepository as defaultSearchRepository } from "../repositories/search-repository.js";
 import { calendarDateToDate } from "../utils/calendar-date.js";
+import { compareAmounts } from "../utils/money.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
+import { pricingService as defaultPricingService } from "./pricing-service.js";
 import { EMPTY_RATING, presentLocation } from "./public-catalog-service.js";
 import { searchHistoryService as defaultSearchHistoryService } from "./search-history-service.js";
 
@@ -27,7 +33,7 @@ function presentCoverImage(images) {
         : null;
 }
 
-function presentSearchCard(unit) {
+function presentSearchCard(unit, price) {
     return {
         unitId: unit.id,
         unitName: unit.name,
@@ -35,8 +41,64 @@ function presentSearchCard(unit) {
         location: presentLocation(unit.address),
         coverImage: presentCoverImage(unit.images),
         availableRoomCount: unit.rooms.length,
+        price,
         rating: { ...EMPTY_RATING },
     };
+}
+
+function buildOrigin({ lat, lng, radiusKm }) {
+    if (radiusKm === undefined) {
+        return null;
+    }
+    return { latitude: lat, longitude: lng, radiusKm };
+}
+
+function buildRepositoryFilters(query, origin) {
+    return {
+        q: query.q,
+        city: query.city,
+        state: query.state,
+        neighborhood: query.neighborhood,
+        amenityIds: query.amenityIds,
+        acceptsPets: query.acceptsPets,
+        accessible: query.accessible,
+        bedTypes: query.bedTypes,
+        minArea: query.minArea,
+        maxArea: query.maxArea,
+        bounds: origin ? buildBoundingBox(origin, origin.radiusKm) : undefined,
+    };
+}
+
+function findLowestPrice(rooms, totalsByRoom) {
+    return rooms.reduce((lowest, room) => {
+        const total = totalsByRoom.get(room.id);
+        if (total === undefined) {
+            return lowest;
+        }
+        return lowest === null || compareAmounts(total, lowest) < 0
+            ? total
+            : lowest;
+    }, null);
+}
+
+function isWithinPriceRange(price, { minPrice, maxPrice }) {
+    if (!minPrice && !maxPrice) {
+        return true;
+    }
+    if (price === null) {
+        return false;
+    }
+    if (minPrice && compareAmounts(price, minPrice) < 0) {
+        return false;
+    }
+    return !maxPrice || compareAmounts(price, maxPrice) <= 0;
+}
+
+function meetsMinRating(rating, minRating) {
+    if (minRating === undefined) {
+        return true;
+    }
+    return rating.average !== null && rating.average >= minRating;
 }
 
 function countByUnit(rows) {
@@ -57,6 +119,7 @@ export function createSearchService({
     availabilityService = defaultAvailabilityService,
     searchCache = defaultSearchCache,
     searchHistoryService = defaultSearchHistoryService,
+    pricingService = defaultPricingService,
     clock = () => new Date(),
 } = {}) {
     function buildStay({ checkIn, checkOut }) {
@@ -121,22 +184,67 @@ export function createSearchService({
             .map(({ unit }) => unit);
     }
 
+    async function loadRoomTotals(units, { checkIn, checkOut }) {
+        const roomIds = units.flatMap((unit) =>
+            unit.rooms.map((room) => room.id),
+        );
+        if (!checkIn || roomIds.length === 0) {
+            return new Map();
+        }
+        const quote = await pricingService.quoteStay({
+            roomIds,
+            checkIn,
+            checkOut,
+        });
+        return new Map(
+            quote.rooms.map((room) => [room.roomId, room.totalPrice]),
+        );
+    }
+
+    async function findMatchingUnits(query, stay) {
+        const origin = buildOrigin(query);
+        const units = await searchRepository.findCandidateUnits(
+            buildRepositoryFilters(query, origin),
+            stay,
+        );
+        const party = {
+            roomCount: query.rooms,
+            guests: query.adults + query.children,
+        };
+        return units.filter(
+            (unit) =>
+                canHostParty(unit.rooms, party) &&
+                (!origin ||
+                    isWithinRadius(origin, unit.address, origin.radiusKm)),
+        );
+    }
+
     async function findMatchingCards(query) {
         const stay = buildStay(query);
         const cached = await searchCache.read(query);
         if (cached.isHit) {
             return cached.cards;
         }
-        const { q, city, state, neighborhood, adults, children, rooms } = query;
-        const units = await searchRepository.findCandidateUnits(
-            { q, city, state, neighborhood },
-            stay,
+        const units = await findMatchingUnits(query, stay);
+        const totalsByRoom = await loadRoomTotals(units, query);
+        const priced = units
+            .map((unit) => ({
+                unit,
+                card: presentSearchCard(
+                    unit,
+                    findLowestPrice(unit.rooms, totalsByRoom),
+                ),
+            }))
+            .filter(
+                ({ card }) =>
+                    isWithinPriceRange(card.price, query) &&
+                    meetsMinRating(card.rating, query.minRating),
+            );
+        const cardsByUnit = new Map(
+            priced.map(({ unit, card }) => [unit.id, card]),
         );
-        const party = { roomCount: rooms, guests: adults + children };
-        const matching = await sortByRelevance(
-            units.filter((unit) => canHostParty(unit.rooms, party)),
-        );
-        const cards = matching.map(presentSearchCard);
+        const ordered = await sortByRelevance(priced.map(({ unit }) => unit));
+        const cards = ordered.map((unit) => cardsByUnit.get(unit.id));
         await searchCache.write(query, cards);
         return cards;
     }

@@ -58,12 +58,21 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
     const searchHistoryService = {
         recordSearch: vi.fn().mockResolvedValue(null),
     };
+    const pricingService = {
+        quoteStay: vi.fn(async ({ roomIds }) => ({
+            rooms: roomIds.map((roomId) => ({
+                roomId,
+                totalPrice: metrics.prices?.[roomId] ?? "100.00",
+            })),
+        })),
+    };
     const clock = createFakeClock(NOW);
     const service = createSearchService({
         searchRepository,
         availabilityService,
         searchCache,
         searchHistoryService,
+        pricingService,
         clock: clock.now,
         ...overrides,
     });
@@ -73,6 +82,7 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
         availabilityService,
         searchCache,
         searchHistoryService,
+        pricingService,
     };
 }
 
@@ -139,6 +149,7 @@ describe("SearchService.search", () => {
                         height: 600,
                     },
                     availableRoomCount: 1,
+                    price: null,
                     rating: { average: null, count: 0 },
                 },
             ],
@@ -301,6 +312,239 @@ describe("SearchService.search", () => {
 
         expect(card.coverImage).toBeNull();
         expect(card.location).toBeNull();
+    });
+
+    describe("filters", () => {
+        const STAY_QUERY = Object.freeze({
+            ...DEFAULT_QUERY,
+            checkIn: "2026-12-10",
+            checkOut: "2026-12-12",
+        });
+
+        function buildUnitWithRooms(id, roomIds) {
+            return buildUnit(
+                id,
+                roomIds.map((roomId) => ({
+                    id: roomId,
+                    roomType: { maxGuests: 2 },
+                })),
+            );
+        }
+
+        function locateUnit(unit, latitude, longitude) {
+            return {
+                ...unit,
+                address: {
+                    ...unit.address,
+                    latitude: latitude === null ? null : new Decimal(latitude),
+                    longitude:
+                        longitude === null ? null : new Decimal(longitude),
+                },
+            };
+        }
+
+        it("passes the room, amenity and pet filters to the candidate query", async () => {
+            const { service, searchRepository } = createService();
+
+            await service.search({
+                ...DEFAULT_QUERY,
+                amenityIds: ["amenity-1", "amenity-2"],
+                acceptsPets: true,
+                accessible: true,
+                bedTypes: ["DOUBLE", "KING"],
+                minArea: "20.00",
+                maxArea: "40.00",
+            });
+
+            expect(searchRepository.findCandidateUnits).toHaveBeenCalledWith(
+                {
+                    amenityIds: ["amenity-1", "amenity-2"],
+                    acceptsPets: true,
+                    accessible: true,
+                    bedTypes: ["DOUBLE", "KING"],
+                    minArea: "20.00",
+                    maxArea: "40.00",
+                },
+                null,
+            );
+        });
+
+        it("prices the stay with one quote for every candidate room", async () => {
+            const { service, pricingService } = createService(
+                [
+                    buildUnitWithRooms("a", ["a-1", "a-2"]),
+                    buildUnitWithRooms("b", ["b-1"]),
+                ],
+                {},
+                {
+                    prices: {
+                        "a-1": "300.00",
+                        "a-2": "250.50",
+                        "b-1": "90.00",
+                    },
+                },
+            );
+
+            const result = await service.search(STAY_QUERY);
+
+            expect(pricingService.quoteStay).toHaveBeenCalledTimes(1);
+            expect(pricingService.quoteStay).toHaveBeenCalledWith({
+                roomIds: ["a-1", "a-2", "b-1"],
+                checkIn: "2026-12-10",
+                checkOut: "2026-12-12",
+            });
+            expect(
+                result.items.map(({ unitId, price }) => [unitId, price]),
+            ).toEqual([
+                ["a", "250.50"],
+                ["b", "90.00"],
+            ]);
+        });
+
+        it("skips pricing without dates or candidates", async () => {
+            const withoutDates = createService();
+            const withoutRooms = createService([]);
+
+            await withoutDates.service.search(DEFAULT_QUERY);
+            await withoutRooms.service.search(STAY_QUERY);
+
+            expect(
+                withoutDates.pricingService.quoteStay,
+            ).not.toHaveBeenCalled();
+            expect(
+                withoutRooms.pricingService.quoteStay,
+            ).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["a minimum", { minPrice: "100.00" }, ["mid", "high"]],
+            ["a maximum", { maxPrice: "200.00" }, ["low", "mid"]],
+            [
+                "both bounds, inclusive",
+                { minPrice: "150.00", maxPrice: "150.00" },
+                ["mid"],
+            ],
+        ])("filters the stay price by %s", async (name, bounds, expected) => {
+            const { service } = createService(
+                [
+                    buildUnitWithRooms("low", ["low-1"]),
+                    buildUnitWithRooms("mid", ["mid-1"]),
+                    buildUnitWithRooms("high", ["high-1"]),
+                ],
+                {},
+                {
+                    prices: {
+                        "low-1": "99.99",
+                        "mid-1": "150.00",
+                        "high-1": "200.01",
+                    },
+                },
+            );
+
+            const result = await service.search({ ...STAY_QUERY, ...bounds });
+
+            expect(result.items.map((item) => item.unitId)).toEqual(expected);
+        });
+
+        it("keeps a unit when its cheapest room fits the price range", async () => {
+            const { service } = createService(
+                [buildUnitWithRooms("a", ["a-1", "a-2"])],
+                {},
+                { prices: { "a-1": "500.00", "a-2": "120.00" } },
+            );
+
+            const result = await service.search({
+                ...STAY_QUERY,
+                maxPrice: "150.00",
+            });
+
+            expect(result.items).toHaveLength(1);
+            expect(result.items[0].price).toBe("120.00");
+        });
+
+        it("drops units without a rating when a minimum rating is asked", async () => {
+            const { service, searchRepository } = createService();
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                minRating: 4,
+            });
+
+            expect(result.items).toEqual([]);
+            expect(
+                searchRepository.countImpressionsByUnit,
+            ).not.toHaveBeenCalled();
+        });
+
+        it("keeps only located units inside the radius and narrows the query by a box", async () => {
+            const units = [
+                locateUnit(buildUnit("near"), "-23.967", "-46.333"),
+                locateUnit(buildUnit("outside"), "-23.95", "-46.0"),
+                locateUnit(buildUnit("unlocated"), null, null),
+            ];
+            const { service, searchRepository } = createService(units);
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                lat: -23.9608,
+                lng: -46.3336,
+                radiusKm: 10,
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual(["near"]);
+            const [filters] = searchRepository.findCandidateUnits.mock.calls[0];
+            expect(filters.bounds.minLatitude).toBeLessThan(-23.9608);
+            expect(filters.bounds.maxLatitude).toBeGreaterThan(-23.9608);
+            expect(filters.bounds.minLongitude).toBeLessThan(-46.3336);
+            expect(filters.bounds.maxLongitude).toBeGreaterThan(-46.3336);
+        });
+
+        it("combines the price, radius and party filters", async () => {
+            const units = [
+                locateUnit(
+                    buildUnitWithRooms("match", ["match-1"]),
+                    "-23.96",
+                    "-46.33",
+                ),
+                locateUnit(
+                    buildUnitWithRooms("expensive", ["expensive-1"]),
+                    "-23.96",
+                    "-46.33",
+                ),
+                locateUnit(
+                    buildUnitWithRooms("far", ["far-1"]),
+                    "-22.90",
+                    "-43.17",
+                ),
+            ];
+            const { service, pricingService } = createService(
+                units,
+                {},
+                {
+                    prices: {
+                        "match-1": "180.00",
+                        "expensive-1": "900.00",
+                        "far-1": "100.00",
+                    },
+                },
+            );
+
+            const result = await service.search({
+                ...STAY_QUERY,
+                adults: 2,
+                maxPrice: "200.00",
+                lat: -23.96,
+                lng: -46.33,
+                radiusKm: 5,
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual(["match"]);
+            expect(pricingService.quoteStay).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    roomIds: ["match-1", "expensive-1"],
+                }),
+            );
+        });
     });
 
     describe("cache", () => {
