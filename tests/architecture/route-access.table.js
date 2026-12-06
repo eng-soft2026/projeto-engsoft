@@ -402,6 +402,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "The customer who booked it, a manager of its hotel or ADMIN; others get 404.",
         },
         {
+            path: "/api/reservations/:id",
+            method: "PATCH",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess: "Only the customer who booked it; others get 404.",
+        },
+        {
             path: "/api/reservations/:id/cancel-room",
             method: "POST",
             access: "roles",

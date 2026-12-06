@@ -1,6 +1,7 @@
 export const RESERVATION_EVENT_TYPES = Object.freeze({
     CREATED: "RESERVATION_CREATED",
     ROOM_CANCELLED: "RESERVATION_ROOM_CANCELLED",
+    CHANGED: "RESERVATION_CHANGED",
     REFUND_REQUESTED: "REFUND_REQUESTED",
 });
 
@@ -35,6 +36,23 @@ export function buildReservationRoomCancelledEvent({
         userId,
         cancelledByUserId,
         cancelledByRole,
+        reservationStatus,
+        occurredAt,
+    });
+}
+
+export function buildReservationChangedEvent({
+    reservationId,
+    userId,
+    changeType,
+    reservationStatus,
+    occurredAt = new Date(),
+}) {
+    return Object.freeze({
+        type: RESERVATION_EVENT_TYPES.CHANGED,
+        reservationId,
+        userId,
+        changeType,
         reservationStatus,
         occurredAt,
     });

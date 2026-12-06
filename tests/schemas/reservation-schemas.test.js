@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
     cancelReservationRoomSchema,
+    changeReservationSchema,
     createReservationSchema,
     customerReservationListQuerySchema,
     hotelReservationListQuerySchema,
     reservationParamsSchema,
 } from "../../src/schemas/reservation-schemas.js";
+import { buildGuest } from "../helpers/factories/guest-factory.js";
 import {
     buildCancelReservationRoomInput,
     buildReservationInput,
@@ -155,5 +157,69 @@ describe("cancelReservationRoomSchema", () => {
 
         expect(result.success).toBe(false);
         expect(result.error.issues[0].path).toEqual([field]);
+    });
+});
+
+describe("changeReservationSchema", () => {
+    const ROOM_ID = "11111111-1111-4111-8111-111111111111";
+
+    function buildStayChange(overrides = {}) {
+        return {
+            checkIn: "2026-12-10",
+            checkOut: "2026-12-12",
+            roomIds: [ROOM_ID],
+            guests: [buildGuest({ roomId: ROOM_ID })],
+            ...overrides,
+        };
+    }
+
+    it("accepts a stay change with dates, rooms and guests (RF062)", () => {
+        const input = buildStayChange();
+
+        expect(changeReservationSchema.parse(input)).toEqual(input);
+    });
+
+    it("accepts a guests-only change (RF063)", () => {
+        const input = { guests: [buildGuest({ roomId: ROOM_ID })] };
+
+        expect(changeReservationSchema.parse(input)).toEqual(input);
+    });
+
+    it("requires the guests", () => {
+        const result = changeReservationSchema.safeParse(
+            buildStayChange({ guests: undefined }),
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["guests"]);
+    });
+
+    it("requires dates and rooms together", () => {
+        const result = changeReservationSchema.safeParse(
+            buildStayChange({ roomIds: undefined }),
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues.map(({ path }) => path)).toEqual([
+            ["roomIds"],
+        ]);
+    });
+
+    it("refuses a check-out on or before the check-in", () => {
+        const result = changeReservationSchema.safeParse(
+            buildStayChange({ checkOut: "2026-12-10" }),
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["checkOut"]);
+    });
+
+    it("refuses an invalid date", () => {
+        const result = changeReservationSchema.safeParse(
+            buildStayChange({ checkIn: "2026-02-30" }),
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["checkIn"]);
     });
 });

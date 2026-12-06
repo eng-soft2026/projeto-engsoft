@@ -114,6 +114,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Revalidate availability on the backend in a transaction before confirming. Redis only for cache, 15-min holds, locks. Declined payment does not restart the hold.
 - Money: round down to 2 places (DT020); per `ReservationRoom`, totals are sums (RN111). Price priority: period > room > type, then one best promotion; commission and fee 10% of gross (doc 12).
 - Cancellation: customer full refund until 24h before check-in, none after; manager up to 48h. No credit. Change = refund + new payment.
+- Change (`PATCH /api/reservations/:id`, customer, until 24h): same reservation, old items `CANCELLED`, new items `PENDING_PAYMENT` with a new hold; guests-only change sets `guest.replaced_at` (reads filter `replacedAt: null`).
 - Never physically delete history; audit append-only; admin actions require a reason.
 - CPF/CNPJ validated by check digits, stored normalized; CNPJ numeric or alphanumeric, not unique (RN119).
 

@@ -1098,3 +1098,357 @@ describe("ReservationService.cancelReservationRoom", () => {
         expect(cancellation.isRefundable).toBe(true);
     });
 });
+
+const OTHER_UNIT_ID = "99999999-9999-4999-8999-999999999999";
+
+function buildChangeRoom(id, roomId, number, status = "CONFIRMED") {
+    return {
+        id,
+        roomId,
+        roomNumberSnapshot: number,
+        status,
+        totalPrice: new Decimal("440.00"),
+        room: {
+            roomType: { maxGuests: 2 },
+            unit: { id: UNIT_ID, checkInTime: UNIT.checkInTime },
+        },
+    };
+}
+
+function buildChangeTarget(overrides = {}) {
+    return {
+        id: RESERVATION_ID,
+        userId: CUSTOMER.id,
+        status: "CONFIRMED",
+        checkIn: new Date("2026-12-10T00:00:00.000Z"),
+        rooms: [
+            buildChangeRoom(ROOM_ITEM_A, ROOM_A, "101"),
+            buildChangeRoom(ROOM_ITEM_B, ROOM_B, "201"),
+        ],
+        ...overrides,
+    };
+}
+
+function createChangeService({
+    target = buildChangeTarget(),
+    now = hoursBeforeCheckIn(72),
+    bookingRooms = BOOKING_ROOMS,
+} = {}) {
+    const clock = createFakeClock(now);
+    const reservationRepository = {
+        lockForUpdate: vi.fn(),
+        findForChange: vi.fn().mockResolvedValue(target),
+        findRoomsForBooking: vi.fn(async (roomIds) =>
+            bookingRooms.filter((room) => roomIds.includes(room.id)),
+        ),
+        cancelRoomsForChange: vi.fn().mockResolvedValue(2),
+        applyStayChange: vi.fn(),
+        replaceGuests: vi.fn().mockResolvedValue(3),
+        findByIdWithHotel: vi.fn().mockResolvedValue(buildStoredDetail()),
+    };
+    const availabilityService = { assertRoomsAvailable: vi.fn() };
+    const reservationEvents = { publish: vi.fn() };
+    const service = createReservationService({
+        reservationRepository,
+        availabilityService,
+        pricingService: createPricingService({
+            pricingRepository: {
+                findRoomsForPricing: vi.fn().mockResolvedValue(PRICING_ROOMS),
+            },
+        }),
+        transactionRunner: {
+            run: vi.fn(async (work) => work({ transaction: true })),
+        },
+        reservationEvents,
+        clock: clock.now,
+        logger: { error: vi.fn() },
+    });
+    return {
+        service,
+        reservationRepository,
+        availabilityService,
+        reservationEvents,
+    };
+}
+
+function buildStayChangeInput(overrides = {}) {
+    return {
+        checkIn: "2026-12-12",
+        checkOut: "2026-12-14",
+        roomIds: [ROOM_A, ROOM_B],
+        guests: [
+            buildGuest({ roomId: ROOM_A }),
+            buildGuest({ roomId: ROOM_B }),
+        ],
+        ...overrides,
+    };
+}
+
+function buildGuestChangeInput() {
+    return {
+        guests: [
+            buildGuest({ roomId: ROOM_A }),
+            buildGuest({ roomId: ROOM_A }),
+            buildGuest({ roomId: ROOM_B }),
+        ],
+    };
+}
+
+describe("ReservationService.changeReservation", () => {
+    it("revalidates the new stay excluding the reservation itself (RN036, RN041)", async () => {
+        const { service, availabilityService } = createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(availabilityService.assertRoomsAvailable).toHaveBeenCalledWith(
+            [ROOM_A, ROOM_B],
+            {
+                checkIn: new Date("2026-12-12T00:00:00.000Z"),
+                checkOut: new Date("2026-12-14T00:00:00.000Z"),
+            },
+            { transaction: true },
+            { excludeReservationId: RESERVATION_ID },
+        );
+    });
+
+    it("cancels the previous rooms and stores the new stay with the new price, waiting for payment (RN043)", async () => {
+        const { service, reservationRepository } = createChangeService();
+
+        const result = await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(reservationRepository.cancelRoomsForChange).toHaveBeenCalledWith(
+            {
+                reservationRoomIds: [ROOM_ITEM_A, ROOM_ITEM_B],
+                cancelledAt: hoursBeforeCheckIn(72),
+                reason: "Alteração da reserva.",
+                cancelledByUserId: CUSTOMER.id,
+            },
+            { transaction: true },
+        );
+        const [reservationId, data] =
+            reservationRepository.applyStayChange.mock.calls[0];
+        expect(reservationId).toBe(RESERVATION_ID);
+        expect(data).toMatchObject({
+            checkIn: new Date("2026-12-12T00:00:00.000Z"),
+            checkOut: new Date("2026-12-14T00:00:00.000Z"),
+            status: "PENDING_PAYMENT",
+            holdExpiresAt: new Date(
+                hoursBeforeCheckIn(72).getTime() + 15 * 60 * 1000,
+            ),
+        });
+        expect(data.subtotalAmount.toFixed(2)).toBe("760.00");
+        expect(data.totalAmount.toFixed(2)).toBe("836.00");
+        expect(data.rooms.create).toHaveLength(2);
+        expect(data.rooms.create[0]).toMatchObject({
+            roomId: ROOM_A,
+            status: "PENDING_PAYMENT",
+        });
+        expect(data.rooms.create[0].nights.create).toHaveLength(2);
+        expect(result.change).toEqual({
+            type: "STAY",
+            refunds: [
+                { reservationRoomId: ROOM_ITEM_A, amount: "440.00" },
+                { reservationRoomId: ROOM_ITEM_B, amount: "440.00" },
+            ],
+        });
+    });
+
+    it("publishes the change and one refund per paid room after the commit (RN078, RN112)", async () => {
+        const { service, reservationEvents } = createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(reservationEvents.publish).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: RESERVATION_EVENT_TYPES.CHANGED,
+                reservationId: RESERVATION_ID,
+                changeType: "STAY",
+                reservationStatus: "PENDING_PAYMENT",
+            }),
+        );
+        expect(publishedTypes(reservationEvents)).toEqual([
+            RESERVATION_EVENT_TYPES.CHANGED,
+            RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
+            RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
+        ]);
+    });
+
+    it("answers 409 ROOM_NOT_AVAILABLE and writes nothing when the new stay conflicts (RN037)", async () => {
+        const {
+            service,
+            availabilityService,
+            reservationRepository,
+            reservationEvents,
+        } = createChangeService();
+        availabilityService.assertRoomsAvailable.mockRejectedValue(
+            new ConflictError(ERROR_CODES.ROOM_NOT_AVAILABLE, "Ocupado."),
+        );
+
+        await expect(
+            service.changeReservation(
+                CUSTOMER,
+                RESERVATION_ID,
+                buildStayChangeInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.ROOM_NOT_AVAILABLE });
+        expect(
+            reservationRepository.cancelRoomsForChange,
+        ).not.toHaveBeenCalled();
+        expect(reservationRepository.applyStayChange).not.toHaveBeenCalled();
+        expect(reservationEvents.publish).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 RESERVATION_CANNOT_BE_CHANGED less than 24 hours before check-in (RN041, RN042)", async () => {
+        const { service, reservationRepository } = createChangeService({
+            now: hoursBeforeCheckIn(23, 59),
+        });
+
+        await expect(
+            service.changeReservation(
+                CUSTOMER,
+                RESERVATION_ID,
+                buildGuestChangeInput(),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED,
+        });
+        expect(reservationRepository.replaceGuests).not.toHaveBeenCalled();
+    });
+
+    it("accepts a change exactly 24 hours before check-in", async () => {
+        const { service, reservationRepository } = createChangeService({
+            now: hoursBeforeCheckIn(24),
+        });
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildGuestChangeInput(),
+        );
+
+        expect(reservationRepository.replaceGuests).toHaveBeenCalled();
+    });
+
+    it("answers 409 RESERVATION_CANNOT_BE_CHANGED for a reservation waiting for payment", async () => {
+        const { service } = createChangeService({
+            target: buildChangeTarget({
+                status: "PENDING_PAYMENT",
+                rooms: [
+                    buildChangeRoom(
+                        ROOM_ITEM_A,
+                        ROOM_A,
+                        "101",
+                        "PENDING_PAYMENT",
+                    ),
+                ],
+            }),
+        });
+
+        await expect(
+            service.changeReservation(
+                CUSTOMER,
+                RESERVATION_ID,
+                buildGuestChangeInput(),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED,
+        });
+    });
+
+    it("replaces only the guests of the active rooms without touching the price (RN042)", async () => {
+        const {
+            service,
+            reservationRepository,
+            availabilityService,
+            reservationEvents,
+        } = createChangeService();
+
+        const result = await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildGuestChangeInput(),
+        );
+
+        const [input, client] =
+            reservationRepository.replaceGuests.mock.calls[0];
+        expect(client).toEqual({ transaction: true });
+        expect(input.reservationRoomIds).toEqual([ROOM_ITEM_A, ROOM_ITEM_B]);
+        expect(input.replacedAt).toEqual(hoursBeforeCheckIn(72));
+        expect(
+            input.guests.map(({ reservationRoomId }) => reservationRoomId),
+        ).toEqual([ROOM_ITEM_A, ROOM_ITEM_A, ROOM_ITEM_B]);
+        expect(input.guests[0].birthDate).toEqual(
+            new Date("1990-05-20T00:00:00.000Z"),
+        );
+        expect(reservationRepository.applyStayChange).not.toHaveBeenCalled();
+        expect(
+            reservationRepository.cancelRoomsForChange,
+        ).not.toHaveBeenCalled();
+        expect(availabilityService.assertRoomsAvailable).not.toHaveBeenCalled();
+        expect(result.change).toEqual({ type: "GUESTS", refunds: [] });
+        expect(publishedTypes(reservationEvents)).toEqual([
+            RESERVATION_EVENT_TYPES.CHANGED,
+        ]);
+    });
+
+    it("refuses guests that exceed a room capacity (RN017)", async () => {
+        const { service, reservationRepository } = createChangeService();
+
+        await expect(
+            service.changeReservation(CUSTOMER, RESERVATION_ID, {
+                guests: [
+                    buildGuest({ roomId: ROOM_A }),
+                    buildGuest({ roomId: ROOM_A }),
+                    buildGuest({ roomId: ROOM_A }),
+                    buildGuest({ roomId: ROOM_B }),
+                ],
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.INVALID_GUEST_DATA });
+        expect(reservationRepository.replaceGuests).not.toHaveBeenCalled();
+    });
+
+    it("refuses rooms of another unit", async () => {
+        const { service, reservationRepository } = createChangeService({
+            bookingRooms: [
+                BOOKING_ROOMS[0],
+                {
+                    ...BOOKING_ROOMS[1],
+                    unit: { ...UNIT, id: OTHER_UNIT_ID },
+                },
+            ],
+        });
+
+        await expect(
+            service.changeReservation(
+                CUSTOMER,
+                RESERVATION_ID,
+                buildStayChangeInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION_ERROR });
+        expect(reservationRepository.applyStayChange).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 RESERVATION_NOT_FOUND for another customer's reservation", async () => {
+        const { service } = createChangeService();
+
+        await expect(
+            service.changeReservation(
+                OTHER_CUSTOMER,
+                RESERVATION_ID,
+                buildGuestChangeInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+    });
+});

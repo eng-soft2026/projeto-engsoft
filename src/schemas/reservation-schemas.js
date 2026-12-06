@@ -1,8 +1,14 @@
 import { z } from "zod";
+import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import { RESERVATION_STATUSES } from "../constants/reservation-statuses.js";
 import { isValidCalendarDate } from "../utils/calendar-date.js";
 import { guestListSchema } from "./guest-schemas.js";
 import { paginationQuerySchema } from "./pagination.js";
+import {
+    countNights,
+    createCalendarDateSchema,
+    stayRoomIdsSchema,
+} from "./reservation-hold-schemas.js";
 
 export const createReservationSchema = z.object(
     {
@@ -70,3 +76,53 @@ export const cancelReservationRoomSchema = z.object(
     },
     { error: "Informe os dados do cancelamento." },
 );
+
+const STAY_CHANGE_FIELDS = Object.freeze(["checkIn", "checkOut", "roomIds"]);
+
+function addStayIssue(context, message, path) {
+    context.addIssue({ code: "custom", message, path: [path] });
+}
+
+export const changeReservationSchema = z
+    .object(
+        {
+            checkIn: createCalendarDateSchema("check-in").optional(),
+            checkOut: createCalendarDateSchema("check-out").optional(),
+            roomIds: stayRoomIdsSchema.optional(),
+            guests: guestListSchema,
+        },
+        { error: "Informe os dados da alteração." },
+    )
+    .superRefine((input, context) => {
+        const missingFields = STAY_CHANGE_FIELDS.filter(
+            (field) => input[field] === undefined,
+        );
+        if (missingFields.length === STAY_CHANGE_FIELDS.length) {
+            return;
+        }
+        if (missingFields.length > 0) {
+            missingFields.forEach((field) =>
+                addStayIssue(
+                    context,
+                    "Para alterar a estadia, informe check-in, check-out e quartos.",
+                    field,
+                ),
+            );
+            return;
+        }
+        if (input.checkOut <= input.checkIn) {
+            addStayIssue(
+                context,
+                "A data de check-out deve ser posterior à de check-in.",
+                "checkOut",
+            );
+            return;
+        }
+        if (countNights(input) > RESERVATION_HOLD.maxNights) {
+            addStayIssue(
+                context,
+                `A estadia pode ter no máximo ${RESERVATION_HOLD.maxNights} noites.`,
+                "checkOut",
+            );
+        }
+    });

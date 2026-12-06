@@ -7,7 +7,7 @@ import {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-function createCalendarDateSchema(label) {
+export function createCalendarDateSchema(label) {
     return z
         .string({ error: `Informe a data de ${label}.` })
         .trim()
@@ -16,24 +16,26 @@ function createCalendarDateSchema(label) {
         });
 }
 
-function countNights({ checkIn, checkOut }) {
+export function countNights({ checkIn, checkOut }) {
     return (
         (calendarDateToDate(checkOut) - calendarDateToDate(checkIn)) /
         MS_PER_DAY
     );
 }
 
+export const stayRoomIdsSchema = z
+    .array(z.uuid({ error: "Identificador de quarto inválido." }), {
+        error: "Informe os quartos.",
+    })
+    .min(1, { error: "Selecione ao menos um quarto." })
+    .max(RESERVATION_HOLD.maxRooms, {
+        error: `Selecione no máximo ${RESERVATION_HOLD.maxRooms} quartos.`,
+    });
+
 export const createReservationHoldSchema = z
     .object(
         {
-            roomIds: z
-                .array(z.uuid({ error: "Identificador de quarto inválido." }), {
-                    error: "Informe os quartos.",
-                })
-                .min(1, { error: "Selecione ao menos um quarto." })
-                .max(RESERVATION_HOLD.maxRooms, {
-                    error: `Selecione no máximo ${RESERVATION_HOLD.maxRooms} quartos.`,
-                }),
+            roomIds: stayRoomIdsSchema,
             checkIn: createCalendarDateSchema("check-in"),
             checkOut: createCalendarDateSchema("check-out"),
         },

@@ -1,11 +1,17 @@
 import { RESERVATION } from "../constants/reservation.js";
+import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import {
     RESERVATION_ROOM_STATUSES,
     RESERVATION_STATUSES,
 } from "../constants/reservation-statuses.js";
 import { BUSINESS_TIME_ZONE } from "../constants/time-zone.js";
 import { USER_ROLES } from "../constants/user-roles.js";
-import { ConflictError, ERROR_CODES, NotFoundError } from "../lib/errors.js";
+import {
+    ConflictError,
+    ERROR_CODES,
+    NotFoundError,
+    ValidationError,
+} from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
@@ -15,10 +21,17 @@ import {
     canViewHotel,
 } from "../modules/hotels/hotel-access.js";
 import { evaluateCancellation } from "../modules/reservations/cancellation-rules.js";
+import {
+    assertReservationChangeable,
+    CHANGE_CANCELLATION_REASON,
+    RESERVATION_CHANGE_TYPES,
+    resolveChangeType,
+} from "../modules/reservations/change-rules.js";
 import { assignGuestsToRooms } from "../modules/reservations/guest-rules.js";
 import { generateReservationCode } from "../modules/reservations/reservation-code.js";
 import {
     buildRefundRequestedEvent,
+    buildReservationChangedEvent,
     buildReservationCreatedEvent,
     buildReservationRoomCancelledEvent,
     noopReservationEventPublisher,
@@ -42,6 +55,7 @@ import { toDecimalString } from "../utils/money.js";
 import { dateToTimeOfDay } from "../utils/time-of-day.js";
 
 const START_OF_DAY = "00:00";
+const MS_PER_SECOND = 1000;
 const ZERO_AMOUNT = "0.00";
 
 function toMoney(record) {
@@ -181,6 +195,22 @@ function resolveRefundAmount(room, isRefundable) {
     return toDecimalString(room.totalPrice);
 }
 
+function toGuestData(guest) {
+    return {
+        fullName: guest.fullName,
+        cpf: guest.cpf,
+        birthDate: calendarDateToDate(guest.birthDate),
+    };
+}
+
+function toGuestCapacityRoom(reservationRoom) {
+    return {
+        id: reservationRoom.roomId,
+        number: reservationRoom.roomNumberSnapshot,
+        maxGuests: reservationRoom.room.roomType.maxGuests,
+    };
+}
+
 function buildRoomData(room, quote, guests) {
     return {
         roomId: room.id,
@@ -206,13 +236,7 @@ function buildRoomData(room, quote, guests) {
                 priceSource: night.priceSource,
             })),
         },
-        guests: {
-            create: guests.map((guest) => ({
-                fullName: guest.fullName,
-                cpf: guest.cpf,
-                birthDate: calendarDateToDate(guest.birthDate),
-            })),
-        },
+        guests: { create: guests.map(toGuestData) },
     };
 }
 
@@ -580,8 +604,203 @@ export function createReservationService({
         };
     }
 
+    function buildGuestAssignments(guests, rooms, checkIn, now) {
+        const assignments = assignGuestsToRooms({
+            guests,
+            rooms,
+            checkIn,
+            today: getCalendarDateInTimeZone(now, timeZone),
+        });
+        return new Map(assignments.map((item) => [item.roomId, item.guests]));
+    }
+
+    async function loadChangeTarget(user, reservationId, now, client) {
+        await reservationRepository.lockForUpdate(reservationId, client);
+        const reservation = await reservationRepository.findForChange(
+            reservationId,
+            client,
+        );
+        if (!reservation || reservation.userId !== user.id) {
+            throw createReservationNotFoundError();
+        }
+        const activeRooms = reservation.rooms.filter(isCancellableRoom);
+        assertReservationChangeable({
+            status: reservation.status,
+            activeRoomCount: activeRooms.length,
+            checkIn: activeRooms[0]
+                ? resolveCheckInInstant(reservation, activeRooms[0])
+                : null,
+            now,
+        });
+        return { reservation, activeRooms };
+    }
+
+    async function changeGuests(target, guests, now, client) {
+        const { reservation, activeRooms } = target;
+        const guestsByRoomId = buildGuestAssignments(
+            guests,
+            activeRooms.map(toGuestCapacityRoom),
+            dateToCalendarDate(reservation.checkIn),
+            now,
+        );
+        await reservationRepository.replaceGuests(
+            {
+                reservationRoomIds: activeRooms.map(({ id }) => id),
+                guests: activeRooms.flatMap((reservationRoom) =>
+                    guestsByRoomId.get(reservationRoom.roomId).map((guest) => ({
+                        ...toGuestData(guest),
+                        reservationRoomId: reservationRoom.id,
+                    })),
+                ),
+                replacedAt: now,
+            },
+            client,
+        );
+        return { reservationStatus: reservation.status, refunds: [] };
+    }
+
+    function assertSameUnit(rooms, activeRooms) {
+        const unitId = activeRooms[0].room.unit.id;
+        if (rooms.some((room) => room.unit.id !== unitId)) {
+            throw new ValidationError(
+                "Os quartos devem ser da mesma unidade da reserva.",
+            );
+        }
+    }
+
+    function listRefunds(activeRooms) {
+        return activeRooms
+            .map((room) => ({
+                reservationRoomId: room.id,
+                amount: resolveRefundAmount(room, true),
+            }))
+            .filter(({ amount }) => amount !== null);
+    }
+
+    async function changeStay(user, target, input, now, client) {
+        const { reservation, activeRooms } = target;
+        const roomIds = [...new Set(input.roomIds)].sort();
+        const range = {
+            checkIn: calendarDateToDate(input.checkIn),
+            checkOut: calendarDateToDate(input.checkOut),
+        };
+        await availabilityService.assertRoomsAvailable(roomIds, range, client, {
+            excludeReservationId: reservation.id,
+        });
+        const rooms = await loadBookingRooms(roomIds, client);
+        assertSameUnit(rooms, activeRooms);
+        assertValidStay(input, rooms[0].unit, now);
+        const guestsByRoomId = buildGuestAssignments(
+            input.guests,
+            rooms.map((room) => ({
+                id: room.id,
+                number: room.number,
+                maxGuests: room.roomType.maxGuests,
+            })),
+            input.checkIn,
+            now,
+        );
+        const quote = await pricingService.quoteStay(
+            { roomIds, checkIn: input.checkIn, checkOut: input.checkOut },
+            client,
+        );
+        const quotesByRoomId = new Map(
+            quote.rooms.map((item) => [item.roomId, item]),
+        );
+        await reservationRepository.cancelRoomsForChange(
+            {
+                reservationRoomIds: activeRooms.map(({ id }) => id),
+                cancelledAt: now,
+                reason: CHANGE_CANCELLATION_REASON,
+                cancelledByUserId: user.id,
+            },
+            client,
+        );
+        await reservationRepository.applyStayChange(
+            reservation.id,
+            {
+                ...range,
+                status: RESERVATION_STATUSES.PENDING_PAYMENT,
+                ...quote.totals,
+                holdExpiresAt: new Date(
+                    now.getTime() + RESERVATION_HOLD.ttlSeconds * MS_PER_SECOND,
+                ),
+                rooms: {
+                    create: rooms.map((room) =>
+                        buildRoomData(
+                            room,
+                            quotesByRoomId.get(room.id),
+                            guestsByRoomId.get(room.id),
+                        ),
+                    ),
+                },
+            },
+            client,
+        );
+        return {
+            reservationStatus: RESERVATION_STATUSES.PENDING_PAYMENT,
+            refunds: listRefunds(activeRooms),
+        };
+    }
+
+    async function publishChangeEvents(reservation, changeType, change) {
+        const occurredAt = clock();
+        await publishEvent(
+            buildReservationChangedEvent({
+                reservationId: reservation.id,
+                userId: reservation.userId,
+                changeType,
+                reservationStatus: change.reservationStatus,
+                occurredAt,
+            }),
+        );
+        await Promise.all(
+            change.refunds.map((refund) =>
+                publishEvent(
+                    buildRefundRequestedEvent({
+                        reservationId: reservation.id,
+                        reservationRoomId: refund.reservationRoomId,
+                        userId: reservation.userId,
+                        amount: refund.amount,
+                        occurredAt,
+                    }),
+                ),
+            ),
+        );
+    }
+
+    async function applyChangeInTransaction(user, reservationId, input, now) {
+        const changeType = resolveChangeType(input);
+        return transactionRunner.run(async (client) => {
+            const target = await loadChangeTarget(
+                user,
+                reservationId,
+                now,
+                client,
+            );
+            const change =
+                changeType === RESERVATION_CHANGE_TYPES.STAY
+                    ? await changeStay(user, target, input, now, client)
+                    : await changeGuests(target, input.guests, now, client);
+            return { reservation: target.reservation, changeType, change };
+        });
+    }
+
+    async function changeReservation(user, reservationId, input) {
+        const { reservation, changeType, change } =
+            await applyChangeInTransaction(user, reservationId, input, clock());
+        await publishChangeEvents(reservation, changeType, change);
+        const detail =
+            await reservationRepository.findByIdWithHotel(reservationId);
+        return {
+            reservation: toReservationDetail(detail),
+            change: { type: changeType, refunds: change.refunds },
+        };
+    }
+
     return Object.freeze({
         cancelReservationRoom,
+        changeReservation,
         createReservation,
         getReservation,
         listCustomerReservations,

@@ -614,12 +614,13 @@ model ReservationRoomNight {
 }
 
 model Guest {
-    id                String   @id @default(uuid()) @db.Char(36)
-    reservationRoomId String   @map("reservation_room_id") @db.Char(36)
-    fullName          String   @map("full_name") @db.VarChar(150)
-    cpf               String   @db.Char(11)
-    birthDate         DateTime @map("birth_date") @db.Date
-    createdAt         DateTime @default(now()) @map("created_at")
+    id                String    @id @default(uuid()) @db.Char(36)
+    reservationRoomId String    @map("reservation_room_id") @db.Char(36)
+    fullName          String    @map("full_name") @db.VarChar(150)
+    cpf               String    @db.Char(11)
+    birthDate         DateTime  @map("birth_date") @db.Date
+    replacedAt        DateTime? @map("replaced_at")
+    createdAt         DateTime  @default(now()) @map("created_at")
 
     reservationRoom ReservationRoom @relation(fields: [reservationRoomId], references: [id], onDelete: Restrict)
 
