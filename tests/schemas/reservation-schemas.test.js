@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createReservationSchema } from "../../src/schemas/reservation-schemas.js";
+import {
+    createReservationSchema,
+    customerReservationListQuerySchema,
+    hotelReservationListQuerySchema,
+    reservationParamsSchema,
+} from "../../src/schemas/reservation-schemas.js";
 import { buildReservationInput } from "../helpers/factories/reservation-factory.js";
 
 describe("createReservationSchema", () => {
@@ -36,5 +41,86 @@ describe("createReservationSchema", () => {
 
         expect(parsed).not.toHaveProperty("roomIds");
         expect(parsed).not.toHaveProperty("checkIn");
+    });
+});
+
+const UNIT_ID = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
+
+describe("reservationParamsSchema", () => {
+    it("refuses an id that is not a UUID", () => {
+        expect(reservationParamsSchema.safeParse({ id: "abc" }).success).toBe(
+            false,
+        );
+    });
+});
+
+describe("customerReservationListQuerySchema", () => {
+    it("applies the default page and accepts a status filter", () => {
+        expect(
+            customerReservationListQuerySchema.parse({ status: "CONFIRMED" }),
+        ).toEqual({ page: 1, pageSize: 20, status: "CONFIRMED" });
+    });
+
+    it("refuses an unknown status", () => {
+        const result = customerReservationListQuerySchema.safeParse({
+            status: "PAID",
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["status"]);
+    });
+});
+
+describe("hotelReservationListQuerySchema", () => {
+    it("accepts unit, period and status filters", () => {
+        expect(
+            hotelReservationListQuerySchema.parse({
+                page: "2",
+                pageSize: "10",
+                unitId: UNIT_ID,
+                from: "2026-12-01",
+                to: "2026-12-31",
+                status: "PENDING_PAYMENT",
+            }),
+        ).toEqual({
+            page: 2,
+            pageSize: 10,
+            unitId: UNIT_ID,
+            from: "2026-12-01",
+            to: "2026-12-31",
+            status: "PENDING_PAYMENT",
+        });
+    });
+
+    it("refuses a period with only one bound", () => {
+        const result = hotelReservationListQuerySchema.safeParse({
+            from: "2026-12-01",
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["to"]);
+    });
+
+    it("refuses a period that ends before it starts", () => {
+        const result = hotelReservationListQuerySchema.safeParse({
+            from: "2026-12-10",
+            to: "2026-12-10",
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual(["to"]);
+    });
+
+    it("refuses an invalid date and unit id", () => {
+        const result = hotelReservationListQuerySchema.safeParse({
+            unitId: "x",
+            from: "2026-02-30",
+            to: "2026-03-01",
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues.map(({ path }) => path[0])).toEqual(
+            expect.arrayContaining(["unitId", "from"]),
+        );
     });
 });

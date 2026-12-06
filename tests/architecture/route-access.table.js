@@ -251,6 +251,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             resourceAccess: "Only an authorized manager may submit the hotel.",
         },
         {
+            path: "/api/hotels/:id/reservations",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only the hotel owner or an additional manager; others get 404.",
+        },
+        {
             path: "/api/hotels/:id/units",
             method: "GET",
             access: "roles",
@@ -372,11 +380,26 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
         },
         {
             path: "/api/reservations",
+            method: "GET",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess: "Lists only the customer's own reservations.",
+        },
+        {
+            path: "/api/reservations",
             method: "POST",
             access: "roles",
             roles: ["CUSTOMER"],
             resourceAccess:
                 "Only the customer who owns the hold may turn it into a reservation; others get 409 HOLD_EXPIRED.",
+        },
+        {
+            path: "/api/reservations/:id",
+            method: "GET",
+            access: "roles",
+            roles: ["CUSTOMER", "MANAGER", "ADMIN"],
+            resourceAccess:
+                "The customer who booked it, a manager of its hotel or ADMIN; others get 404.",
         },
         {
             path: "/api/room-types/:id",

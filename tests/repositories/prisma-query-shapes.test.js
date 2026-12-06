@@ -697,6 +697,41 @@ const QUERIES = [
     ],
     ["reservations.findByHoldId", () => reservations.findByHoldId(ID, ID)],
     [
+        "reservations.findByIdWithHotel",
+        () => reservations.findByIdWithHotel(ID),
+    ],
+    [
+        "reservations.listByUser with a status",
+        () =>
+            reservations.listByUser(
+                ID,
+                { status: "CONFIRMED" },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    [
+        "reservations.countByUser without filters",
+        () => reservations.countByUser(ID, {}),
+    ],
+    [
+        "reservations.listByHotel with unit, period and status",
+        () =>
+            reservations.listByHotel(
+                ID,
+                {
+                    status: "CONFIRMED",
+                    unitId: ID,
+                    from: STAY.checkIn,
+                    to: STAY.checkOut,
+                },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    [
+        "reservations.countByHotel without filters",
+        () => reservations.countByHotel(ID, {}),
+    ],
+    [
         "reservations.create with rooms, nights and guests",
         () =>
             reservations.create({
