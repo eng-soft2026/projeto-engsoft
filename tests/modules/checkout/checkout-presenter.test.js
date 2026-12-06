@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
     formatCartRoomLabel,
+    UNKNOWN_ROOM_LABEL,
+} from "../../../src/modules/checkout/checkout-messages.js";
+import {
     presentCheckout,
     presentCheckoutError,
     selectCartRooms,
-    UNKNOWN_ROOM_LABEL,
 } from "../../../src/modules/checkout/checkout-presenter.js";
 
 const STAY = Object.freeze({ checkIn: "2027-03-10", checkOut: "2027-03-12" });

@@ -1,6 +1,6 @@
 import { CardTitle } from "../../../components/ui/card.jsx";
 import { formatPrice } from "../../room-types/room-type-labels.js";
-import { formatNightCount } from "../../rooms/public-room-presenter.js";
+import { formatNightCount } from "../../rooms/room-labels.js";
 
 function SummaryRow({ label, value, isStrong = false }) {
     return (

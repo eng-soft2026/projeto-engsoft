@@ -12,7 +12,7 @@ import {
     INVALID_CART_MESSAGE,
     UNAVAILABLE_ROOMS_MESSAGE,
     UNAVAILABLE_UNIT_MESSAGE,
-} from "../../../src/modules/checkout/checkout-presenter.js";
+} from "../../../src/modules/checkout/checkout-messages.js";
 import { buildCheckoutHref } from "../../../src/modules/checkout/checkout-query.js";
 import { CheckoutView } from "../../../src/modules/checkout/components/checkout-view.jsx";
 import { generateCpf } from "../../helpers/factories/user-factory.js";

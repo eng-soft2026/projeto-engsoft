@@ -8,7 +8,7 @@ import { FormError } from "../../../components/ui/form-error.jsx";
 import { FormField } from "../../../components/ui/form-field.jsx";
 import { Input } from "../../../components/ui/input.jsx";
 import { useApiForm } from "../../../hooks/use-api-form.js";
-import { formatGuestCapacity } from "../../rooms/public-room-presenter.js";
+import { formatGuestCapacity } from "../../rooms/room-labels.js";
 import {
     buildCheckoutGuestsDefaultValues,
     createCheckoutGuestsFormSchema,

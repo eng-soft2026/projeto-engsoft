@@ -18,7 +18,7 @@ import {
     formatCartRoomLabel,
     INVALID_CART_MESSAGE,
     UNAVAILABLE_ROOMS_MESSAGE,
-} from "../checkout-presenter.js";
+} from "../checkout-messages.js";
 import { buildCartCheckoutHref } from "../checkout-query.js";
 import { CheckoutGuestsForm } from "./checkout-guests-form.jsx";
 import { CheckoutPriceSummary } from "./checkout-price-summary.jsx";
