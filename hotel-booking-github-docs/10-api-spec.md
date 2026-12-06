@@ -442,3 +442,8 @@ POST /api/search/clicks
 ```
 
 Endpoints de métricas deverão validar IDs existentes e possuir proteção contra abuso/bots simples.
+
+- Públicos; sessão opcional preenche `user_id`. Limite de 60 chamadas por minuto por IP em cada rota; `429 RATE_LIMITED` com `Retry-After`.
+- `impressions`: `{ unitIds: uuid[1..100] sem repetição, searchId? }`; unidades não públicas são ignoradas. `clicks`: `{ unitId, searchId? }`; unidade não pública → `404 UNIT_NOT_FOUND`.
+- `searchId` só é gravado se pertence ao usuário logado; caso contrário o evento é gravado sem ele. Sem id de sessão anônimo (doc 25 §23 não tem coluna).
+- `201` com `data: { recorded }`.

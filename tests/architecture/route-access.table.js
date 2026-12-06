@@ -363,6 +363,20 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only active units of published, active hotels with public rooms.",
         },
         {
+            path: "/api/search/clicks",
+            method: "POST",
+            access: "public",
+            resourceAccess:
+                "Rate limited per IP; only a public unit; searchId kept only when it belongs to the signed-in user.",
+        },
+        {
+            path: "/api/search/impressions",
+            method: "POST",
+            access: "public",
+            resourceAccess:
+                "Rate limited per IP; non-public units are skipped; searchId kept only when it belongs to the signed-in user.",
+        },
+        {
             path: "/api/reservation-holds",
             method: "POST",
             access: "roles",
