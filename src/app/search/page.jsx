@@ -6,7 +6,7 @@ import { getCurrentUser } from "../../modules/auth/guards.js";
 import { SearchFilterChips } from "../../modules/search/components/search-filter-chips.jsx";
 import { SearchFiltersPanel } from "../../modules/search/components/search-filters-panel.jsx";
 import { SearchForm } from "../../modules/search/components/search-form.jsx";
-import { SearchResults } from "../../modules/search/components/search-results.jsx";
+import { SearchResultsView } from "../../modules/search/components/search-results-view.jsx";
 import { SearchSortControl } from "../../modules/search/components/search-sort-control.jsx";
 import {
     buildSearchFormValues,
@@ -104,7 +104,7 @@ export default async function SearchPage({ searchParams }) {
                             chips={chips}
                             clearHref={buildClearFiltersHref(parsed.query)}
                         />
-                        <SearchResults
+                        <SearchResultsView
                             results={results}
                             searchId={result.searchId}
                             page={result.page}
