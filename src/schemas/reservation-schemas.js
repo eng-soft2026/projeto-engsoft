@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import { RESERVATION_STATUSES } from "../constants/reservation-statuses.js";
+import { RESERVATION_TABS } from "../modules/reservations/reservation-tabs.js";
 import { isValidCalendarDate } from "../utils/calendar-date.js";
 import { guestListSchema } from "./guest-schemas.js";
 import { paginationQuerySchema } from "./pagination.js";
@@ -41,6 +42,11 @@ function createPeriodDateSchema(label) {
 
 export const customerReservationListQuerySchema = paginationQuerySchema.extend({
     status: reservationStatusFilterSchema,
+    tab: z
+        .enum(Object.values(RESERVATION_TABS), {
+            error: "Aba de reservas inválida.",
+        })
+        .optional(),
 });
 
 export const hotelReservationListQuerySchema = paginationQuerySchema

@@ -938,6 +938,29 @@ const QUERIES = [
                 { skip: 0, take: 20 },
             ),
     ],
+    ...["upcoming", "past", "cancelled"].map((tab) => [
+        `reservations.listByUser in the ${tab} tab`,
+        () =>
+            reservations.listByUser(
+                ID,
+                {
+                    tab,
+                    today: new Date("2026-12-06T00:00:00.000Z"),
+                    now: new Date("2026-12-06T15:00:00.000Z"),
+                },
+                { skip: 0, take: 20 },
+            ),
+    ]),
+    [
+        "reservations.countByUser in the cancelled tab with a status",
+        () =>
+            reservations.countByUser(ID, {
+                status: "PENDING_PAYMENT",
+                tab: "cancelled",
+                today: new Date("2026-12-06T00:00:00.000Z"),
+                now: new Date("2026-12-06T15:00:00.000Z"),
+            }),
+    ],
     [
         "reservations.countByUser without filters",
         () => reservations.countByUser(ID, {}),
