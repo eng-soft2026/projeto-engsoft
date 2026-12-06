@@ -701,6 +701,28 @@ const QUERIES = [
         () => reservations.findByIdWithHotel(ID),
     ],
     [
+        "reservations.lockForUpdate",
+        () => reservations.lockForUpdate(ID, prisma),
+    ],
+    [
+        "reservations.findForCancellation",
+        () => reservations.findForCancellation(ID),
+    ],
+    [
+        "reservationRoom.updateMany cancelling an active room",
+        () =>
+            reservations.cancelRoomIfActive({
+                reservationRoomId: ID,
+                cancelledAt: STAY.checkIn,
+                reason: "Mudança de planos",
+                cancelledByUserId: ID,
+            }),
+    ],
+    [
+        "reservations.updateStatus",
+        () => reservations.updateStatus(ID, "PARTIALLY_CANCELLED"),
+    ],
+    [
         "reservations.listByUser with a status",
         () =>
             reservations.listByUser(

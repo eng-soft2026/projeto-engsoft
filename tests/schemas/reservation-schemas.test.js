@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+    cancelReservationRoomSchema,
     createReservationSchema,
     customerReservationListQuerySchema,
     hotelReservationListQuerySchema,
     reservationParamsSchema,
 } from "../../src/schemas/reservation-schemas.js";
-import { buildReservationInput } from "../helpers/factories/reservation-factory.js";
+import {
+    buildCancelReservationRoomInput,
+    buildReservationInput,
+} from "../helpers/factories/reservation-factory.js";
 
 describe("createReservationSchema", () => {
     it("accepts a hold and its guests", () => {
@@ -122,5 +126,34 @@ describe("hotelReservationListQuerySchema", () => {
         expect(result.error.issues.map(({ path }) => path[0])).toEqual(
             expect.arrayContaining(["unitId", "from"]),
         );
+    });
+});
+
+describe("cancelReservationRoomSchema", () => {
+    it("accepts a reserved room and a trimmed reason", () => {
+        const input = buildCancelReservationRoomInput({
+            reason: "  Mudança de planos  ",
+        });
+
+        const result = cancelReservationRoomSchema.parse(input);
+
+        expect(result).toEqual({
+            reservationRoomId: input.reservationRoomId,
+            reason: "Mudança de planos",
+        });
+    });
+
+    it.each([
+        ["reservationRoomId", { reservationRoomId: "not-a-uuid" }],
+        ["reason", { reason: "   " }],
+        ["reason", { reason: "a".repeat(1001) }],
+        ["reason", { reason: undefined }],
+    ])("refuses an invalid %s", (field, overrides) => {
+        const result = cancelReservationRoomSchema.safeParse(
+            buildCancelReservationRoomInput(overrides),
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0].path).toEqual([field]);
     });
 });
