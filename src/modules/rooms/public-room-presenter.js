@@ -47,7 +47,7 @@ export function groupNightPrices(nights) {
     }));
 }
 
-function hasDiscount(discountAmount) {
+export function hasDiscount(discountAmount) {
     return /[1-9]/.test(discountAmount);
 }
 

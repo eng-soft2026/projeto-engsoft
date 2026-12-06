@@ -37,6 +37,7 @@ describe("getNavigationItems", () => {
     it("returns the customer links", () => {
         expect(getNavigationItems("CUSTOMER")).toBe(CUSTOMER_NAVIGATION_LINKS);
         expect(collectHrefs(CUSTOMER_NAVIGATION_LINKS)).toEqual([
+            "/checkout",
             "/reservations",
             "/favorites",
             "/notifications",
