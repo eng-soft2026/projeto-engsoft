@@ -23,6 +23,7 @@
     "db:seed:demo": "node --env-file-if-exists=.env prisma/seed-demo.js",
     "db:check": "node --env-file-if-exists=.env scripts/check-mysql-constraints.mjs",
     "smoke": "node --env-file-if-exists=.env scripts/smoke-api.mjs",
+    "load:search": "node scripts/load/search-availability.mjs",
     "audit:check": "node scripts/check-npm-audit.mjs",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
