@@ -663,7 +663,13 @@ function buildStoredDetail() {
                     },
                 ],
                 room: {
-                    unit: { id: UNIT_ID, name: UNIT.name, hotel: ACCESS_HOTEL },
+                    unit: {
+                        id: UNIT_ID,
+                        name: UNIT.name,
+                        checkInTime: UNIT.checkInTime,
+                        checkOutTime: new Date("1970-01-01T12:00:00.000Z"),
+                        hotel: ACCESS_HOTEL,
+                    },
                 },
             },
         ],
@@ -709,6 +715,7 @@ function createReadService() {
         reservationRepository,
         hotelRepository,
         availabilityCache: createAvailabilityCache(),
+        clock: createFakeClock(NOW).now,
     });
     return { service, reservationRepository, hotelRepository };
 }
@@ -729,8 +736,17 @@ describe("ReservationService.getReservation", () => {
             code: "ABCD2345",
             checkIn: "2026-12-10",
             totals: { totalAmount: "440.00" },
-            unit: { id: UNIT_ID, name: UNIT.name },
+            unit: {
+                id: UNIT_ID,
+                name: UNIT.name,
+                checkInTime: "14:00",
+                checkOutTime: "12:00",
+            },
             hotel: { id: HOTEL_ID, name: "Hotel Sol" },
+            cancellationPolicy: {
+                refundDeadline: "2026-12-09T17:00:00.000Z",
+                isRefundable: true,
+            },
         });
         expect(reservation.rooms[0].guests).toEqual([
             { id: "guest-1", fullName: "Ana Souza", birthDate: "1990-01-01" },
@@ -749,6 +765,34 @@ describe("ReservationService.getReservation", () => {
             service.getReservation(user, RESERVATION_ID),
         ).rejects.toMatchObject({
             code: ERROR_CODES.RESERVATION_NOT_FOUND,
+        });
+    });
+
+    it("closes the refund 24 hours before the check-in time of the unit (RN039)", async () => {
+        const { service, reservationRepository } = createReadService();
+        const stored = buildStoredDetail();
+        stored.checkIn = new Date("2026-12-03T00:00:00.000Z");
+        stored.checkOut = new Date("2026-12-05T00:00:00.000Z");
+        reservationRepository.findByIdWithHotel.mockResolvedValue(stored);
+
+        const reservation = await service.getReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+        );
+
+        expect(reservation.cancellationPolicy).toEqual({
+            refundDeadline: "2026-12-02T17:00:00.000Z",
+            isRefundable: true,
+        });
+        stored.rooms[0].room.unit.checkInTime = new Date(
+            "1970-01-01T11:00:00.000Z",
+        );
+
+        const late = await service.getReservation(CUSTOMER, RESERVATION_ID);
+
+        expect(late.cancellationPolicy).toEqual({
+            refundDeadline: "2026-12-02T14:00:00.000Z",
+            isRefundable: false,
         });
     });
 
@@ -789,6 +833,7 @@ describe("ReservationService.listCustomerReservations", () => {
                     status: "CONFIRMED",
                     checkIn: "2026-12-10",
                     checkOut: "2026-12-12",
+                    holdExpiresAt: null,
                     totalAmount: "440.00",
                     roomCount: 2,
                     unit: { id: UNIT_ID, name: UNIT.name },
@@ -800,6 +845,32 @@ describe("ReservationService.listCustomerReservations", () => {
             pageSize: 20,
             total: 21,
         });
+    });
+
+    it("filters by tab with today in São Paulo and the current instant", async () => {
+        const { service, reservationRepository } = createReadService();
+
+        await service.listCustomerReservations(CUSTOMER, {
+            page: 1,
+            pageSize: 20,
+            tab: "upcoming",
+        });
+
+        const filters = {
+            status: undefined,
+            tab: "upcoming",
+            today: new Date("2026-12-02T00:00:00.000Z"),
+            now: new Date(NOW),
+        };
+        expect(reservationRepository.listByUser).toHaveBeenCalledWith(
+            CUSTOMER.id,
+            filters,
+            { skip: 0, take: 20 },
+        );
+        expect(reservationRepository.countByUser).toHaveBeenCalledWith(
+            CUSTOMER.id,
+            filters,
+        );
     });
 });
 

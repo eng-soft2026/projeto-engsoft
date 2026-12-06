@@ -5,7 +5,10 @@ import {
     ERROR_CODES,
     ForbiddenError,
 } from "../../../src/lib/errors.js";
-import { evaluateCancellation } from "../../../src/modules/reservations/cancellation-rules.js";
+import {
+    evaluateCancellation,
+    resolveCustomerRefundDeadline,
+} from "../../../src/modules/reservations/cancellation-rules.js";
 
 const now = new Date("2026-10-10T10:00:00Z");
 
@@ -39,6 +42,30 @@ describe("evaluateCancellation as customer", () => {
 
     it("allows cancelling without refund under 24 hours (RN077)", () => {
         expect(evaluate(23)).toEqual({ isRefundable: false });
+    });
+});
+
+describe("resolveCustomerRefundDeadline", () => {
+    it("ends the full refund 24 hours before check-in (RN039)", () => {
+        const checkIn = new Date("2026-12-10T17:00:00.000Z");
+
+        expect(resolveCustomerRefundDeadline(checkIn)).toEqual(
+            new Date("2026-12-09T17:00:00.000Z"),
+        );
+    });
+
+    it("agrees with evaluateCancellation at the deadline", () => {
+        const checkIn = checkInInHours(24);
+        const deadline = resolveCustomerRefundDeadline(checkIn);
+
+        expect(deadline).toEqual(now);
+        expect(
+            evaluateCancellation({
+                requestedByRole: USER_ROLES.CUSTOMER,
+                checkIn,
+                now: deadline,
+            }),
+        ).toEqual({ isRefundable: true });
     });
 });
 

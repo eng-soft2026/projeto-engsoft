@@ -1,5 +1,13 @@
-import { RESERVATION_ROOM_STATUSES } from "../constants/reservation-statuses.js";
+import {
+    RESERVATION_ROOM_STATUSES,
+    RESERVATION_STATUSES,
+} from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
+import {
+    ENDED_STATUSES,
+    RESERVATION_TABS,
+    STAY_STATUSES,
+} from "../modules/reservations/reservation-tabs.js";
 import { PUBLIC_UNIT_WHERE } from "./public-catalog-repository.js";
 
 const BOOKING_ROOM_FIELDS = Object.freeze({
@@ -64,6 +72,8 @@ const RESERVATION_UNIT_FIELDS = Object.freeze({
                 select: {
                     id: true,
                     name: true,
+                    checkInTime: true,
+                    checkOutTime: true,
                     hotel: {
                         select: {
                             id: true,
@@ -187,6 +197,7 @@ const RESERVATION_SUMMARY_FIELDS = Object.freeze({
     status: true,
     checkIn: true,
     checkOut: true,
+    holdExpiresAt: true,
     totalAmount: true,
     createdAt: true,
     _count: { select: { rooms: true } },
@@ -214,10 +225,63 @@ const CUSTOMER_LIST_ORDER = Object.freeze([
     { id: "desc" },
 ]);
 
+const CUSTOMER_TAB_ORDERS = Object.freeze({
+    [RESERVATION_TABS.UPCOMING]: Object.freeze([
+        { checkIn: "asc" },
+        { id: "asc" },
+    ]),
+    [RESERVATION_TABS.PAST]: Object.freeze([
+        { checkIn: "desc" },
+        { id: "desc" },
+    ]),
+    [RESERVATION_TABS.CANCELLED]: CUSTOMER_LIST_ORDER,
+});
+
 const HOTEL_LIST_ORDER = Object.freeze([{ checkIn: "asc" }, { id: "asc" }]);
 
-function buildCustomerWhere(userId, { status }) {
-    return { userId, ...(status ? { status } : {}) };
+function buildCustomerTabWhere({ tab, today, now }) {
+    if (tab === RESERVATION_TABS.UPCOMING) {
+        return {
+            OR: [
+                { status: { in: STAY_STATUSES }, checkOut: { gt: today } },
+                {
+                    status: RESERVATION_STATUSES.PENDING_PAYMENT,
+                    holdExpiresAt: { gt: now },
+                },
+            ],
+        };
+    }
+    if (tab === RESERVATION_TABS.PAST) {
+        return {
+            OR: [
+                { status: { in: ENDED_STATUSES } },
+                { status: { in: STAY_STATUSES }, checkOut: { lte: today } },
+            ],
+        };
+    }
+    if (tab === RESERVATION_TABS.CANCELLED) {
+        return {
+            OR: [
+                { status: RESERVATION_STATUSES.CANCELLED },
+                {
+                    status: RESERVATION_STATUSES.PENDING_PAYMENT,
+                    OR: [
+                        { holdExpiresAt: null },
+                        { holdExpiresAt: { lte: now } },
+                    ],
+                },
+            ],
+        };
+    }
+    return {};
+}
+
+function buildCustomerWhere(userId, { status, ...tabFilter }) {
+    return {
+        userId,
+        ...(status ? { status } : {}),
+        ...buildCustomerTabWhere(tabFilter),
+    };
 }
 
 function buildHotelWhere(hotelId, { status, unitId, from, to }) {
@@ -380,7 +444,8 @@ export function createReservationRepository(getClient = getPrisma) {
             return client.reservation.findMany({
                 where: buildCustomerWhere(userId, filters),
                 select: RESERVATION_SUMMARY_FIELDS,
-                orderBy: CUSTOMER_LIST_ORDER,
+                orderBy:
+                    CUSTOMER_TAB_ORDERS[filters.tab] ?? CUSTOMER_LIST_ORDER,
                 skip,
                 take,
             });

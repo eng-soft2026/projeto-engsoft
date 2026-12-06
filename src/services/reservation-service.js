@@ -21,7 +21,10 @@ import {
     canManageHotel,
     canViewHotel,
 } from "../modules/hotels/hotel-access.js";
-import { evaluateCancellation } from "../modules/reservations/cancellation-rules.js";
+import {
+    evaluateCancellation,
+    resolveCustomerRefundDeadline,
+} from "../modules/reservations/cancellation-rules.js";
 import {
     assertReservationChangeable,
     CHANGE_CANCELLATION_REASON,
@@ -140,11 +143,20 @@ function findReservationUnit(reservation) {
     return reservation.rooms[0]?.room?.unit ?? null;
 }
 
+function toReservationUnit(unit) {
+    return {
+        id: unit.id,
+        name: unit.name,
+        checkInTime: dateToTimeOfDay(unit.checkInTime),
+        checkOutTime: dateToTimeOfDay(unit.checkOutTime),
+    };
+}
+
 function toReservationDetail(reservation) {
     const unit = findReservationUnit(reservation);
     return {
         ...toPublicReservation(reservation),
-        unit: unit ? { id: unit.id, name: unit.name } : null,
+        unit: unit ? toReservationUnit(unit) : null,
         hotel: unit ? { id: unit.hotel.id, name: unit.hotel.name } : null,
     };
 }
@@ -157,6 +169,7 @@ function toReservationSummary(reservation) {
         status: reservation.status,
         checkIn: dateToCalendarDate(reservation.checkIn),
         checkOut: dateToCalendarDate(reservation.checkOut),
+        holdExpiresAt: reservation.holdExpiresAt?.toISOString() ?? null,
         totalAmount: toDecimalString(reservation.totalAmount),
         roomCount: reservation._count.rooms,
         unit: unit ? { id: unit.id, name: unit.name } : null,
@@ -490,11 +503,43 @@ export function createReservationService({
         if (!reservation || !canViewReservation(user, reservation)) {
             throw createReservationNotFoundError();
         }
-        return toReservationDetail(reservation);
+        return {
+            ...toReservationDetail(reservation),
+            cancellationPolicy: buildCancellationPolicy(reservation, clock()),
+        };
     }
 
-    async function listCustomerReservations(user, { page, pageSize, status }) {
-        const filters = { status };
+    function buildCancellationPolicy(reservation, now) {
+        const unit = findReservationUnit(reservation);
+        if (!unit) {
+            return null;
+        }
+        const checkInAt = zonedDateTimeToDate(
+            dateToCalendarDate(reservation.checkIn),
+            dateToTimeOfDay(unit.checkInTime),
+            timeZone,
+        );
+        const refundDeadline = resolveCustomerRefundDeadline(checkInAt);
+        return {
+            refundDeadline: refundDeadline.toISOString(),
+            isRefundable: now.getTime() <= refundDeadline.getTime(),
+        };
+    }
+
+    function buildCustomerTabFilter(tab) {
+        if (!tab) {
+            return {};
+        }
+        const now = clock();
+        const today = getCalendarDateInTimeZone(now, timeZone);
+        return { tab, today: calendarDateToDate(today), now };
+    }
+
+    async function listCustomerReservations(
+        user,
+        { page, pageSize, status, tab },
+    ) {
+        const filters = { status, ...buildCustomerTabFilter(tab) };
         const [reservations, total] = await Promise.all([
             reservationRepository.listByUser(
                 user.id,

@@ -75,6 +75,24 @@ describe("customerReservationListQuerySchema", () => {
         expect(result.success).toBe(false);
         expect(result.error.issues[0].path).toEqual(["status"]);
     });
+
+    it("accepts a reservation tab", () => {
+        expect(
+            customerReservationListQuerySchema.parse({ tab: "cancelled" }),
+        ).toEqual({ page: 1, pageSize: 20, tab: "cancelled" });
+    });
+
+    it("refuses an unknown tab", () => {
+        const result = customerReservationListQuerySchema.safeParse({
+            tab: "all",
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error.issues[0]).toMatchObject({
+            path: ["tab"],
+            message: "Aba de reservas inválida.",
+        });
+    });
 });
 
 describe("hotelReservationListQuerySchema", () => {

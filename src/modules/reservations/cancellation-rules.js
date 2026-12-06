@@ -13,6 +13,12 @@ function hoursUntil(checkIn, now) {
     return (checkIn - now) / MS_PER_HOUR;
 }
 
+export function resolveCustomerRefundDeadline(checkIn) {
+    return new Date(
+        checkIn.getTime() - CUSTOMER_REFUND_DEADLINE_IN_HOURS * MS_PER_HOUR,
+    );
+}
+
 function evaluateCustomerCancellation(hoursToCheckIn) {
     return {
         isRefundable: hoursToCheckIn >= CUSTOMER_REFUND_DEADLINE_IN_HOURS,

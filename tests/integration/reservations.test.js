@@ -205,6 +205,45 @@ describe("reservation creation against MySQL and Redis", () => {
         ).rejects.toMatchObject({ code: ERROR_CODES.HOTEL_NOT_FOUND });
     });
 
+    it("splits the customer reservations into upcoming, past and cancelled tabs", async () => {
+        const hold = await holdRooms([standardRoom.id]);
+        const { reservation } = await reservationService.createReservation(
+            customer,
+            buildInput(hold),
+        );
+
+        async function listTabIds(tab) {
+            const result = await reservationService.listCustomerReservations(
+                customer,
+                { page: 1, pageSize: 20, tab },
+            );
+            expect(result.total).toBe(result.items.length);
+            return result.items.map(({ id }) => id);
+        }
+
+        expect(await listTabIds("upcoming")).toEqual([reservation.id]);
+        expect(await listTabIds("cancelled")).toEqual([]);
+        await getPrisma().reservation.update({
+            where: { id: reservation.id },
+            data: { holdExpiresAt: new Date(Date.now() - 60 * 1000) },
+        });
+        expect(await listTabIds("upcoming")).toEqual([]);
+        expect(await listTabIds("cancelled")).toEqual([reservation.id]);
+        const today = getCalendarDateInTimeZone(new Date(), BUSINESS_TIME_ZONE);
+        await getPrisma().reservation.update({
+            where: { id: reservation.id },
+            data: {
+                status: "CONFIRMED",
+                holdExpiresAt: null,
+                checkIn: calendarDateToDate(addDays(today, -2)),
+                checkOut: calendarDateToDate(today),
+            },
+        });
+        expect(await listTabIds("past")).toEqual([reservation.id]);
+        expect(await listTabIds("upcoming")).toEqual([]);
+        expect(await listTabIds("cancelled")).toEqual([]);
+    });
+
     it("filters the hotel reservations by unit, overlapping period and status", async () => {
         const hold = await holdRooms([standardRoom.id, suiteRoom.id]);
         const { reservation } = await reservationService.createReservation(
