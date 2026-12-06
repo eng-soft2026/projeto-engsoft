@@ -13,6 +13,7 @@ import { createHotelRepository } from "../../src/repositories/hotel-repository.j
 import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-review-note-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
+import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
 import { createRoomRepository } from "../../src/repositories/room-repository.js";
@@ -70,6 +71,7 @@ const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
+const pricing = createPricingRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -554,6 +556,7 @@ const QUERIES = [
         () => publicCatalog.findPublishedRoom(ID),
     ],
     ["availability.findPublicUnit", () => availability.findPublicUnit(ID)],
+    ["availability.findPublicRooms", () => availability.findPublicRooms([ID])],
     [
         "availability.findUnavailableRoomIds by unit",
         () =>
@@ -666,6 +669,8 @@ const QUERIES = [
                 STAY,
                 AVAILABILITY_OPTIONS.now,
             ),
+        "pricing.findRoomsForPricing",
+        () => pricing.findRoomsForPricing([ID], STAY),
     ],
     [
         "$transaction with a callback",

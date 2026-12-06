@@ -77,6 +77,14 @@ export function createAvailabilityRepository(getClient = getPrisma) {
             });
         },
 
+        findPublicRooms(roomIds, client = getClient()) {
+            return client.room.findMany({
+                where: { id: { in: roomIds }, unit: PUBLIC_UNIT_WHERE },
+                select: { id: true, unitId: true },
+                orderBy: { id: "asc" },
+            });
+        },
+
         async findUnavailableRoomIds(
             scope,
             range,

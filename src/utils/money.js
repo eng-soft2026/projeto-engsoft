@@ -11,6 +11,13 @@ export function toDecimalString(value) {
     return new Decimal(value).toFixed(MONEY_DECIMAL_PLACES);
 }
 
+export function floorToCents(value) {
+    return new Decimal(value).toDecimalPlaces(
+        MONEY_DECIMAL_PLACES,
+        Decimal.ROUND_DOWN,
+    );
+}
+
 export function formatDecimal(value) {
     if (value === null || value === undefined) {
         return null;
