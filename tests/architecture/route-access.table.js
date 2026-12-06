@@ -296,6 +296,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Any manager may resolve a Brazilian address, rate limited per user.",
         },
         {
+            path: "/api/manager/dashboard",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only hotels the manager owns or co-manages; filters on other hotels get 404.",
+        },
+        {
             path: "/api/media/:id",
             method: "DELETE",
             access: "roles",

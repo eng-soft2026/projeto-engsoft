@@ -367,6 +367,18 @@ POST /api/favorite-room-lists/:id/items
 DELETE /api/favorite-room-lists/:id/items/:itemId
 ```
 
+### Dashboard do gestor
+
+```text
+GET /api/manager/dashboard?hotelId&unitId&roomTypeId&from&to
+```
+
+- Só `MANAGER` (RF099, RF101, RF105, doc 14). Sem `hotelId` soma todos os hotéis de que é proprietário ou gestor adicional; hotel, unidade ou tipo de outro gestor (ou unidade/tipo fora do `hotelId`) responde `404` (`HOTEL_NOT_FOUND`, `UNIT_NOT_FOUND`, `ROOM_TYPE_NOT_FOUND`). `from`/`to` (`AAAA-MM-DD`, juntos, `from < to`, até 366 dias); sem eles, o mês corrente em `America/Sao_Paulo`. O período conta pela data de check-in.
+- `data`: `period`, `filters`, `reservations { count, cancellations, noShows, pendingPayments, checkInsToday }`, `revenue { grossAmount, platformCommission, netAmount, averageTicket }`, `occupancy { soldNights, availableNights, rate }`, `topRooms` (5: `roomId`, `number`, `roomTypeName`, `unitId`, `unitName`, `reservations`), `reviews { average: null, count: 0 }` (até a BE-60) e `overbooking { alerts: [{ unitId, unitName, date, occupied, physicalCapacity }] }` (RN051).
+- `count`: reservas com item `CONFIRMED` ou `COMPLETED`; faturamento e comissão somam esses itens (`netAmount` = bruto − comissão; ticket médio = bruto ÷ `count`, arredondado para baixo). `cancellations`, `noShows`: itens nesses status; `pendingPayments`: itens `PENDING_PAYMENT` com hold ativo; `checkInsToday`: itens `CONFIRMED` com check-in hoje (não depende do período).
+- Ocupação: noites vendidas (itens `CONFIRMED`, `COMPLETED`, `NO_SHOW`) ÷ capacidade física por noite (RN050: quartos ativos, de tipo ativo, `AVAILABLE`, sem bloqueio), em porcentagem com 2 casas; pode passar de 100 com overbooking. Alerta quando as noites vendidas de uma unidade passam da capacidade física.
+- Cache Redis `manager:dashboard:{userId}:{hash}` por 1 min (doc 11), sem invalidação; falha no Redis só vai para o log.
+
 ### Admin
 
 ```text

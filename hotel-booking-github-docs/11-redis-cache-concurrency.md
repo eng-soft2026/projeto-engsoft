@@ -40,6 +40,7 @@ hotel:{hotelId}
 search:{hash}
 destinations:popular
 admin:dashboard
+manager:dashboard:{userId}:{hash}
 availability:{unitId}:v{version}:{checkIn}:{checkOut}:{guests}
 ```
 

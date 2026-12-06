@@ -18,6 +18,7 @@ import { createPricingRepository } from "../../src/repositories/pricing-reposito
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
+import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createSearchHistoryRepository } from "../../src/repositories/search-history-repository.js";
 import { createSearchMetricsRepository } from "../../src/repositories/search-metrics-repository.js";
@@ -78,6 +79,7 @@ const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
+const managerDashboard = createManagerDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
 const searchHistory = createSearchHistoryRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
@@ -90,6 +92,12 @@ const STAY = {
     checkOut: new Date("2026-12-12T00:00:00.000Z"),
 };
 const AVAILABILITY_OPTIONS = { now: new Date("2026-12-02T15:00:00.000Z") };
+const DASHBOARD_SCOPE = {
+    userId: ID,
+    hotelId: ID,
+    unitId: ID,
+    roomTypeId: ID,
+};
 
 const NEW_HOTEL_IMAGE = {
     hotelId: ID,
@@ -674,6 +682,51 @@ const QUERIES = [
     ],
     ["home.countCompletedStaysByRoom", () => home.countCompletedStaysByRoom()],
     ["home.findRoomCities", () => home.findRoomCities([ID])],
+    [
+        "managerDashboard.groupRoomsByStatus",
+        () => managerDashboard.groupRoomsByStatus(DASHBOARD_SCOPE, STAY),
+    ],
+    [
+        "managerDashboard.groupRoomsByStatus without filters",
+        () => managerDashboard.groupRoomsByStatus({ userId: ID }, STAY),
+    ],
+    [
+        "managerDashboard.countReservations",
+        () =>
+            managerDashboard.countReservations(DASHBOARD_SCOPE, STAY, [
+                "CONFIRMED",
+                "COMPLETED",
+            ]),
+    ],
+    [
+        "managerDashboard.countPendingPayments",
+        () =>
+            managerDashboard.countPendingPayments(
+                DASHBOARD_SCOPE,
+                STAY,
+                AVAILABILITY_OPTIONS.now,
+            ),
+    ],
+    [
+        "managerDashboard.countCheckIns",
+        () => managerDashboard.countCheckIns(DASHBOARD_SCOPE, STAY.checkIn),
+    ],
+    [
+        "managerDashboard.groupTopRooms",
+        () => managerDashboard.groupTopRooms(DASHBOARD_SCOPE, STAY),
+    ],
+    [
+        "managerDashboard.findRoomLabels",
+        () => managerDashboard.findRoomLabels([ID]),
+    ],
+    [
+        "managerDashboard.listSoldNights",
+        () => managerDashboard.listSoldNights(DASHBOARD_SCOPE, STAY),
+    ],
+    [
+        "managerDashboard.findUnitCapacities",
+        () => managerDashboard.findUnitCapacities(DASHBOARD_SCOPE, STAY),
+    ],
     [
         "search.findCandidateUnits without filters or dates",
         () => search.findCandidateUnits({}, null),
