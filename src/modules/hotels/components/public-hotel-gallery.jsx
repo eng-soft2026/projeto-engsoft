@@ -17,11 +17,11 @@ function wrapIndex(index, total) {
     return (index + total) % total;
 }
 
-function EmptyGallery() {
+function EmptyGallery({ label }) {
     return (
         <div
             role="img"
-            aria-label="Hotel sem fotos"
+            aria-label={label}
             className="rounded-card bg-muted text-muted-foreground flex aspect-[16/9] w-full items-center justify-center"
         >
             <ImageOff aria-hidden="true" className="size-10" />
@@ -29,12 +29,16 @@ function EmptyGallery() {
     );
 }
 
-export function PublicHotelGallery({ hotelName, images }) {
+export function PublicHotelGallery({
+    hotelName,
+    images,
+    emptyLabel = "Hotel sem fotos",
+}) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const total = images.length;
 
     if (total === 0) {
-        return <EmptyGallery />;
+        return <EmptyGallery label={emptyLabel} />;
     }
 
     const current = images[currentIndex];

@@ -72,7 +72,7 @@ function clampDiscount(discountAmount, subtotal) {
     return Decimal.min(discount, subtotal);
 }
 
-function sumAmounts(values) {
+export function sumAmounts(values) {
     return values.reduce((total, value) => total.plus(value), ZERO);
 }
 

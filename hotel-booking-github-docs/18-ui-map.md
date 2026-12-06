@@ -10,7 +10,7 @@
 - Mapa (em `/search`, alternância Lista/Mapa em estado local, padrão lista; marcadores só dos resultados da página atual com coordenadas, os demais ficam só na lista com aviso; clique no marcador abre mini-card com foto, nome, nota, preço por noite e link; tiles e atribuição OpenStreetMap, RF047-048)
 - Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida e cards das unidades com link para `/units/[id]`)
 - Página da unidade (`/units/[id]`, sem login, só unidade ativa de hotel publicado: endereço, mapa, telefones, horários, comodidades e quartos; com datas na URL mostra só os quartos livres no período, sem filtrar por hóspedes; links para o hotel e para `/rooms/[id]` mantendo as datas da busca)
-- Página do quarto
+- Página do quarto (`/rooms/[id]`, sem login: fotos do tipo, camas, capacidade, área, andar, comodidades do tipo e do quarto, horários da unidade, preço por noite; com datas na URL mostra o resumo calculado no servidor (noites × preço, taxa, total) e a disponibilidade; "Reservar" adiciona ao carrinho do navegador e mostra "No carrinho"; o carrinho guarda uma estadia de uma unidade, até 20 quartos, e pede confirmação antes de trocar de estadia)
 - Login
 - Cadastro
 
