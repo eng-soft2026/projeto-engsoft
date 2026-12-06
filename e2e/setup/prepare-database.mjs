@@ -6,7 +6,7 @@ import { passwordHasher } from "../../src/modules/auth/password-hasher.js";
 import { createUserRepository } from "../../src/repositories/user-repository.js";
 import { createUserService } from "../../src/services/user-service.js";
 import { loadTestEnvironment } from "../../tests/integration/helpers/test-environment.js";
-import { E2E_USERS } from "../support/test-users.js";
+import { listE2eUsers } from "../support/test-users.js";
 
 const require = createRequire(import.meta.url);
 const PRISMA_CLI = require.resolve("prisma/build/index.js");
@@ -53,7 +53,7 @@ async function prepareDatabase() {
             userRepository,
             passwordHasher,
         });
-        for (const user of Object.values(E2E_USERS)) {
+        for (const user of listE2eUsers()) {
             await ensureE2eUser({ userRepository, userService }, user);
         }
     } finally {

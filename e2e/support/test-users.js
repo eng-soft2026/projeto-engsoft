@@ -24,6 +24,18 @@ export const E2E_USERS = Object.freeze({
     }),
 });
 
+export const E2E_RIVAL_CUSTOMER = Object.freeze({
+    name: "Cliente Rival E2E",
+    email: "cliente.rival.e2e@example.com",
+    cpf: "39053344705",
+    password: "senha-e2e-cliente-2",
+    role: USER_ROLES.CUSTOMER,
+});
+
+export function listE2eUsers() {
+    return [...Object.values(E2E_USERS), E2E_RIVAL_CUSTOMER];
+}
+
 export function getE2eUser(role) {
     const user = E2E_USERS[role];
     if (!user) {
