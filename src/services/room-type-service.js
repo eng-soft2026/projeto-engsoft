@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE } from "../constants/pagination.js";
 import { ConflictError, ERROR_CODES, NotFoundError } from "../lib/errors.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     canManageHotel,
     canViewHotel,
@@ -79,6 +80,7 @@ export function createRoomTypeService({
     roomTypeRepository,
     hotelRepository,
     transactionRunner,
+    availabilityCache,
 }) {
     async function findManagedHotelOrThrow(manager, hotelId) {
         const hotel = await hotelRepository.findById(hotelId);
@@ -178,6 +180,7 @@ export function createRoomTypeService({
                 );
             }
         });
+        await availabilityCache.invalidateHotel(roomType.hotelId);
         return getRoomType(manager, roomTypeId);
     }
 
@@ -185,7 +188,7 @@ export function createRoomTypeService({
         const roomType = await findManagedRoomTypeOrThrow(manager, roomTypeId);
         assertHotelStatusAllows(canEditHotel, roomType.hotel.status);
 
-        return transactionRunner.run(async (client) => {
+        const result = await transactionRunner.run(async (client) => {
             const current = await findManagedRoomTypeOrThrow(
                 manager,
                 roomTypeId,
@@ -215,6 +218,8 @@ export function createRoomTypeService({
                 outcome: ROOM_TYPE_DELETE_OUTCOMES.DEACTIVATED,
             };
         });
+        await availabilityCache.invalidateHotel(roomType.hotelId);
+        return result;
     }
 
     return Object.freeze({
@@ -230,4 +235,5 @@ export const roomTypeService = createRoomTypeService({
     roomTypeRepository: defaultRoomTypeRepository,
     hotelRepository: defaultHotelRepository,
     transactionRunner: defaultTransactionRunner,
+    availabilityCache: defaultAvailabilityCache,
 });

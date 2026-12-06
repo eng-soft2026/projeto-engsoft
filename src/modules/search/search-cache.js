@@ -21,10 +21,15 @@ function normalizeKeyValue(value) {
     return typeof value === "string" ? value.trim().toLowerCase() : value;
 }
 
-export function buildSearchCacheKey(query) {
-    const fingerprint = SEARCH_CACHE_KEY_FIELDS.map((field) =>
-        normalizeKeyValue(query[field]),
-    );
+const SEARCH_CACHE_VERSION_KEY = `${SEARCH_CACHE_KEY_PREFIX}:version`;
+
+export function buildSearchCacheKey(query, version = 0) {
+    const fingerprint = [
+        version,
+        ...SEARCH_CACHE_KEY_FIELDS.map((field) =>
+            normalizeKeyValue(query[field]),
+        ),
+    ];
     const hash = createHash("sha256")
         .update(JSON.stringify(fingerprint))
         .digest("hex");
@@ -36,10 +41,17 @@ export function createSearchCache({
     logger = defaultLogger,
     ttlSeconds = SEARCH_CACHE_TTL_SECONDS,
 } = {}) {
+    async function buildVersionedKey(redis, query) {
+        const version = await redis.get(SEARCH_CACHE_VERSION_KEY);
+        return buildSearchCacheKey(query, Number(version ?? 0));
+    }
+
     async function read(query) {
         try {
             const redis = await getRedis();
-            const value = await redis.get(buildSearchCacheKey(query));
+            const value = await redis.get(
+                await buildVersionedKey(redis, query),
+            );
             if (value === null) {
                 return { isHit: false };
             }
@@ -55,7 +67,8 @@ export function createSearchCache({
     async function write(query, cards) {
         try {
             const redis = await getRedis();
-            await redis.set(buildSearchCacheKey(query), JSON.stringify(cards), {
+            const key = await buildVersionedKey(redis, query);
+            await redis.set(key, JSON.stringify(cards), {
                 expiration: { type: "EX", value: ttlSeconds },
             });
         } catch (error) {
@@ -65,7 +78,18 @@ export function createSearchCache({
         }
     }
 
-    return Object.freeze({ read, write });
+    async function invalidate() {
+        try {
+            const redis = await getRedis();
+            await redis.incr(SEARCH_CACHE_VERSION_KEY);
+        } catch (error) {
+            logger.warn("Search cache invalidation failed", {
+                error: serializeError(error),
+            });
+        }
+    }
+
+    return Object.freeze({ read, write, invalidate });
 }
 
 export const searchCache = createSearchCache();

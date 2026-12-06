@@ -6,6 +6,7 @@ import {
     ValidationError,
 } from "../lib/errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     canManageHotel,
     canViewHotel,
@@ -76,6 +77,7 @@ export function createRoomPricePeriodService({
     roomPricePeriodRepository,
     hotelRepository,
     transactionRunner,
+    availabilityCache,
     clock = () => new Date(),
     timeZone = BUSINESS_TIME_ZONE,
 }) {
@@ -184,6 +186,7 @@ export function createRoomPricePeriodService({
                 client,
             );
         });
+        await availabilityCache.invalidateUnits([room.unitId]);
         return presentRoomPricePeriod(created);
     }
 
@@ -240,6 +243,7 @@ export function createRoomPricePeriodService({
                 client,
             );
         });
+        await availabilityCache.invalidateUnits([period.room.unitId]);
         return presentRoomPricePeriod(updated);
     }
 
@@ -254,6 +258,7 @@ export function createRoomPricePeriodService({
             await loadWritablePeriod(manager, periodId, client);
             await roomPricePeriodRepository.deleteById(periodId, client);
         });
+        await availabilityCache.invalidateUnits([period.room.unitId]);
         return { id: periodId };
     }
 
@@ -270,4 +275,5 @@ export const roomPricePeriodService = createRoomPricePeriodService({
     roomPricePeriodRepository: defaultRoomPricePeriodRepository,
     hotelRepository: defaultHotelRepository,
     transactionRunner: defaultTransactionRunner,
+    availabilityCache: defaultAvailabilityCache,
 });

@@ -40,12 +40,13 @@ hotel:{hotelId}
 search:{hash}
 destinations:popular
 admin:dashboard
-availability:{unitId}:{checkIn}:{checkOut}
+availability:{unitId}:v{version}:{checkIn}:{checkOut}:{guests}
 ```
 
 TTL inicial sugerido:
 
 - pesquisa: 5 min;
+- disponibilidade: 1 min;
 - hotel: 10 min;
 - dashboard: 1 min.
 
@@ -59,6 +60,8 @@ Invalidar cache quando ocorrerem mudanças relevantes:
 - reserva;
 - cancelamento;
 - hotel publicado/bloqueado.
+
+Disponibilidade e pesquisa invalidam por versão: `availability:{unitId}:version` (por unidade) e `search:version` (global) entram na chave e recebem `INCR` após o commit; uma escrita calculada antes da invalidação fica numa versão antiga e nunca é lida. Mudança de tipo de quarto ou de status do hotel invalida todas as unidades do hotel; toda invalidação de disponibilidade também invalida a pesquisa. O cache só serve `GET /api/availability` e a busca; `assertRoomsAvailable` nunca o lê.
 
 ## Concorrência
 

@@ -90,6 +90,7 @@ function createWorld({
             id === ROOM_ID
                 ? {
                       id,
+                      unitId: UNIT_ID,
                       isActive: roomIsActive,
                       unit: { hotelId: HOTEL_ID, hotel },
                   }
@@ -116,7 +117,7 @@ function createWorld({
             ownerField: "roomId",
             withAccess: (block) => ({
                 ...block,
-                room: { unit: { hotelId: HOTEL_ID, hotel } },
+                room: { unitId: UNIT_ID, unit: { hotelId: HOTEL_ID, hotel } },
             }),
         }),
         listRoomIdsByUnit: vi.fn(async () => [ROOM_ID, OTHER_ROOM_ID]),
@@ -129,6 +130,7 @@ function createWorld({
     const transactionRunner = {
         run: vi.fn(async (work) => work(TRANSACTION_CLIENT)),
     };
+    const availabilityCache = { invalidateUnits: vi.fn(async () => {}) };
     const service = createAvailabilityBlockService({
         availabilityBlockRepository,
         availabilityRepository,
@@ -136,10 +138,12 @@ function createWorld({
         roomRepository,
         hotelRepository,
         transactionRunner,
+        availabilityCache,
         clock: clock.now,
     });
     return {
         service,
+        availabilityCache,
         clock,
         availabilityBlockRepository,
         availabilityRepository,
@@ -200,6 +204,9 @@ describe("availabilityBlockService.createRoomBlock", () => {
             new Date(NOW),
             TRANSACTION_CLIENT,
         );
+        expect(world.availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
     });
 
     it("warns about future reservations outside the period (RN012)", async () => {
@@ -316,6 +323,9 @@ describe("availabilityBlockService.createUnitBlock", () => {
             world.availabilityBlockRepository.countOccupyingReservations.mock
                 .calls[0][0],
         ).toEqual({ unitId: UNIT_ID });
+        expect(world.availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
     });
 
     it("answers 404 UNIT_NOT_FOUND to another manager", async () => {
@@ -390,6 +400,9 @@ describe("availabilityBlockService.deleteBlock", () => {
             HOTEL_ID,
             TRANSACTION_CLIENT,
         );
+        expect(world.availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
     });
 
     it("deletes a block starting today", async () => {
@@ -437,7 +450,7 @@ describe("availabilityBlockService.deleteBlock", () => {
     });
 
     it("refuses a block that already ended", async () => {
-        const { service } = createWorld({
+        const { service, availabilityCache } = createWorld({
             roomBlock: buildBlock({
                 roomId: ROOM_ID,
                 startAt: toDate("2026-12-01"),
@@ -448,6 +461,7 @@ describe("availabilityBlockService.deleteBlock", () => {
         await expect(
             service.deleteBlock(MANAGER, BLOCK_ID),
         ).rejects.toMatchObject({ code: ERROR_CODES.BLOCK_PAST });
+        expect(availabilityCache.invalidateUnits).not.toHaveBeenCalled();
     });
 
     it("answers 404 BLOCK_NOT_FOUND to another manager and for an unknown block", async () => {

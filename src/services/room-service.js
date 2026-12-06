@@ -9,6 +9,7 @@ import {
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     canManageHotel,
     canViewHotel,
@@ -123,6 +124,7 @@ export function createRoomService({
     roomTypeRepository,
     unitRepository,
     transactionRunner,
+    availabilityCache,
     clock = () => new Date(),
 }) {
     function assertHotelStatusAllows(isAllowed, status) {
@@ -191,6 +193,7 @@ export function createRoomService({
                 );
             }),
         );
+        await availabilityCache.invalidateUnits([unitId]);
         return presentRoom(room);
     }
 
@@ -284,6 +287,7 @@ export function createRoomService({
                 await applyRoomChanges(current, changes, client);
             }),
         );
+        await availabilityCache.invalidateUnits([room.unitId]);
         return getRoom(manager, roomId);
     }
 
@@ -291,7 +295,7 @@ export function createRoomService({
         const room = await findManagedRoomOrThrow(manager, roomId);
         assertHotelStatusAllows(canOperateHotel, room.unit.hotel.status);
 
-        return transactionRunner.run(async (client) => {
+        const result = await transactionRunner.run(async (client) => {
             const current = await findManagedRoomOrThrow(
                 manager,
                 roomId,
@@ -316,6 +320,8 @@ export function createRoomService({
             }
             return { id: roomId, outcome: ROOM_DELETE_OUTCOMES.DEACTIVATED };
         });
+        await availabilityCache.invalidateUnits([room.unitId]);
+        return result;
     }
 
     return Object.freeze({
@@ -332,4 +338,5 @@ export const roomService = createRoomService({
     roomTypeRepository: defaultRoomTypeRepository,
     unitRepository: defaultUnitRepository,
     transactionRunner: defaultTransactionRunner,
+    availabilityCache: defaultAvailabilityCache,
 });

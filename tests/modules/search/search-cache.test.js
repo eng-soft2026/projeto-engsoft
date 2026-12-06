@@ -71,6 +71,12 @@ describe("buildSearchCacheKey", () => {
         expect(buildSearchCacheKey({ ...QUERY, radiusKm: 10 })).not.toBe(key);
     });
 
+    it("changes with the cache version", () => {
+        expect(buildSearchCacheKey(QUERY, 1)).not.toBe(
+            buildSearchCacheKey(QUERY),
+        );
+    });
+
     it("does not depend on pagination", () => {
         expect(buildSearchCacheKey({ ...QUERY, page: 3, pageSize: 5 })).toBe(
             buildSearchCacheKey(QUERY),
@@ -97,6 +103,20 @@ describe("createSearchCache", () => {
         expect(await cache.read(QUERY)).toEqual({ isHit: false });
     });
 
+    it("misses every cached search after an invalidation", async () => {
+        const { cache } = buildCache();
+        const otherQuery = { ...QUERY, city: "Santos", adults: 3 };
+        await cache.write(QUERY, CARDS);
+        await cache.write(otherQuery, CARDS);
+
+        await cache.invalidate();
+
+        expect(await cache.read(QUERY)).toEqual({ isHit: false });
+        expect(await cache.read(otherQuery)).toEqual({ isHit: false });
+        await cache.write(QUERY, CARDS);
+        expect(await cache.read(QUERY)).toEqual({ isHit: true, cards: CARDS });
+    });
+
     it("fails open when Redis is unavailable", async () => {
         const logger = createFakeLogger();
         const cache = createSearchCache({
@@ -108,6 +128,7 @@ describe("createSearchCache", () => {
 
         await expect(cache.write(QUERY, CARDS)).resolves.toBeUndefined();
         await expect(cache.read(QUERY)).resolves.toEqual({ isHit: false });
-        expect(logger.warn).toHaveBeenCalledTimes(2);
+        await expect(cache.invalidate()).resolves.toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledTimes(3);
     });
 });

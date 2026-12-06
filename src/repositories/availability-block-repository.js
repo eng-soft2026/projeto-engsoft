@@ -35,6 +35,7 @@ const ROOM_BLOCK_WITH_ACCESS_FIELDS = Object.freeze({
     ...ROOM_BLOCK_FIELDS,
     room: {
         select: {
+            unitId: true,
             unit: { select: { hotelId: true, hotel: HOTEL_ACCESS_FIELDS } },
         },
     },

@@ -16,6 +16,7 @@ const ROOM_PRICE_PERIOD_WITH_ACCESS_FIELDS = Object.freeze({
     room: {
         select: {
             isActive: true,
+            unitId: true,
             unit: {
                 select: {
                     hotelId: true,

@@ -90,15 +90,18 @@ function createWorld({
     const transactionRunner = {
         run: vi.fn(async (work) => work(TRANSACTION_CLIENT)),
     };
+    const availabilityCache = { invalidateUnits: vi.fn(async () => {}) };
     const service = createRoomService({
         roomRepository,
         roomTypeRepository,
         unitRepository,
         transactionRunner,
+        availabilityCache,
         clock: () => NOW,
     });
     return {
         service,
+        availabilityCache,
         roomRepository,
         roomTypeRepository,
         unitRepository,
@@ -116,9 +119,18 @@ const CREATE_INPUT = Object.freeze({
 
 describe("roomService.createRoom", () => {
     it("creates the room with its first type history row in one transaction (RN007, RN009)", async () => {
-        const { service, roomRepository, transactionRunner } = createWorld();
+        const {
+            service,
+            roomRepository,
+            transactionRunner,
+            availabilityCache,
+        } = createWorld();
 
         const room = await service.createRoom(MANAGER, UNIT_ID, CREATE_INPUT);
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(transactionRunner.run).toHaveBeenCalledOnce();
         expect(roomRepository.create).toHaveBeenCalledWith(
@@ -301,13 +313,17 @@ describe("roomService reads", () => {
 
 describe("roomService.updateRoom", () => {
     it("closes the open price and opens a new one when the price changes (RN010)", async () => {
-        const { service, roomRepository } = createWorld({
+        const { service, roomRepository, availabilityCache } = createWorld({
             room: buildRoom({
                 priceHistory: [{ price: "299.90", validFrom: NOW }],
             }),
         });
 
         await service.updateRoom(MANAGER, ROOM_ID, { price: "320.00" });
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(roomRepository.changePrice).toHaveBeenCalledWith(
             ROOM_ID,
@@ -516,9 +532,15 @@ describe("roomService.updateRoom", () => {
 
 describe("roomService.deleteRoom (RN011)", () => {
     it("deletes physically a room with no history", async () => {
-        const { service, roomRepository } = createWorld({ hasHistory: false });
+        const { service, roomRepository, availabilityCache } = createWorld({
+            hasHistory: false,
+        });
 
         const result = await service.deleteRoom(MANAGER, ROOM_ID);
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(result).toEqual({
             id: ROOM_ID,

@@ -65,12 +65,20 @@ function createWorld({
     const transactionRunner = {
         run: vi.fn(async (work) => work(TRANSACTION_CLIENT)),
     };
+    const availabilityCache = { invalidateHotel: vi.fn(async () => {}) };
     const service = createRoomTypeService({
         roomTypeRepository,
         hotelRepository,
         transactionRunner,
+        availabilityCache,
     });
-    return { service, roomTypeRepository, hotelRepository, transactionRunner };
+    return {
+        service,
+        roomTypeRepository,
+        hotelRepository,
+        transactionRunner,
+        availabilityCache,
+    };
 }
 
 describe("roomTypeService.createRoomType", () => {
@@ -211,7 +219,7 @@ describe("roomTypeService.updateRoomType", () => {
     });
 
     it("lets a price-only change through in a PUBLISHED hotel", async () => {
-        const { service } = createWorld({
+        const { service, availabilityCache } = createWorld({
             hotelStatus: HOTEL_STATUSES.PUBLISHED,
         });
 
@@ -220,6 +228,9 @@ describe("roomTypeService.updateRoomType", () => {
                 defaultPrice: "400.00",
             }),
         ).resolves.toBeDefined();
+        expect(availabilityCache.invalidateHotel).toHaveBeenCalledWith(
+            HOTEL_ID,
+        );
     });
 
     it("refuses any other change in a PUBLISHED hotel", async () => {
@@ -291,12 +302,15 @@ describe("roomTypeService.deleteRoomType (RN011)", () => {
     });
 
     it("deactivates a type that rooms or history reference", async () => {
-        const { service, roomTypeRepository } = createWorld({
+        const { service, roomTypeRepository, availabilityCache } = createWorld({
             hasRoomReferences: true,
         });
 
         const result = await service.deleteRoomType(MANAGER, TYPE_ID);
 
+        expect(availabilityCache.invalidateHotel).toHaveBeenCalledWith(
+            HOTEL_ID,
+        );
         expect(result.outcome).toBe(ROOM_TYPE_DELETE_OUTCOMES.DEACTIVATED);
         expect(roomTypeRepository.deleteById).not.toHaveBeenCalled();
         expect(roomTypeRepository.updateFields).toHaveBeenCalledWith(

@@ -5,6 +5,7 @@ import { createRoomPricePeriodService } from "../../src/services/room-price-peri
 import { createFakeClock } from "../helpers/factories/index.js";
 
 const HOTEL_ID = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
+const UNIT_ID = "b1c9f33a-8b7d-4c6a-9e21-3f1c2a4e0001";
 const ROOM_ID = "c1c9f33a-8b7d-4c6a-9e21-3f1c2a4e0002";
 const PERIOD_ID = "d1c9f33a-8b7d-4c6a-9e21-3f1c2a4e0005";
 const TRANSACTION_CLIENT = Object.freeze({ id: "transaction-client" });
@@ -48,14 +49,19 @@ function createWorld({
 
     const roomRepository = {
         findByIdWithAccess: vi.fn(async (id) =>
-            id === ROOM_ID ? { id, isActive: roomIsActive, unit } : null,
+            id === ROOM_ID
+                ? { id, unitId: UNIT_ID, isActive: roomIsActive, unit }
+                : null,
         ),
     };
     const roomPricePeriodRepository = {
         listByRoom: vi.fn(async () => [period]),
         findByIdWithAccess: vi.fn(async (id) =>
             period?.id === id
-                ? { ...period, room: { isActive: roomIsActive, unit } }
+                ? {
+                      ...period,
+                      room: { isActive: roomIsActive, unitId: UNIT_ID, unit },
+                  }
                 : null,
         ),
         findOverlapping: vi.fn(async () => overlapping),
@@ -69,15 +75,18 @@ function createWorld({
     const transactionRunner = {
         run: vi.fn(async (work) => work(TRANSACTION_CLIENT)),
     };
+    const availabilityCache = { invalidateUnits: vi.fn(async () => {}) };
     const service = createRoomPricePeriodService({
         roomRepository,
         roomPricePeriodRepository,
         hotelRepository,
         transactionRunner,
+        availabilityCache,
         clock: clock.now,
     });
     return {
         service,
+        availabilityCache,
         clock,
         roomPricePeriodRepository,
         hotelRepository,
@@ -128,6 +137,7 @@ describe("roomPricePeriodService.createPricePeriod", () => {
             roomPricePeriodRepository,
             hotelRepository,
             transactionRunner,
+            availabilityCache,
         } = createWorld();
 
         const period = await service.createPricePeriod(
@@ -135,6 +145,10 @@ describe("roomPricePeriodService.createPricePeriod", () => {
             ROOM_ID,
             CREATE_INPUT,
         );
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(transactionRunner.run).toHaveBeenCalledOnce();
         expect(hotelRepository.lockForUpdate).toHaveBeenCalledWith(
@@ -241,12 +255,17 @@ describe("roomPricePeriodService.createPricePeriod", () => {
 
 describe("roomPricePeriodService.updatePricePeriod", () => {
     it("updates the price and dates of a future period, excluding itself from the overlap check", async () => {
-        const { service, roomPricePeriodRepository, clock } = createWorld();
+        const { service, roomPricePeriodRepository, clock, availabilityCache } =
+            createWorld();
 
         const period = await service.updatePricePeriod(MANAGER, PERIOD_ID, {
             endDate: "2027-01-02",
             price: "480.00",
         });
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(roomPricePeriodRepository.findOverlapping).toHaveBeenCalledWith(
             ROOM_ID,
@@ -342,12 +361,19 @@ describe("roomPricePeriodService.updatePricePeriod", () => {
 
 describe("roomPricePeriodService.deletePricePeriod", () => {
     it("removes a future period inside a transaction that locks the hotel", async () => {
-        const { service, roomPricePeriodRepository, hotelRepository } =
-            createWorld();
+        const {
+            service,
+            roomPricePeriodRepository,
+            hotelRepository,
+            availabilityCache,
+        } = createWorld();
 
         const result = await service.deletePricePeriod(MANAGER, PERIOD_ID);
 
         expect(result).toEqual({ id: PERIOD_ID });
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
         expect(hotelRepository.lockForUpdate).toHaveBeenCalledWith(
             HOTEL_ID,
             TRANSACTION_CLIENT,
