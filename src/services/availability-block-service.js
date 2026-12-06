@@ -87,6 +87,27 @@ export function presentAvailabilityBlock(block) {
     };
 }
 
+function presentCalendarRoom(room) {
+    return {
+        id: room.id,
+        number: room.number,
+        floor: room.floor,
+        status: room.status,
+        roomTypeName: room.roomType.name,
+        isRoomTypeActive: room.roomType.isActive,
+    };
+}
+
+function presentCalendarReservation(reservationRoom) {
+    return {
+        id: reservationRoom.id,
+        roomId: reservationRoom.roomId,
+        reservationCode: reservationRoom.reservation.code,
+        checkIn: dateToCalendarDate(reservationRoom.reservation.checkIn),
+        checkOut: dateToCalendarDate(reservationRoom.reservation.checkOut),
+    };
+}
+
 function buildWarnings(futureReservationCount) {
     if (futureReservationCount === 0) {
         return [];
@@ -278,6 +299,45 @@ export function createAvailabilityBlockService({
         };
     }
 
+    async function getUnitCalendar(manager, unitId, { from, to }) {
+        const unit = await targets.unit.load(unitId);
+        if (!unit || !canManageHotel(manager, unit.hotel)) {
+            throw targets.unit.createNotFoundError();
+        }
+        const range = {
+            checkIn: calendarDateToDate(from),
+            checkOut: calendarDateToDate(to),
+        };
+        const rooms =
+            await availabilityBlockRepository.listCalendarRooms(unitId);
+        const roomIds = rooms.map((room) => room.id);
+        const [unitBlocks, roomBlocks, reservations] = await Promise.all([
+            availabilityBlockRepository.unitBlocks.listOverlapping(
+                [unitId],
+                range,
+            ),
+            availabilityBlockRepository.roomBlocks.listOverlapping(
+                roomIds,
+                range,
+            ),
+            availabilityBlockRepository.listOccupyingReservationRooms(
+                unitId,
+                range,
+                clock(),
+            ),
+        ]);
+        return {
+            unitId,
+            from,
+            to,
+            today: getToday(),
+            rooms: rooms.map(presentCalendarRoom),
+            unitBlocks: unitBlocks.map(presentAvailabilityBlock),
+            roomBlocks: roomBlocks.map(presentAvailabilityBlock),
+            reservations: reservations.map(presentCalendarReservation),
+        };
+    }
+
     async function findBlock(blockId, client) {
         const unitBlock = await targets.unit.blocks.findByIdWithAccess(
             blockId,
@@ -360,6 +420,7 @@ export function createAvailabilityBlockService({
         listRoomBlocks: (user, roomId, pagination) =>
             listBlocks(targets.room, user, roomId, pagination),
         deleteBlock,
+        getUnitCalendar,
     });
 }
 

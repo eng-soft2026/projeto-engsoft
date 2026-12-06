@@ -22,6 +22,7 @@ describe("managed hotel routes", () => {
             "Unidades",
             "Tipos de acomodação",
             "Quartos",
+            "Calendário",
             "Gestores",
             "Regras e políticas",
         ]);

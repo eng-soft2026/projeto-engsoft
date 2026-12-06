@@ -27,7 +27,7 @@ describe("HotelTabs", () => {
         expect(screen.getByRole("link", { name: "Dados" })).not.toHaveAttribute(
             "aria-current",
         );
-        expect(screen.getAllByRole("link")).toHaveLength(6);
+        expect(screen.getAllByRole("link")).toHaveLength(7);
     });
 
     it("hides the managers tab from additional managers", () => {
@@ -38,6 +38,6 @@ describe("HotelTabs", () => {
         expect(
             screen.queryByRole("link", { name: "Gestores" }),
         ).not.toBeInTheDocument();
-        expect(screen.getAllByRole("link")).toHaveLength(5);
+        expect(screen.getAllByRole("link")).toHaveLength(6);
     });
 });

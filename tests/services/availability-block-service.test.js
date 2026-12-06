@@ -27,6 +27,23 @@ const INPUT = Object.freeze({
     reason: "Manutenção do ar-condicionado",
 });
 
+const CALENDAR_ROOMS = Object.freeze([
+    {
+        id: ROOM_ID,
+        number: "101",
+        floor: 1,
+        status: "AVAILABLE",
+        roomType: { name: "Standard", isActive: true },
+    },
+    {
+        id: OTHER_ROOM_ID,
+        number: "102",
+        floor: 1,
+        status: "MAINTENANCE",
+        roomType: { name: "Luxo", isActive: false },
+    },
+]);
+
 function toDate(value) {
     return new Date(`${value}T00:00:00.000Z`);
 }
@@ -60,6 +77,7 @@ function createBlockAccess({ existing, overlapping, ownerField, withAccess }) {
             existing?.id === id ? withAccess(existing) : null,
         ),
         findOverlapping: vi.fn(async () => overlapping),
+        listOverlapping: vi.fn(async () => (existing ? [existing] : [])),
         updateEnd: vi.fn(async (id, endAt) => ({ ...existing, endAt })),
         deleteById: vi.fn(async () => {}),
     };
@@ -121,6 +139,18 @@ function createWorld({
             }),
         }),
         listRoomIdsByUnit: vi.fn(async () => [ROOM_ID, OTHER_ROOM_ID]),
+        listCalendarRooms: vi.fn(async () => CALENDAR_ROOMS),
+        listOccupyingReservationRooms: vi.fn(async () => [
+            {
+                id: "reservation-room-1",
+                roomId: ROOM_ID,
+                reservation: {
+                    code: "RSV-0001",
+                    checkIn: toDate("2026-12-12"),
+                    checkOut: toDate("2026-12-14"),
+                },
+            },
+        ]),
         countOccupyingReservations,
     };
     const availabilityRepository = {
@@ -486,5 +516,94 @@ describe("availabilityBlockService.deleteBlock", () => {
         await expect(
             service.deleteBlock(MANAGER, BLOCK_ID),
         ).rejects.toMatchObject({ code: ERROR_CODES.INVALID_HOTEL_STATUS });
+    });
+});
+
+describe("availabilityBlockService.getUnitCalendar", () => {
+    const PERIOD = Object.freeze({ from: "2026-11-29", to: "2027-01-03" });
+
+    it("returns rooms, blocks and occupying reservations of the period", async () => {
+        const { service, availabilityBlockRepository, clock } = createWorld({
+            unitBlock: buildBlock({ unitId: UNIT_ID }),
+            roomBlock: buildBlock({ roomId: ROOM_ID }),
+        });
+
+        const calendar = await service.getUnitCalendar(
+            ADDITIONAL_MANAGER,
+            UNIT_ID,
+            PERIOD,
+        );
+
+        const range = {
+            checkIn: toDate(PERIOD.from),
+            checkOut: toDate(PERIOD.to),
+        };
+        expect(calendar).toEqual({
+            unitId: UNIT_ID,
+            from: PERIOD.from,
+            to: PERIOD.to,
+            today: "2026-12-10",
+            rooms: [
+                {
+                    id: ROOM_ID,
+                    number: "101",
+                    floor: 1,
+                    status: "AVAILABLE",
+                    roomTypeName: "Standard",
+                    isRoomTypeActive: true,
+                },
+                {
+                    id: OTHER_ROOM_ID,
+                    number: "102",
+                    floor: 1,
+                    status: "MAINTENANCE",
+                    roomTypeName: "Luxo",
+                    isRoomTypeActive: false,
+                },
+            ],
+            unitBlocks: [
+                expect.objectContaining({
+                    id: BLOCK_ID,
+                    unitId: UNIT_ID,
+                    startDate: "2026-12-20",
+                    endDate: "2026-12-23",
+                }),
+            ],
+            roomBlocks: [
+                expect.objectContaining({ id: BLOCK_ID, roomId: ROOM_ID }),
+            ],
+            reservations: [
+                {
+                    id: "reservation-room-1",
+                    roomId: ROOM_ID,
+                    reservationCode: "RSV-0001",
+                    checkIn: "2026-12-12",
+                    checkOut: "2026-12-14",
+                },
+            ],
+        });
+        expect(
+            availabilityBlockRepository.unitBlocks.listOverlapping,
+        ).toHaveBeenCalledWith([UNIT_ID], range);
+        expect(
+            availabilityBlockRepository.roomBlocks.listOverlapping,
+        ).toHaveBeenCalledWith([ROOM_ID, OTHER_ROOM_ID], range);
+        expect(
+            availabilityBlockRepository.listOccupyingReservationRooms,
+        ).toHaveBeenCalledWith(UNIT_ID, range, clock.now());
+    });
+
+    it("answers 404 UNIT_NOT_FOUND to another manager, the admin and an unknown unit", async () => {
+        const { service } = createWorld();
+
+        for (const [user, unitId] of [
+            [OTHER_MANAGER, UNIT_ID],
+            [ADMIN, UNIT_ID],
+            [MANAGER, HOTEL_ID],
+        ]) {
+            await expect(
+                service.getUnitCalendar(user, unitId, PERIOD),
+            ).rejects.toMatchObject({ code: ERROR_CODES.UNIT_NOT_FOUND });
+        }
     });
 });

@@ -5,6 +5,7 @@ export const MANAGED_HOTEL_SECTIONS = Object.freeze([
     Object.freeze({ label: "Unidades", segment: "units" }),
     Object.freeze({ label: "Tipos de acomodação", segment: "room-types" }),
     Object.freeze({ label: "Quartos", segment: "rooms" }),
+    Object.freeze({ label: "Calendário", segment: "availability" }),
     Object.freeze({
         label: "Gestores",
         segment: "managers",

@@ -41,7 +41,7 @@
 - Criar unidade
 - Tipos de acomodação
 - Quartos
-- Calendário de disponibilidade
+- Calendário de disponibilidade (`/manager/hotels/[id]/availability?unit&room&month=AAAA-MM`, aba "Calendário": mês de domingo a sábado por unidade, contagem de quartos livres/reservados/bloqueados por dia ou estado de um quarto; reservado = item `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo; bloqueado = bloqueio de unidade ou quarto, quarto com status diferente de `AVAILABLE` ou tipo inativo; o dia do check-out fica livre; lista os bloqueios do mês, cria (unidade ou quarto, com motivo) e remove, só com o hotel em `DRAFT` ou `PUBLISHED`)
 - Preços
 - Promoções
 - Reservas
