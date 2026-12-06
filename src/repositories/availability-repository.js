@@ -22,7 +22,11 @@ function buildScopeWhere({ unitId, hotelId, roomIds }) {
     return { unit: { hotelId } };
 }
 
-function buildOccupyingReservationWhere(range, now, excludeReservationId) {
+export function buildOccupyingReservationWhere(
+    range,
+    now,
+    excludeReservationId,
+) {
     const where = {
         reservation: buildOverlapWhere(range, "checkIn", "checkOut"),
         OR: [
@@ -70,6 +74,14 @@ export function createAvailabilityRepository(getClient = getPrisma) {
             return client.hotelUnit.findFirst({
                 where: { id: unitId, ...PUBLIC_UNIT_WHERE },
                 select: { id: true },
+            });
+        },
+
+        findPublicRooms(roomIds, client = getClient()) {
+            return client.room.findMany({
+                where: { id: { in: roomIds }, unit: PUBLIC_UNIT_WHERE },
+                select: { id: true, unitId: true },
+                orderBy: { id: "asc" },
             });
         },
 

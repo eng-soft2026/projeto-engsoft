@@ -69,6 +69,7 @@ ROOM_TYPE_INACTIVE
 ROOM_NOT_AVAILABLE
 INVALID_BOOKING_PERIOD
 HOLD_EXPIRED
+HOLD_NOT_FOUND
 OVERBOOKING_LIMIT_REACHED
 RESERVATION_NOT_FOUND
 RESERVATION_CANNOT_BE_CANCELLED
@@ -96,6 +97,10 @@ PRICE_PERIOD_NOT_FOUND
 PRICE_PERIOD_OVERLAP
 PRICE_PERIOD_PAST
 GEOCODING_NOT_FOUND
+BLOCK_NOT_FOUND
+BLOCK_OVERLAP
+BLOCK_CONFLICTS_WITH_RESERVATION
+BLOCK_PAST
 ```
 
 - `VALIDATION_ERROR`: entrada inválida (Zod). A `message` é a do primeiro problema encontrado. CPF com formato ou dígitos verificadores inválidos usa `INVALID_CPF`, e CNPJ, `INVALID_CNPJ`.
@@ -113,6 +118,10 @@ GEOCODING_NOT_FOUND
 - `HOTEL_IMAGE_NOT_FOUND`: a foto não existe na galeria do hotel. Responde `404`.
 - `HOTEL_IMAGE_LIMIT_REACHED`: o hotel já tem 10 fotos (RN085). Responde `409`.
 - `UNIT_IMAGE_NOT_FOUND`: a foto não existe na galeria da unidade. Responde `404`.
+- `BLOCK_NOT_FOUND`: o bloqueio não existe ou é de hotel alheio. Responde `404`.
+- `BLOCK_OVERLAP`: já existe bloqueio do mesmo quarto ou unidade no período. Responde `409`.
+- `BLOCK_CONFLICTS_WITH_RESERVATION`: o período cruza reserva `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo (RN012). Responde `409`.
+- `BLOCK_PAST`: o bloqueio já terminou e não pode ser excluído. Responde `409`.
 
 ## Status HTTP
 
@@ -212,6 +221,7 @@ GET /api/hotels/:hotelId/units
 GET /api/units/:id
 POST /api/hotels/:hotelId/units
 PATCH /api/units/:id
+GET /api/units/:id/blocks
 POST /api/units/:id/blocks
 GET /api/units/:id/images
 POST /api/units/:id/images
@@ -251,10 +261,13 @@ GET /api/rooms/:id/price-periods
 POST /api/rooms/:id/price-periods
 PATCH /api/price-periods/:id
 DELETE /api/price-periods/:id
+GET /api/rooms/:id/blocks
 POST /api/rooms/:id/blocks
+DELETE /api/blocks/:id
 ```
 
-- No código, o segmento dinâmico é `[id]` em todas as rotas (`/api/hotels/[id]/room-types`, `/api/units/[id]/rooms`), como nas unidades. Em `/api/units/:unitId/rooms`, `unitId` é o id da unidade. `POST /api/rooms/:id/blocks` não foi implementada (RF020).
+- No código, o segmento dinâmico é `[id]` em todas as rotas (`/api/hotels/[id]/room-types`, `/api/units/[id]/rooms`), como nas unidades. Em `/api/units/:unitId/rooms`, `unitId` é o id da unidade.
+- Bloqueios (RF014, RF020): `POST /api/units/:id/blocks` e `POST /api/rooms/:id/blocks` recebem `{ startDate, endDate, reason }` (`AAAA-MM-DD`, período semiaberto do doc 25 §13: `endDate` é a primeira noite livre e vem depois de `startDate`; `reason` de 1 a 500 caracteres). `startDate` não pode ser anterior a hoje em `America/Sao_Paulo` (`400`). Só o `MANAGER` proprietário ou adicional, hotel em `DRAFT` ou `PUBLISHED` (RN129); quarto desativado `409 ROOM_INACTIVE`. Na transação, com o hotel e os quartos travados: bloqueio do mesmo alvo sobreposto `409 BLOCK_OVERLAP`; reserva `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo no período (de qualquer quarto da unidade, no bloqueio de unidade) `409 BLOCK_CONFLICTS_WITH_RESERVATION`. Responde `201` com o bloqueio (`id`, `unitId` ou `roomId`, `startDate`, `endDate`, `reason`, `createdByUserId`, `createdAt`) e `warnings`: com reservas futuras fora do período, `[{ code: "FUTURE_RESERVATIONS", count, message }]` (alerta do RN012), senão `[]`. `GET` lista paginada por `startDate` crescente, também para `ADMIN`. `DELETE /api/blocks/:id` (unidade ou quarto): bloqueio que ainda não começou é apagado (`outcome: "DELETED"`); em andamento termina hoje (`endDate` = hoje, `outcome: "ENDED"`, com `block`); já encerrado `409 BLOCK_PAST`; de hotel alheio `404 BLOCK_NOT_FOUND`. Bloqueios entram na disponibilidade (`GET /api/availability`) e no histórico do quarto (RN133).
 - Acesso: criar, alterar e apagar são do `MANAGER` proprietário ou adicional do hotel; as leituras (`GET`) também aceitam `ADMIN`. Hotel, unidade, tipo ou quarto de outro gestor responde `404`, sem revelar que existe. As regras de status do hotel estão no RN129.
 - `GET /api/hotels/:hotelId/room-types?page=&pageSize=`: lista os tipos de acomodação do hotel em ordem de criação crescente, com paginação conforme o contrato de listas paginadas.
 - `GET /api/units/:unitId/rooms?page=&pageSize=`: lista os quartos da unidade em ordem crescente pelo número do quarto, com paginação conforme o contrato de listas paginadas.
@@ -295,11 +308,15 @@ GET /api/availability
 
 ```text
 POST /api/reservation-holds
+DELETE /api/reservation-holds/:id
 POST /api/reservations
 GET /api/reservations/:id
 PATCH /api/reservations/:id
 POST /api/reservations/:id/cancel-room
 ```
+
+- `POST /api/reservation-holds` (CUSTOMER): `{ roomIds, checkIn, checkOut }`, 1 a 20 quartos da mesma unidade pública, estadia de até 365 noites, datas como em `GET /api/availability`. Revalida a disponibilidade no MySQL e trava cada quarto+noite no Redis por 15 min, todos ou nenhum. `201` com `data: { holdId, unitId, roomIds, checkIn, checkOut, expiresAt }`. Quarto ocupado ou em hold: `409 ROOM_NOT_AVAILABLE`; quarto fora do catálogo: `404 ROOM_NOT_FOUND`; Redis fora: `503`. O prazo nunca é renovado (RN034).
+- `DELETE /api/reservation-holds/:id` (CUSTOMER): libera o hold do próprio cliente (`data: { holdId }`); de outro cliente ou expirado: `404 HOLD_NOT_FOUND`.
 
 ### Reviews
 

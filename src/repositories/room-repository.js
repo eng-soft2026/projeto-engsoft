@@ -124,6 +124,12 @@ export function createRoomRepository(getClient = getPrisma) {
             if (periods > 0) {
                 return true;
             }
+            const blocks = await client.roomBlock.count({
+                where: { roomId },
+            });
+            if (blocks > 0) {
+                return true;
+            }
             const types = await client.roomTypeHistory.count({
                 where: { roomId },
             });
