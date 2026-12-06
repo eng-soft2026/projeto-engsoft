@@ -35,7 +35,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 - Hold tests (QA-11): "declined payment keeps the deadline" only covers the retry with the same hold (no payment module yet); add the real case with the payment flow, and the `reservation.expiration` case with BE-85.
 - Availability: RN072 (room back 1 h after a cancellation) can now use `RESERVATION_ROOM.cancelled_at`; block creation must lock the rooms like `assertRoomsAvailable`; the Redis hold key (doc 11) is not read, only the MySQL hold.
 - Load test (QA-31): demo seed has 2 units/8 rooms, so the baseline only measures per-request cost; rerun `npm run load:search` with a larger seed and after search/availability cache (BE-24, doc 11 `search:{hash}`). Not in CI.
-- Relevance and home (BE-35): `averageRating` and `favorites` enter as 0 until reviews (DB-10/BE-60) and favorites (DB-12/BE-65/66) exist; `GET /api/home` `topRatedHotels` stays `[]` until reviews and `offers` `[]` until promotions (F11); demo seed needs completed stays for popular destinations (doc 23).
+- Relevance and home (BE-35): `averageRating` and `favorites` enter as 0 until reviews (DB-10/BE-60) and favorites (DB-12/BE-65/66) exist; `GET /api/home` `topRatedHotels` stays `[]` until reviews and `offers` `[]` until promotions (F11); demo seed needs completed stays for popular destinations (doc 23). Home (FE-40) renders only the empty state for `topRatedHotels`/`offers`: add the cards when BE-60/F11 define the item shape. Home search links to `/search`, which 404s until FE-41.
 
 ## Decisions log
 
