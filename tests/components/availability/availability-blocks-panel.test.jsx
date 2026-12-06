@@ -290,6 +290,35 @@ describe("AvailabilityBlocksPanel", () => {
         expect(router.refresh).toHaveBeenCalled();
     });
 
+    it("reports a deleted block and closes the dialog on cancel", async () => {
+        apiFetch.mockResolvedValue({ outcome: "DELETED" });
+        const { user } = renderPanel();
+
+        await user.click(
+            screen.getByRole("button", { name: /^Remover bloqueio/ }),
+        );
+        await user.click(
+            within(screen.getByRole("dialog")).getByRole("button", {
+                name: "Cancelar",
+            }),
+        );
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(apiFetch).not.toHaveBeenCalled();
+
+        await user.click(
+            screen.getByRole("button", { name: /^Remover bloqueio/ }),
+        );
+        await user.click(
+            within(screen.getByRole("dialog")).getByRole("button", {
+                name: "Remover",
+            }),
+        );
+
+        await waitFor(() =>
+            expect(toast.success).toHaveBeenCalledWith("Bloqueio excluído."),
+        );
+    });
+
     it("shows the error when the removal fails", async () => {
         apiFetch.mockRejectedValue(
             new ApiError({

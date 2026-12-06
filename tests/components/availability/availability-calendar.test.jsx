@@ -112,6 +112,25 @@ describe("AvailabilityCalendar", () => {
         ).toBeInTheDocument();
     });
 
+    it("shows the block reason of a blocked room and free nights", () => {
+        render(
+            <AvailabilityCalendar
+                hotelId={HOTEL_ID}
+                unitId={UNIT_ID}
+                roomId="room-2"
+                month={MONTH}
+                days={DAYS}
+            />,
+        );
+
+        expect(
+            within(findCell("2026-12-10")).getByText("Bloqueado"),
+        ).toHaveAttribute("title", "Pintura");
+        expect(
+            within(findCell("2026-12-11")).getByText("Livre"),
+        ).toHaveAttribute("title", "Livre");
+    });
+
     it("shows the room counts per state for the whole unit", () => {
         render(
             <AvailabilityCalendar

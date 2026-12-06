@@ -44,7 +44,7 @@ function describeTarget(block, roomNumbers) {
     if (block.unitId) {
         return "Unidade inteira";
     }
-    return `Quarto ${roomNumbers.get(block.roomId) ?? ""}`.trim();
+    return `Quarto ${roomNumbers.get(block.roomId)}`;
 }
 
 function buildTargetOptions(rooms) {
@@ -58,7 +58,7 @@ function buildTargetOptions(rooms) {
 }
 
 function showWarnings(block) {
-    for (const warning of block?.warnings ?? []) {
+    for (const warning of block.warnings) {
         toast.warning(warning.message);
     }
 }
@@ -162,10 +162,7 @@ function RemoveBlockButton({ block, label }) {
             return;
         }
 
-        toast.success(
-            DELETE_OUTCOME_MESSAGES[result?.outcome] ??
-                DELETE_OUTCOME_MESSAGES.DELETED,
-        );
+        toast.success(DELETE_OUTCOME_MESSAGES[result.outcome]);
         setIsRemoving(false);
         setIsOpen(false);
         router.refresh();
