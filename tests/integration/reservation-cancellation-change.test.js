@@ -147,7 +147,7 @@ describe("reservation cancellation and change matrix against MySQL", () => {
     });
 
     it("uses the unit check-in time in America/Sao_Paulo", async () => {
-        const stored = await getPrisma().unit.findUnique({
+        const stored = await getPrisma().hotelUnit.findUnique({
             where: { id: unit.id },
         });
 
