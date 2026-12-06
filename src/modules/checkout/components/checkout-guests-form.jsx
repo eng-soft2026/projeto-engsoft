@@ -77,7 +77,7 @@ function GuestFields({ form, roomIndex, guestIndex, canRemove, onRemove }) {
     );
 }
 
-function RoomGuestFields({ form, room, roomIndex }) {
+export function RoomGuestFields({ form, room, roomIndex }) {
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: `rooms.${roomIndex}.guests`,
@@ -85,7 +85,8 @@ function RoomGuestFields({ form, room, roomIndex }) {
     const arrayError = readArrayError(
         form.formState.errors.rooms?.[roomIndex]?.guests,
     );
-    const canAddGuest = fields.length < room.maxGuests;
+    const hasCapacity = room.maxGuests !== undefined;
+    const canAddGuest = !hasCapacity || fields.length < room.maxGuests;
 
     return (
         <section className="flex flex-col gap-3">
@@ -93,9 +94,11 @@ function RoomGuestFields({ form, room, roomIndex }) {
                 <CardTitle as="h3">
                     {`Quarto ${room.number} · ${room.roomTypeName}`}
                 </CardTitle>
-                <p className="text-muted-foreground text-sm">
-                    {formatGuestCapacity(room.maxGuests)}
-                </p>
+                {hasCapacity && (
+                    <p className="text-muted-foreground text-sm">
+                        {formatGuestCapacity(room.maxGuests)}
+                    </p>
+                )}
             </div>
             {fields.map((field, guestIndex) => (
                 <GuestFields

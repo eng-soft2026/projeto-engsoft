@@ -21,8 +21,8 @@
 - Confirmação
 - Minhas reservas
 - Detalhe da reserva
-- Alterar reserva
-- Cancelar quarto
+- Alterar reserva (no detalhe da reserva, até 24 h antes do check-in: hóspedes ou datas; datas mantêm os quartos ativos; CPF informado de novo; confirmação mostra o reembolso por quarto pago e o novo pagamento)
+- Cancelar quarto (no detalhe, por quarto ativo: confirmação com motivo e resumo do reembolso, integral até 24 h antes e nenhum depois ou sem pagamento)
 - Favoritos
 - Listas de favoritos
 - Avaliações
