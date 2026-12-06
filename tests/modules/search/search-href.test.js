@@ -73,6 +73,35 @@ describe("buildSearchFormHref", () => {
     });
 });
 
+describe("buildSearchFormHref with active filters", () => {
+    const form = {
+        destination: "Gramado",
+        checkIn: "2026-12-12",
+        checkOut: "2026-12-15",
+        adults: 2,
+        children: 0,
+        rooms: 1,
+    };
+    const filters = { minPrice: "200.00", minRating: 4, bedTypes: ["KING"] };
+
+    it("keeps the active filters on a new search", () => {
+        expect(buildSearchFormHref(form, filters)).toBe(
+            "/search?q=Gramado&checkIn=2026-12-12&checkOut=2026-12-15&adults=2&children=0&rooms=1&minPrice=200.00&minRating=4&bedTypes=KING",
+        );
+    });
+
+    it("drops the price filter when the dates are removed", () => {
+        expect(
+            buildSearchFormHref(
+                { ...form, checkIn: "", checkOut: "" },
+                filters,
+            ),
+        ).toBe(
+            "/search?q=Gramado&adults=2&children=0&rooms=1&minRating=4&bedTypes=KING",
+        );
+    });
+});
+
 describe("buildDestinationHref", () => {
     it("searches by city and state", () => {
         expect(buildDestinationHref({ city: "Gramado", state: "RS" })).toBe(

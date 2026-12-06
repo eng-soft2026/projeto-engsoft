@@ -1,6 +1,13 @@
-import { SEARCH_FILTER_KEYS } from "../../constants/search.js";
+import { DEFAULT_PAGE_SIZE } from "../../constants/pagination.js";
+import {
+    DEFAULT_SEARCH_SORT,
+    SEARCH_FILTER_KEYS,
+} from "../../constants/search.js";
 
 export const SEARCH_PATH = "/search";
+
+const FIRST_PAGE = 1;
+const DATED_FILTER_KEYS = new Set(["minPrice", "maxPrice"]);
 
 function hasValue(value) {
     if (Array.isArray(value)) {
@@ -24,14 +31,31 @@ export function buildSearchHref(query) {
     return queryString ? `${SEARCH_PATH}?${queryString}` : SEARCH_PATH;
 }
 
-export function buildSearchFormHref({
-    destination,
-    checkIn,
-    checkOut,
-    adults,
-    children,
-    rooms,
-}) {
+export function buildSearchPageHref(
+    query,
+    { page = FIRST_PAGE, pageSize = DEFAULT_PAGE_SIZE } = {},
+) {
+    return buildSearchHref({
+        ...query,
+        sort: query.sort === DEFAULT_SEARCH_SORT ? undefined : query.sort,
+        page: page === FIRST_PAGE ? undefined : page,
+        pageSize: pageSize === DEFAULT_PAGE_SIZE ? undefined : pageSize,
+    });
+}
+
+function keepDatedFilters(filters, checkIn) {
+    if (checkIn) {
+        return filters;
+    }
+    return Object.fromEntries(
+        Object.entries(filters).filter(([key]) => !DATED_FILTER_KEYS.has(key)),
+    );
+}
+
+export function buildSearchFormHref(
+    { destination, checkIn, checkOut, adults, children, rooms },
+    filters = {},
+) {
     return buildSearchHref({
         q: destination,
         checkIn,
@@ -39,6 +63,7 @@ export function buildSearchFormHref({
         adults,
         children,
         rooms,
+        ...keepDatedFilters(filters, checkIn),
     });
 }
 

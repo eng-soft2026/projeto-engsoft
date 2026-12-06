@@ -27,6 +27,10 @@ export function createAmenityService({ amenityRepository }) {
         };
     }
 
+    function listGlobalAmenities() {
+        return amenityRepository.listActiveGlobal();
+    }
+
     async function createAmenity(manager, { name }) {
         const isTaken = await amenityRepository.existsVisibleByName(
             name,
@@ -48,7 +52,11 @@ export function createAmenityService({ amenityRepository }) {
         }
     }
 
-    return Object.freeze({ listAmenities, createAmenity });
+    return Object.freeze({
+        listAmenities,
+        listGlobalAmenities,
+        createAmenity,
+    });
 }
 
 export const amenityService = createAmenityService({

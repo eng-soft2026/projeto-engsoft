@@ -8,6 +8,7 @@ function createWorld({ isTaken = false, createError } = {}) {
     const amenityRepository = {
         listAvailableTo: vi.fn(async () => [{ id: "a1" }]),
         countAvailableTo: vi.fn(async () => 1),
+        listActiveGlobal: vi.fn(async () => [{ id: "g1", name: "Piscina" }]),
         existsVisibleByName: vi.fn(async () => isTaken),
         create: vi.fn(async (data) => {
             if (createError) {
@@ -21,6 +22,17 @@ function createWorld({ isTaken = false, createError } = {}) {
         service: createAmenityService({ amenityRepository }),
     };
 }
+
+describe("amenityService.listGlobalAmenities", () => {
+    it("lists the active global amenities", async () => {
+        const { service, amenityRepository } = createWorld();
+
+        await expect(service.listGlobalAmenities()).resolves.toEqual([
+            { id: "g1", name: "Piscina" },
+        ]);
+        expect(amenityRepository.listActiveGlobal).toHaveBeenCalledWith();
+    });
+});
 
 describe("amenityService.listAmenities", () => {
     it("lists the global amenities and the ones created by the manager", async () => {

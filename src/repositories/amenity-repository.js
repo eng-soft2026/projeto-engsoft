@@ -45,6 +45,14 @@ export function createAmenityRepository(getClient = getPrisma) {
             });
         },
 
+        listActiveGlobal(client = getClient()) {
+            return client.amenity.findMany({
+                where: { isGlobal: true, isActive: true },
+                select: { id: true, name: true },
+                orderBy: [{ name: "asc" }, { id: "asc" }],
+            });
+        },
+
         countAvailableTo(userId, client = getClient()) {
             return client.amenity.count({
                 where: buildAvailabilityFilter([userId]),
