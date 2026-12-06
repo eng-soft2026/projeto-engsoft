@@ -7,6 +7,7 @@ import { SearchFilterChips } from "../../modules/search/components/search-filter
 import { SearchFiltersPanel } from "../../modules/search/components/search-filters-panel.jsx";
 import { SearchForm } from "../../modules/search/components/search-form.jsx";
 import { SearchResults } from "../../modules/search/components/search-results.jsx";
+import { SearchSortControl } from "../../modules/search/components/search-sort-control.jsx";
 import {
     buildSearchFormValues,
     buildSearchPageHref,
@@ -90,9 +91,15 @@ export default async function SearchPage({ searchParams }) {
                         aria-label="Hospedagens encontradas"
                         className="flex min-w-0 flex-col gap-4"
                     >
-                        <p className="text-muted-foreground text-sm">
-                            {formatResultCount(result.total)}
-                        </p>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <p className="text-muted-foreground text-sm sm:pt-7">
+                                {formatResultCount(result.total)}
+                            </p>
+                            <SearchSortControl
+                                key={buildSearchPageHref(parsed.query)}
+                                query={parsed.query}
+                            />
+                        </div>
                         <SearchFilterChips
                             chips={chips}
                             clearHref={buildClearFiltersHref(parsed.query)}
