@@ -417,6 +417,20 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "The customer who booked it or a manager of its hotel; others get 404.",
         },
         {
+            path: "/api/reservations/:id/complete",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess: "A manager of its hotel; others get 404.",
+        },
+        {
+            path: "/api/reservations/:id/no-show",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess: "A manager of its hotel; others get 404.",
+        },
+        {
             path: "/api/room-types/:id",
             method: "GET",
             access: "roles",

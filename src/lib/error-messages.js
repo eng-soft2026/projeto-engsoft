@@ -41,6 +41,8 @@ export const ERROR_MESSAGES = Object.freeze({
         "Esta reserva não pode mais ser cancelada.",
     [ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED]:
         "Esta reserva não pode mais ser alterada.",
+    [ERROR_CODES.INVALID_RESERVATION_STATUS]:
+        "A ação não é permitida para o status atual da reserva.",
     [ERROR_CODES.PAYMENT_FAILED]: "Não foi possível processar o pagamento.",
     [ERROR_CODES.REFUND_FAILED]: "Não foi possível processar o reembolso.",
     [ERROR_CODES.INVALID_GUEST_DATA]: "Dados de hóspede inválidos.",

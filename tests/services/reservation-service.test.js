@@ -1666,3 +1666,214 @@ describe("ReservationService.changeReservation", () => {
         ).not.toHaveBeenCalled();
     });
 });
+
+const CHECK_OUT_INSTANT = "2026-12-12T15:00:00.000Z";
+
+function buildOutcomeRoom(id, status = "CONFIRMED") {
+    return {
+        id,
+        status,
+        room: {
+            unit: {
+                id: UNIT_ID,
+                checkInTime: UNIT.checkInTime,
+                checkOutTime: new Date("1970-01-01T12:00:00.000Z"),
+                hotel: ACCESS_HOTEL,
+            },
+        },
+    };
+}
+
+function createOutcomeService({
+    status = "CONFIRMED",
+    rooms = [buildOutcomeRoom(ROOM_ITEM_A), buildOutcomeRoom(ROOM_ITEM_B)],
+    now = CHECK_OUT_INSTANT,
+    isUpdated = true,
+    target,
+} = {}) {
+    const reservationRepository = {
+        lockForUpdate: vi.fn(),
+        findForStatusChange: vi.fn().mockResolvedValue(
+            target === undefined
+                ? {
+                      id: RESERVATION_ID,
+                      status,
+                      checkIn: new Date("2026-12-10T00:00:00.000Z"),
+                      checkOut: new Date("2026-12-12T00:00:00.000Z"),
+                      rooms,
+                  }
+                : target,
+        ),
+        updateRoomsStatus: vi.fn().mockResolvedValue(rooms.length),
+        updateStatusIfCurrent: vi.fn().mockResolvedValue(isUpdated),
+        findByIdWithHotel: vi.fn().mockResolvedValue(buildStoredDetail()),
+    };
+    const service = createReservationService({
+        reservationRepository,
+        transactionRunner: {
+            run: vi.fn(async (work) => work({ transaction: true })),
+        },
+        clock: createFakeClock(now).now,
+        logger: { error: vi.fn() },
+    });
+    return { service, reservationRepository };
+}
+
+async function captureAsyncError(run) {
+    try {
+        await run();
+    } catch (error) {
+        return error;
+    }
+    return null;
+}
+
+describe("ReservationService stay outcomes (no-show, completed)", () => {
+    it("completes the reservation and its confirmed rooms inside the transaction", async () => {
+        const { service, reservationRepository } = createOutcomeService();
+
+        const result = await service.completeReservation(OWNER, RESERVATION_ID);
+
+        expect(reservationRepository.lockForUpdate).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            { transaction: true },
+        );
+        expect(reservationRepository.updateRoomsStatus).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            "CONFIRMED",
+            "COMPLETED",
+            { transaction: true },
+        );
+        expect(
+            reservationRepository.updateStatusIfCurrent,
+        ).toHaveBeenCalledWith(RESERVATION_ID, "CONFIRMED", "COMPLETED", {
+            transaction: true,
+        });
+        expect(result.reservation.id).toBe(RESERVATION_ID);
+    });
+
+    it("marks a no-show from the unit check-in time on, for an additional manager", async () => {
+        const { service, reservationRepository } = createOutcomeService({
+            now: CHECK_IN_INSTANT,
+        });
+
+        await service.markNoShow(ADDITIONAL_MANAGER, RESERVATION_ID);
+
+        expect(reservationRepository.updateRoomsStatus).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            "CONFIRMED",
+            "NO_SHOW",
+            { transaction: true },
+        );
+        expect(
+            reservationRepository.updateStatusIfCurrent,
+        ).toHaveBeenCalledWith(RESERVATION_ID, "CONFIRMED", "NO_SHOW", {
+            transaction: true,
+        });
+    });
+
+    it("keeps cancelled rooms of a partially cancelled reservation", async () => {
+        const { service, reservationRepository } = createOutcomeService({
+            status: "PARTIALLY_CANCELLED",
+            rooms: [
+                buildOutcomeRoom(ROOM_ITEM_A),
+                buildOutcomeRoom(ROOM_ITEM_B, "CANCELLED"),
+            ],
+        });
+
+        await service.completeReservation(OWNER, RESERVATION_ID);
+
+        expect(
+            reservationRepository.updateStatusIfCurrent,
+        ).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            "PARTIALLY_CANCELLED",
+            "COMPLETED",
+            { transaction: true },
+        );
+    });
+
+    it("refuses a no-show before the check-in time with 409", async () => {
+        const { service, reservationRepository } = createOutcomeService({
+            now: new Date(new Date(CHECK_IN_INSTANT).getTime() - 1000),
+        });
+
+        const error = await captureAsyncError(() =>
+            service.markNoShow(OWNER, RESERVATION_ID),
+        );
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
+        expect(reservationRepository.updateRoomsStatus).not.toHaveBeenCalled();
+    });
+
+    it("refuses to complete before the check-out time with 409", async () => {
+        const { service } = createOutcomeService({ now: CHECK_IN_INSTANT });
+
+        const error = await captureAsyncError(() =>
+            service.completeReservation(OWNER, RESERVATION_ID),
+        );
+
+        expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
+    });
+
+    it.each(["PENDING_PAYMENT", "CANCELLED", "COMPLETED", "NO_SHOW"])(
+        "refuses a reservation in %s with 409",
+        async (status) => {
+            const { service, reservationRepository } = createOutcomeService({
+                status,
+            });
+
+            const error = await captureAsyncError(() =>
+                service.markNoShow(OWNER, RESERVATION_ID),
+            );
+
+            expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
+            expect(
+                reservationRepository.updateStatusIfCurrent,
+            ).not.toHaveBeenCalled();
+        },
+    );
+
+    it("refuses when an active room still waits for payment", async () => {
+        const { service } = createOutcomeService({
+            status: "PARTIALLY_CANCELLED",
+            rooms: [
+                buildOutcomeRoom(ROOM_ITEM_A, "PENDING_PAYMENT"),
+                buildOutcomeRoom(ROOM_ITEM_B, "CANCELLED"),
+            ],
+        });
+
+        const error = await captureAsyncError(() =>
+            service.completeReservation(OWNER, RESERVATION_ID),
+        );
+
+        expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
+    });
+
+    it("answers 409 when the status changed under the conditional update", async () => {
+        const { service } = createOutcomeService({ isUpdated: false });
+
+        const error = await captureAsyncError(() =>
+            service.completeReservation(OWNER, RESERVATION_ID),
+        );
+
+        expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
+    });
+
+    it.each([
+        ["a manager of another hotel", OTHER_MANAGER, undefined],
+        ["a missing reservation", OWNER, null],
+    ])("answers 404 for %s", async (_label, user, target) => {
+        const { service, reservationRepository } = createOutcomeService({
+            target,
+        });
+
+        const error = await captureAsyncError(() =>
+            service.markNoShow(user, RESERVATION_ID),
+        );
+
+        expect(error.code).toBe(ERROR_CODES.RESERVATION_NOT_FOUND);
+        expect(reservationRepository.updateRoomsStatus).not.toHaveBeenCalled();
+    });
+});

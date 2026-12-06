@@ -820,6 +820,18 @@ const QUERIES = [
             }),
     ],
     [
+        "reservations.findForStatusChange",
+        () => reservations.findForStatusChange(ID),
+    ],
+    [
+        "reservation.updateMany guarded by the current status",
+        () => reservations.updateStatusIfCurrent(ID, "CONFIRMED", "NO_SHOW"),
+    ],
+    [
+        "reservationRoom.updateMany moving the confirmed rooms",
+        () => reservations.updateRoomsStatus(ID, "CONFIRMED", "COMPLETED"),
+    ],
+    [
         "reservations.updateStatus",
         () => reservations.updateStatus(ID, "PARTIALLY_CANCELLED"),
     ],

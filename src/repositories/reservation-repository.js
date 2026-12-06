@@ -121,6 +121,38 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
     },
 });
 
+const RESERVATION_STATUS_CHANGE_FIELDS = Object.freeze({
+    id: true,
+    status: true,
+    checkIn: true,
+    checkOut: true,
+    rooms: {
+        select: {
+            id: true,
+            status: true,
+            room: {
+                select: {
+                    unit: {
+                        select: {
+                            id: true,
+                            checkInTime: true,
+                            checkOutTime: true,
+                            hotel: {
+                                select: {
+                                    id: true,
+                                    ownerUserId: true,
+                                    managers: { select: { userId: true } },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: { roomNumberSnapshot: "asc" },
+    },
+});
+
 const RESERVATION_CHANGE_FIELDS = Object.freeze({
     id: true,
     userId: true,
@@ -300,6 +332,39 @@ export function createReservationRepository(getClient = getPrisma) {
                 data: { replacedAt },
             });
             const { count } = await client.guest.createMany({ data: guests });
+            return count;
+        },
+
+        findForStatusChange(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_STATUS_CHANGE_FIELDS,
+            });
+        },
+
+        async updateStatusIfCurrent(
+            id,
+            currentStatus,
+            nextStatus,
+            client = getClient(),
+        ) {
+            const { count } = await client.reservation.updateMany({
+                where: { id, status: currentStatus },
+                data: { status: nextStatus },
+            });
+            return count > 0;
+        },
+
+        async updateRoomsStatus(
+            reservationId,
+            currentStatus,
+            nextStatus,
+            client = getClient(),
+        ) {
+            const { count } = await client.reservationRoom.updateMany({
+                where: { reservationId, status: currentStatus },
+                data: { status: nextStatus },
+            });
             return count;
         },
 
