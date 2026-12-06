@@ -15,6 +15,7 @@ import { createMediaReferenceRepository } from "../../src/repositories/media-ref
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
+import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
 import { createRoomRepository } from "../../src/repositories/room-repository.js";
 import { createRoomTypeRepository } from "../../src/repositories/room-type-repository.js";
@@ -70,6 +71,7 @@ const unitImages = createUnitImageRepository(() => prisma);
 const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
+const search = createSearchRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 
@@ -594,6 +596,21 @@ const QUERIES = [
     ],
     ["availability.lockRooms", () => availability.lockRooms([ID], prisma)],
     [
+        "search.findCandidateUnits without filters or dates",
+        () => search.findCandidateUnits({}, null),
+    ],
+    [
+        "search.findCandidateUnits with every filter and dates",
+        () =>
+            search.findCandidateUnits(
+                {
+                    q: "Mar",
+                    city: "Santos",
+                    state: "SP",
+                    neighborhood: "Gonzaga",
+                },
+                { range: STAY, now: AVAILABILITY_OPTIONS.now },
+            ),
         "blocks.unitBlocks.create",
         () =>
             blocks.unitBlocks.create({

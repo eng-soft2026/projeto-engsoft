@@ -348,6 +348,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only an active unit of a published hotel; anything else answers 404.",
         },
         {
+            path: "/api/search",
+            method: "GET",
+            access: "public",
+            resourceAccess:
+                "Only active units of published, active hotels with public rooms.",
+        },
+        {
             path: "/api/reservation-holds",
             method: "POST",
             access: "roles",

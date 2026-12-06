@@ -3,7 +3,7 @@ import { publicCatalogRepository as defaultPublicCatalogRepository } from "../re
 import { formatDecimal } from "../utils/money.js";
 import { dateToTimeOfDay } from "../utils/time-of-day.js";
 
-const EMPTY_RATING = Object.freeze({ average: null, count: 0 });
+export const EMPTY_RATING = Object.freeze({ average: null, count: 0 });
 
 function createHotelNotFoundError() {
     return new NotFoundError(
@@ -37,7 +37,7 @@ function presentCoordinate(value) {
     return value.toString();
 }
 
-function presentLocation(address) {
+export function presentLocation(address) {
     if (!address) {
         return null;
     }
