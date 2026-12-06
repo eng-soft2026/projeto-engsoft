@@ -21,6 +21,7 @@
     "db:down": "docker compose down",
     "db:seed": "prisma db seed",
     "db:seed:demo": "node --env-file-if-exists=.env prisma/seed-demo.js",
+    "db:grant": "node --env-file-if-exists=.env scripts/apply-app-grants.mjs --local",
     "db:check": "node --env-file-if-exists=.env scripts/check-mysql-constraints.mjs",
     "smoke": "node --env-file-if-exists=.env scripts/smoke-api.mjs",
     "load:search": "node scripts/load/search-availability.mjs",
