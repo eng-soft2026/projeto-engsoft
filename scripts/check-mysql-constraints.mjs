@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_ACCEPTANCE_TYPES } from "../src/constants/acceptance-types.js";
 import { GLOBAL_AMENITY_NAMES } from "../src/constants/global-amenities.js";
 import { DEFAULT_SYSTEM_SETTINGS } from "../src/constants/system-settings.js";
+import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { getPrisma } from "../src/lib/prisma.js";
 
 const EXPECTED_CHECK_CONSTRAINTS = Object.freeze([
@@ -309,6 +311,75 @@ async function checkConstraintsReject(prisma) {
     }
 }
 
+function isPermissionDenied(error) {
+    return /command denied/i.test(String(error?.message ?? ""));
+}
+
+async function expectDenied(client, label, sql, params) {
+    try {
+        await client.$executeRawUnsafe(sql, ...params);
+        report(label, false, "statement succeeded");
+    } catch (error) {
+        report(
+            label,
+            isPermissionDenied(error),
+            isPermissionDenied(error)
+                ? ""
+                : String(error?.message ?? "").slice(0, 200),
+        );
+    }
+}
+
+async function checkAppUserGrants() {
+    const appDatabaseUrl = process.env.APP_DATABASE_URL;
+    if (!appDatabaseUrl) {
+        report(
+            "app user grants",
+            false,
+            "APP_DATABASE_URL is not defined; see .env.example and npm run db:grant",
+        );
+        return;
+    }
+    const appPrisma = new PrismaClient({
+        adapter: new PrismaMariaDb(appDatabaseUrl),
+    });
+    try {
+        await appPrisma.$transaction(async (client) => {
+            const auditLogId = randomUUID();
+            const inserted = await client.$executeRawUnsafe(
+                "INSERT INTO audit_log (id, action, entity_type, entity_id, result) VALUES (?, 'GRANT_PROBE', 'HOTEL', ?, 'SUCCESS')",
+                auditLogId,
+                randomUUID(),
+            );
+            report("app user can insert into audit_log", inserted === 1);
+            const rows = await client.$queryRawUnsafe(
+                "SELECT id FROM audit_log WHERE id = ?",
+                auditLogId,
+            );
+            report("app user can read audit_log", rows.length === 1);
+            await expectDenied(
+                client,
+                "app user cannot update audit_log",
+                "UPDATE audit_log SET reason = 'probe' WHERE id = ?",
+                [auditLogId],
+            );
+            await expectDenied(
+                client,
+                "app user cannot delete from audit_log",
+                "DELETE FROM audit_log WHERE id = ?",
+                [auditLogId],
+            );
+            throw ROLLBACK_SIGNAL;
+        });
+    } catch (error) {
+        if (error !== ROLLBACK_SIGNAL) {
+            throw error;
+        }
+    } finally {
+        await appPrisma.$disconnect();
+    }
+}
+
 const prisma = getPrisma();
 
 try {
@@ -317,6 +388,7 @@ try {
     await checkAuditLogStructure(prisma);
     await checkSeedHasNoDuplicates(prisma);
     await checkConstraintsReject(prisma);
+    await checkAppUserGrants();
 } catch (error) {
     report(
         "unexpected error",
