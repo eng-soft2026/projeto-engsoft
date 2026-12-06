@@ -685,9 +685,23 @@ const QUERIES = [
                     city: "Santos",
                     state: "SP",
                     neighborhood: "Gonzaga",
+                    amenityIds: [ID],
+                    acceptsPets: true,
+                    accessible: true,
+                    bedTypes: ["DOUBLE"],
+                    minArea: "20.00",
+                    maxArea: "40.00",
+                    bounds: {
+                        minLatitude: -24.1,
+                        maxLatitude: -23.8,
+                        minLongitude: -46.5,
+                        maxLongitude: -46.2,
+                    },
                 },
                 { range: STAY, now: AVAILABILITY_OPTIONS.now },
             ),
+    ],
+    [
         "blocks.unitBlocks.create",
         () =>
             blocks.unitBlocks.create({

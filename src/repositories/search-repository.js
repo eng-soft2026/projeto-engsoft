@@ -1,3 +1,4 @@
+import { ACCEPTANCE_TYPE_CODES } from "../constants/acceptance-types.js";
 import { RESERVATION_ROOM_STATUSES } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 import { buildUnavailableRoomWhere } from "./availability-repository.js";
@@ -36,21 +37,103 @@ function buildTextWhere({ q, city, state, neighborhood }) {
     return conditions;
 }
 
-function buildRoomWhere(stay) {
-    if (!stay) {
-        return PUBLIC_ROOM_WHERE;
+function buildAreaWhere({ minArea, maxArea }) {
+    const area = {};
+    if (minArea) {
+        area.gte = minArea;
     }
-    return {
+    if (maxArea) {
+        area.lte = maxArea;
+    }
+    return Object.keys(area).length > 0 ? { areaM2: area } : {};
+}
+
+function buildRoomWhere(filters, stay) {
+    const where = {
         ...PUBLIC_ROOM_WHERE,
-        NOT: buildUnavailableRoomWhere(stay.range, { now: stay.now }),
+        roomType: {
+            ...PUBLIC_ROOM_WHERE.roomType,
+            ...buildAreaWhere(filters),
+        },
     };
+    if (filters.bedTypes) {
+        where.roomType.beds = { some: { bedType: { in: filters.bedTypes } } };
+    }
+    if (filters.accessible) {
+        where.isAccessible = true;
+    }
+    if (stay) {
+        where.NOT = buildUnavailableRoomWhere(stay.range, { now: stay.now });
+    }
+    return where;
+}
+
+function buildAmenityWhere(amenityId, roomWhere) {
+    return {
+        OR: [
+            { hotel: { amenities: { some: { amenityId } } } },
+            { amenities: { some: { amenityId } } },
+            {
+                rooms: {
+                    some: {
+                        AND: [
+                            roomWhere,
+                            {
+                                OR: [
+                                    { amenities: { some: { amenityId } } },
+                                    {
+                                        roomType: {
+                                            amenities: { some: { amenityId } },
+                                        },
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        ],
+    };
+}
+
+function buildBoundsWhere(bounds) {
+    return {
+        address: {
+            latitude: { gte: bounds.minLatitude, lte: bounds.maxLatitude },
+            longitude: { gte: bounds.minLongitude, lte: bounds.maxLongitude },
+        },
+    };
+}
+
+function buildUnitWhere(filters, roomWhere) {
+    const conditions = buildTextWhere(filters);
+    for (const amenityId of filters.amenityIds ?? []) {
+        conditions.push(buildAmenityWhere(amenityId, roomWhere));
+    }
+    if (filters.acceptsPets) {
+        conditions.push({
+            hotel: {
+                acceptances: {
+                    some: {
+                        isAllowed: true,
+                        acceptanceType: { code: ACCEPTANCE_TYPE_CODES.PETS },
+                    },
+                },
+            },
+        });
+    }
+    if (filters.bounds) {
+        conditions.push(buildBoundsWhere(filters.bounds));
+    }
+    return { ...PUBLIC_UNIT_WHERE, AND: conditions };
 }
 
 export function createSearchRepository(getClient = getPrisma) {
     return Object.freeze({
         findCandidateUnits(filters, stay, client = getClient()) {
+            const roomWhere = buildRoomWhere(filters, stay);
             return client.hotelUnit.findMany({
-                where: { ...PUBLIC_UNIT_WHERE, AND: buildTextWhere(filters) },
+                where: buildUnitWhere(filters, roomWhere),
                 select: {
                     id: true,
                     name: true,
@@ -70,7 +153,7 @@ export function createSearchRepository(getClient = getPrisma) {
                         take: 1,
                     },
                     rooms: {
-                        where: buildRoomWhere(stay),
+                        where: roomWhere,
                         select: {
                             id: true,
                             roomType: { select: { maxGuests: true } },

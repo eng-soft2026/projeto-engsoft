@@ -56,6 +56,16 @@ describe("buildSearchCacheKey", () => {
             buildSearchCacheKey({ ...QUERY, checkIn: "2027-03-11" }),
         ).not.toBe(key);
         expect(buildSearchCacheKey({ ...QUERY, q: "mar" })).not.toBe(key);
+        expect(buildSearchCacheKey({ ...QUERY, maxPrice: "300.00" })).not.toBe(
+            key,
+        );
+        expect(
+            buildSearchCacheKey({ ...QUERY, amenityIds: ["amenity-1"] }),
+        ).not.toBe(key);
+        expect(buildSearchCacheKey({ ...QUERY, accessible: true })).not.toBe(
+            key,
+        );
+        expect(buildSearchCacheKey({ ...QUERY, radiusKm: 10 })).not.toBe(key);
     });
 
     it("does not depend on pagination", () => {

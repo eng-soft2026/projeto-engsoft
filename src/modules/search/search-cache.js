@@ -2,20 +2,15 @@ import { createHash } from "node:crypto";
 import {
     SEARCH_CACHE_KEY_PREFIX,
     SEARCH_CACHE_TTL_SECONDS,
+    SEARCH_FILTER_KEYS,
 } from "../../constants/search.js";
 import { logger as defaultLogger, serializeError } from "../../lib/logger.js";
 import { getRedis as defaultGetRedis } from "../../lib/redis.js";
 
 const SEARCH_CACHE_KEY_FIELDS = Object.freeze([
-    "q",
-    "city",
-    "state",
-    "neighborhood",
+    ...SEARCH_FILTER_KEYS,
     "checkIn",
     "checkOut",
-    "adults",
-    "children",
-    "rooms",
 ]);
 
 function normalizeKeyValue(value) {

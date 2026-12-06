@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    compareAmounts,
     createDecimalPattern,
     floorToCents,
     formatDecimal,
@@ -43,5 +44,15 @@ describe("floorToCents", () => {
         expect(floorToCents("12.341").toString()).toBe("12.34");
         expect(floorToCents("0.009").toString()).toBe("0");
         expect(floorToCents("10").toString()).toBe("10");
+    });
+});
+
+describe("compareAmounts", () => {
+    it.each([
+        ["100.00", "99.99", 1],
+        ["100", "100.00", 0],
+        ["0.1", "0.2", -1],
+    ])("compares %s with %s", (first, second, expected) => {
+        expect(compareAmounts(first, second)).toBe(expected);
     });
 });

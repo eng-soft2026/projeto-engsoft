@@ -69,3 +69,109 @@ describe("searchQuerySchema", () => {
         );
     });
 });
+
+describe("searchQuerySchema filters", () => {
+    const AMENITY_A = "11111111-1111-4111-8111-111111111111";
+    const AMENITY_B = "22222222-2222-4222-8222-222222222222";
+    const STAY = Object.freeze({
+        checkIn: "2026-12-10",
+        checkOut: "2026-12-12",
+    });
+
+    it("normalizes every filter", () => {
+        expect(
+            searchQuerySchema.parse({
+                ...STAY,
+                minPrice: "100",
+                maxPrice: "350.5",
+                minRating: "4.5",
+                amenityIds: `${AMENITY_B}, ${AMENITY_A},${AMENITY_B}`,
+                accessible: "true",
+                acceptsPets: "true",
+                bedTypes: "QUEEN,DOUBLE",
+                minArea: "20",
+                maxArea: "45.5",
+                lat: "-23.9608",
+                lng: "-46.3336",
+                radiusKm: "10",
+            }),
+        ).toEqual({
+            ...STAY,
+            adults: 1,
+            children: 0,
+            rooms: 1,
+            minPrice: "100.00",
+            maxPrice: "350.50",
+            minRating: 4.5,
+            amenityIds: [AMENITY_A, AMENITY_B],
+            accessible: true,
+            acceptsPets: true,
+            bedTypes: ["DOUBLE", "QUEEN"],
+            minArea: "20.00",
+            maxArea: "45.50",
+            lat: -23.9608,
+            lng: -46.3336,
+            radiusKm: 10,
+        });
+    });
+
+    it("drops false flags and blank lists", () => {
+        expect(
+            searchQuerySchema.parse({
+                accessible: "false",
+                acceptsPets: "",
+                amenityIds: " , ",
+                bedTypes: "",
+            }),
+        ).toEqual({ adults: 1, children: 0, rooms: 1 });
+    });
+
+    it("accepts equal price and area bounds", () => {
+        expect(
+            parse({
+                ...STAY,
+                minPrice: "200",
+                maxPrice: "200.00",
+                minArea: "30",
+                maxArea: "30",
+            }).success,
+        ).toBe(true);
+    });
+
+    it.each([
+        ["a price without dates", { minPrice: "100" }],
+        ["a zero price", { ...STAY, maxPrice: "0" }],
+        ["a negative price", { ...STAY, minPrice: "-10" }],
+        ["a price with 3 decimals", { ...STAY, minPrice: "10.123" }],
+        [
+            "a minimum price over the maximum",
+            { ...STAY, minPrice: "300", maxPrice: "200" },
+        ],
+        ["a rating under 1", { minRating: "0.5" }],
+        ["a rating over 5", { minRating: "6" }],
+        ["a non-numeric rating", { minRating: "alta" }],
+        ["an invalid amenity id", { amenityIds: "wifi" }],
+        [
+            "more than 20 amenities",
+            {
+                amenityIds: Array.from(
+                    { length: 21 },
+                    (value, index) =>
+                        `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+                ).join(","),
+            },
+        ],
+        ["an invalid flag", { accessible: "sim" }],
+        ["an unknown bed type", { bedTypes: "BUNK" }],
+        ["a zero area", { minArea: "0" }],
+        ["a minimum area over the maximum", { minArea: "50", maxArea: "40" }],
+        ["a latitude outside Brazil", { lat: "40", lng: "-46", radiusKm: 5 }],
+        ["a longitude outside Brazil", { lat: "-23", lng: "10", radiusKm: 5 }],
+        ["a radius under 1 km", { lat: "-23", lng: "-46", radiusKm: "0.5" }],
+        ["a radius over 200 km", { lat: "-23", lng: "-46", radiusKm: "201" }],
+        ["a radius without a point", { radiusKm: "10" }],
+        ["a point without a radius", { lat: "-23", lng: "-46" }],
+    ])("refuses %s", (name, query) => {
+        expect(parse(query).success).toBe(false);
+    });
+});

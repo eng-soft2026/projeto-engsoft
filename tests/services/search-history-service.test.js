@@ -29,6 +29,18 @@ const FILTERS = Object.freeze({
     adults: 2,
     children: 1,
     rooms: 1,
+    minPrice: null,
+    maxPrice: null,
+    minRating: null,
+    amenityIds: null,
+    accessible: null,
+    acceptsPets: null,
+    bedTypes: null,
+    minArea: null,
+    maxArea: null,
+    lat: null,
+    lng: null,
+    radiusKm: null,
 });
 
 function buildStoredSearch(id, overrides = {}) {

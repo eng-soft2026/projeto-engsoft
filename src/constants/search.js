@@ -12,4 +12,22 @@ export const SEARCH_FILTER_KEYS = Object.freeze([
     "adults",
     "children",
     "rooms",
+    "minPrice",
+    "maxPrice",
+    "minRating",
+    "amenityIds",
+    "accessible",
+    "acceptsPets",
+    "bedTypes",
+    "minArea",
+    "maxArea",
+    "lat",
+    "lng",
+    "radiusKm",
 ]);
+
+export const MIN_SEARCH_RADIUS_KM = 1;
+export const MAX_SEARCH_RADIUS_KM = 200;
+export const MAX_SEARCH_AMENITIES = 20;
+export const MIN_SEARCH_RATING = 1;
+export const MAX_SEARCH_RATING = 5;
