@@ -17,8 +17,11 @@ Redis não será fonte de verdade.
 Ao iniciar a reserva:
 
 ```text
-reservation-hold:{roomId}:{dateRange}
+reservation-hold:{roomId}:{AAAA-MM-DD}   (uma chave por quarto e noite, valor = holdId)
+reservation-hold-id:{holdId}             (JSON: usuário, unidade, quartos, período, expiresAt)
 ```
+
+Chave por noite para que holds de períodos diferentes que se sobrepõem disputem as mesmas chaves. Todas as chaves de um hold são gravadas num script Lua (todas ou nenhuma) e a liberação só apaga chaves cujo valor é o próprio `holdId`.
 
 TTL:
 

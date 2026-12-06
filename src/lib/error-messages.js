@@ -31,6 +31,7 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.INVALID_BOOKING_PERIOD]: "Período de reserva inválido.",
     [ERROR_CODES.HOLD_EXPIRED]:
         "O tempo para concluir a reserva expirou. Faça uma nova busca.",
+    [ERROR_CODES.HOLD_NOT_FOUND]: "Pré-reserva não encontrada ou já expirada.",
     [ERROR_CODES.OVERBOOKING_LIMIT_REACHED]:
         "Não há mais vagas disponíveis para este período.",
     [ERROR_CODES.RESERVATION_NOT_FOUND]: "Reserva não encontrada.",
