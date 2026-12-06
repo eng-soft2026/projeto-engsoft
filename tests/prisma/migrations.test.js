@@ -158,6 +158,12 @@ describe("prisma migrations", () => {
         expect(body).toMatch(/INDEX `\w+`\(`user_id`, `created_at`\)/);
     });
 
+    it("indexes the rooms by status (doc 25 §27)", () => {
+        expect(readAllMigrationsSql()).toContain(
+            "CREATE INDEX `room_status_idx` ON `room`(`status`);",
+        );
+    });
+
     it("stores only the hash of a password reset token, unique (RF004)", () => {
         const [, body] = readAllMigrationsSql().match(
             /CREATE TABLE `password_reset_token` \(([\s\S]*?)\n\) /,
