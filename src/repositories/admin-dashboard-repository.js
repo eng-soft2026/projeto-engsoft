@@ -1,0 +1,75 @@
+import { ROOM_STATUSES } from "../constants/room-statuses.js";
+import { getPrisma } from "../lib/prisma.js";
+import { buildOverlapWhere } from "../modules/availability/date-range.js";
+import { OCCUPYING_ROOM_STATUSES } from "./manager-dashboard-repository.js";
+
+const BLOCK_PERIOD_FIELDS = Object.freeze({ startAt: true, endAt: true });
+
+export function createAdminDashboardRepository(getClient = getPrisma) {
+    return Object.freeze({
+        groupNewUsersByRole(since, client = getClient()) {
+            return client.user.groupBy({
+                by: ["role"],
+                where: { createdAt: { gte: since } },
+                _count: { _all: true },
+            });
+        },
+
+        groupHotelsByStatus(client = getClient()) {
+            return client.hotel.groupBy({
+                by: ["status"],
+                _count: { _all: true },
+            });
+        },
+
+        async listSoldNights(range, client = getClient()) {
+            const nights = await client.reservationRoomNight.findMany({
+                where: {
+                    stayDate: { gte: range.checkIn, lt: range.checkOut },
+                    reservationRoom: {
+                        status: { in: OCCUPYING_ROOM_STATUSES },
+                    },
+                },
+                select: {
+                    stayDate: true,
+                    reservationRoom: {
+                        select: { room: { select: { unitId: true } } },
+                    },
+                },
+            });
+            return nights.map((night) => ({
+                unitId: night.reservationRoom.room.unitId,
+                stayDate: night.stayDate,
+            }));
+        },
+
+        findUnitCapacities(unitIds, range, client = getClient()) {
+            const overlap = buildOverlapWhere(range);
+            return client.hotelUnit.findMany({
+                where: { id: { in: unitIds } },
+                select: {
+                    id: true,
+                    name: true,
+                    hotel: { select: { id: true, name: true } },
+                    blocks: { where: overlap, select: BLOCK_PERIOD_FIELDS },
+                    rooms: {
+                        where: {
+                            isActive: true,
+                            status: ROOM_STATUSES.AVAILABLE,
+                            roomType: { isActive: true },
+                        },
+                        select: {
+                            id: true,
+                            blocks: {
+                                where: overlap,
+                                select: BLOCK_PERIOD_FIELDS,
+                            },
+                        },
+                    },
+                },
+            });
+        },
+    });
+}
+
+export const adminDashboardRepository = createAdminDashboardRepository();

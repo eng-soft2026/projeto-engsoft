@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as adminDashboard from "../../../src/app/api/admin/dashboard/route.js";
 import * as adminHotelActionsApprove from "../../../src/app/api/admin/hotels/[id]/approve/route.js";
 import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/block/route.js";
 import * as adminHotelActionsRequestChanges from "../../../src/app/api/admin/hotels/[id]/request-changes/route.js";
@@ -84,6 +85,9 @@ vi.mock("../../../src/services/hotel-image-service.js", () => ({
 vi.mock("../../../src/services/hotel-manager-service.js", () => ({
     hotelManagerService: service,
 }));
+vi.mock("../../../src/services/admin-dashboard-service.js", () => ({
+    adminDashboardService: service,
+}));
 vi.mock("../../../src/services/hotel-service.js", () => ({
     hotelService: service,
 }));
@@ -125,6 +129,7 @@ vi.mock("../../../src/services/user-service.js", () => ({
 }));
 
 const ROUTE_HANDLERS = new Map([
+    ["/api/admin/dashboard", adminDashboard],
     ["/api/admin/hotels", adminHotels],
     ["/api/admin/hotels/:id/approve", adminHotelActionsApprove],
     ["/api/admin/hotels/:id/block", adminHotelActionsBlock],
@@ -248,7 +253,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(81);
+        expect(PROTECTED_ROUTES).toHaveLength(82);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

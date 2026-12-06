@@ -75,6 +75,7 @@
 - RN050 — Ao atingir capacidade comercial, novas reservas devem ser bloqueadas.
   - Por noite da estadia e por unidade: capacidade física = quartos ativos, de tipo ativo, `AVAILABLE` e sem bloqueio de quarto ou de unidade na noite; capacidade comercial = `floor(física × (100 + p) / 100)`, com `p` = percentual da unidade limitado por `MAX_OVERBOOKING_PERCENT`; ocupação = itens de reserva que ocupam quarto na noite (inclusive em quarto bloqueado após a venda). Criação e alteração de estadia recusam com `409 OVERBOOKING_LIMIT_REACHED` quando ocupação + quartos pedidos passa da capacidade comercial; a checagem por quarto (DT006) vem antes. A reserva que faz uma noite atingir o limite emite `OVERBOOKING_LIMIT_REACHED` (RN051) uma vez.
 - RN051 — Dashboard deve alertar quando capacidade física for ultrapassada.
+  - Dashboard do admin: noites de hoje até hoje + 30 (exclusivo), em `America/Sao_Paulo`, em que a ocupação de uma unidade passa da capacidade física (RN050); calculado na consulta, sem tabela.
 
 ## Avaliações
 
