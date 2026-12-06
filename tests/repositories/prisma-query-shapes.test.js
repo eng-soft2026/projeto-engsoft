@@ -17,6 +17,7 @@ import { createPublicCatalogRepository } from "../../src/repositories/public-cat
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
+import { createHomeRepository } from "../../src/repositories/home-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createSearchMetricsRepository } from "../../src/repositories/search-metrics-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
@@ -75,6 +76,7 @@ const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
+const home = createHomeRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
@@ -638,6 +640,17 @@ const QUERIES = [
                 searchId: ID,
             }),
     ],
+    [
+        "search.countImpressionsByUnit",
+        () => search.countImpressionsByUnit([ID]),
+    ],
+    ["search.countClicksByUnit", () => search.countClicksByUnit([ID])],
+    [
+        "search.countCompletedStaysByRoom",
+        () => search.countCompletedStaysByRoom([ID]),
+    ],
+    ["home.countCompletedStaysByRoom", () => home.countCompletedStaysByRoom()],
+    ["home.findRoomCities", () => home.findRoomCities([ID])],
     [
         "search.findCandidateUnits without filters or dates",
         () => search.findCandidateUnits({}, null),
