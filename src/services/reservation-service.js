@@ -6,8 +6,13 @@ import {
 import { BUSINESS_TIME_ZONE } from "../constants/time-zone.js";
 import { ConflictError, ERROR_CODES, NotFoundError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import {
+    canManageHotel,
+    canViewHotel,
+} from "../modules/hotels/hotel-access.js";
 import { assignGuestsToRooms } from "../modules/reservations/guest-rules.js";
 import { generateReservationCode } from "../modules/reservations/reservation-code.js";
 import {
@@ -15,6 +20,7 @@ import {
     noopReservationEventPublisher,
 } from "../modules/reservations/reservation-events.js";
 import { validateStay } from "../modules/reservations/stay-rules.js";
+import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
 import { reservationRepository as defaultReservationRepository } from "../repositories/reservation-repository.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
 import { pricingService as defaultPricingService } from "./pricing-service.js";
@@ -81,6 +87,56 @@ export function toPublicReservation(reservation) {
     };
 }
 
+function findReservationUnit(reservation) {
+    return reservation.rooms[0]?.room?.unit ?? null;
+}
+
+function toReservationDetail(reservation) {
+    const unit = findReservationUnit(reservation);
+    return {
+        ...toPublicReservation(reservation),
+        unit: unit ? { id: unit.id, name: unit.name } : null,
+        hotel: unit ? { id: unit.hotel.id, name: unit.hotel.name } : null,
+    };
+}
+
+function toReservationSummary(reservation) {
+    const unit = findReservationUnit(reservation);
+    return {
+        id: reservation.id,
+        code: reservation.code,
+        status: reservation.status,
+        checkIn: dateToCalendarDate(reservation.checkIn),
+        checkOut: dateToCalendarDate(reservation.checkOut),
+        totalAmount: toDecimalString(reservation.totalAmount),
+        roomCount: reservation._count.rooms,
+        unit: unit ? { id: unit.id, name: unit.name } : null,
+        hotel: unit ? { id: unit.hotel.id, name: unit.hotel.name } : null,
+        createdAt: reservation.createdAt.toISOString(),
+    };
+}
+
+function toPeriodFilter({ from, to }) {
+    if (!from || !to) {
+        return {};
+    }
+    return { from: calendarDateToDate(from), to: calendarDateToDate(to) };
+}
+
+function createReservationNotFoundError() {
+    return new NotFoundError(
+        ERROR_CODES.RESERVATION_NOT_FOUND,
+        "Reserva não encontrada.",
+    );
+}
+
+function createHotelNotFoundError() {
+    return new NotFoundError(
+        ERROR_CODES.HOTEL_NOT_FOUND,
+        "Hotel não encontrado.",
+    );
+}
+
 function buildRoomData(room, quote, guests) {
     return {
         roomId: room.id,
@@ -126,6 +182,7 @@ function isRecoverableCreateError(error) {
 
 export function createReservationService({
     reservationRepository = defaultReservationRepository,
+    hotelRepository = defaultHotelRepository,
     reservationHoldService = defaultReservationHoldService,
     availabilityService = defaultAvailabilityService,
     pricingService = defaultPricingService,
@@ -293,7 +350,69 @@ export function createReservationService({
         return { reservation: toPublicReservation(reservation), isCreated };
     }
 
-    return Object.freeze({ createReservation });
+    function canViewReservation(user, reservation) {
+        if (reservation.userId === user.id) {
+            return true;
+        }
+        const unit = findReservationUnit(reservation);
+        return Boolean(unit) && canViewHotel(user, unit.hotel);
+    }
+
+    async function getReservation(user, reservationId) {
+        const reservation =
+            await reservationRepository.findByIdWithHotel(reservationId);
+        if (!reservation || !canViewReservation(user, reservation)) {
+            throw createReservationNotFoundError();
+        }
+        return toReservationDetail(reservation);
+    }
+
+    async function listCustomerReservations(user, { page, pageSize, status }) {
+        const filters = { status };
+        const [reservations, total] = await Promise.all([
+            reservationRepository.listByUser(
+                user.id,
+                filters,
+                getSkipTake({ page, pageSize }),
+            ),
+            reservationRepository.countByUser(user.id, filters),
+        ]);
+        return {
+            items: reservations.map(toReservationSummary),
+            ...buildPageMeta({ page, pageSize, total }),
+        };
+    }
+
+    async function listHotelReservations(
+        user,
+        hotelId,
+        { page, pageSize, status, unitId, from, to },
+    ) {
+        const hotel = await hotelRepository.findById(hotelId);
+        if (!hotel || !canManageHotel(user, hotel)) {
+            throw createHotelNotFoundError();
+        }
+        const filters = { status, unitId, ...toPeriodFilter({ from, to }) };
+        const [reservations, total] = await Promise.all([
+            reservationRepository.listByHotel(
+                hotelId,
+                filters,
+                getSkipTake({ page, pageSize }),
+            ),
+            reservationRepository.countByHotel(hotelId, filters),
+        ]);
+        return {
+            items: reservations.map(toReservationSummary),
+            ...buildPageMeta({ page, pageSize, total }),
+        };
+    }
+
+    return Object.freeze({
+        createReservation,
+        getReservation,
+        listCustomerReservations,
+        listHotelReservations,
+    });
 }
 
 export const reservationService = createReservationService();

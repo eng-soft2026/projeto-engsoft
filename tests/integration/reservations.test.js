@@ -30,6 +30,9 @@ function addDays(calendarDate, days) {
 
 describe("reservation creation against MySQL and Redis", () => {
     let customer;
+    let owner;
+    let hotel;
+    let unit;
     let standardRoom;
     let suiteRoom;
     let stay;
@@ -52,9 +55,9 @@ describe("reservation creation against MySQL and Redis", () => {
         await resetDatabase();
         await seedBaseData();
         await flushRedis();
-        const owner = await createManager();
+        owner = await createManager();
         customer = await createUser({ role: USER_ROLES.CUSTOMER });
-        const { hotel, unit } = await createHotelWithUnit(owner);
+        ({ hotel, unit } = await createHotelWithUnit(owner));
         const standard = await createRoomType(owner, hotel.id, {
             name: "Standard",
             maxGuests: 2,
@@ -132,5 +135,90 @@ describe("reservation creation against MySQL and Redis", () => {
             results[0].reservation.id,
         ]);
         expect(await getPrisma().reservation.count()).toBe(1);
+    });
+
+    it("shows a reservation only to its customer and its hotel managers", async () => {
+        const hold = await holdRooms([standardRoom.id]);
+        const { reservation } = await reservationService.createReservation(
+            customer,
+            buildInput(hold),
+        );
+        const otherCustomer = await createUser({
+            role: USER_ROLES.CUSTOMER,
+        });
+        const otherManager = await createManager();
+
+        const detail = await reservationService.getReservation(
+            owner,
+            reservation.id,
+        );
+        expect(detail).toMatchObject({
+            id: reservation.id,
+            unit: { id: unit.id },
+            hotel: { id: hotel.id },
+        });
+        expect(detail.rooms[0].guests[0]).not.toHaveProperty("cpf");
+        for (const user of [otherCustomer, otherManager]) {
+            await expect(
+                reservationService.getReservation(user, reservation.id),
+            ).rejects.toMatchObject({
+                code: ERROR_CODES.RESERVATION_NOT_FOUND,
+            });
+        }
+        const ownList = await reservationService.listCustomerReservations(
+            customer,
+            { page: 1, pageSize: 20 },
+        );
+        expect(ownList.items.map(({ id }) => id)).toEqual([reservation.id]);
+        const otherList = await reservationService.listCustomerReservations(
+            otherCustomer,
+            { page: 1, pageSize: 20 },
+        );
+        expect(otherList).toMatchObject({ items: [], total: 0 });
+        await expect(
+            reservationService.listHotelReservations(otherManager, hotel.id, {
+                page: 1,
+                pageSize: 20,
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.HOTEL_NOT_FOUND });
+    });
+
+    it("filters the hotel reservations by unit, overlapping period and status", async () => {
+        const hold = await holdRooms([standardRoom.id, suiteRoom.id]);
+        const { reservation } = await reservationService.createReservation(
+            customer,
+            buildInput(hold),
+        );
+
+        async function listIds(filters) {
+            const result = await reservationService.listHotelReservations(
+                owner,
+                hotel.id,
+                { page: 1, pageSize: 20, ...filters },
+            );
+            return result.items.map(({ id }) => id);
+        }
+
+        const overlapping = {
+            from: addDays(stay.checkIn, 1),
+            to: addDays(stay.checkOut, 5),
+        };
+        const afterCheckOut = {
+            from: stay.checkOut,
+            to: addDays(stay.checkOut, 3),
+        };
+        expect(await listIds({})).toEqual([reservation.id]);
+        expect(await listIds({ unitId: unit.id, ...overlapping })).toEqual([
+            reservation.id,
+        ]);
+        expect(await listIds(afterCheckOut)).toEqual([]);
+        expect(await listIds({ status: "CONFIRMED" })).toEqual([]);
+        const result = await reservationService.listHotelReservations(
+            owner,
+            hotel.id,
+            { page: 1, pageSize: 20 },
+        );
+        expect(result.items[0]).toMatchObject({ roomCount: 2 });
+        expect(result.total).toBe(1);
     });
 });

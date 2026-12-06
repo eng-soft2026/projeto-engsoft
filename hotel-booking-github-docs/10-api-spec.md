@@ -311,7 +311,9 @@ GET /api/availability
 POST /api/reservation-holds
 DELETE /api/reservation-holds/:id
 POST /api/reservations
+GET /api/reservations
 GET /api/reservations/:id
+GET /api/hotels/:id/reservations
 PATCH /api/reservations/:id
 POST /api/reservations/:id/cancel-room
 ```
@@ -319,6 +321,9 @@ POST /api/reservations/:id/cancel-room
 - `POST /api/reservation-holds` (CUSTOMER): `{ roomIds, checkIn, checkOut }`, 1 a 20 quartos da mesma unidade pública, estadia de até 365 noites, datas como em `GET /api/availability`. Revalida a disponibilidade no MySQL e trava cada quarto+noite no Redis por 15 min, todos ou nenhum. `201` com `data: { holdId, unitId, roomIds, checkIn, checkOut, expiresAt }`. Quarto ocupado ou em hold: `409 ROOM_NOT_AVAILABLE`; quarto fora do catálogo: `404 ROOM_NOT_FOUND`; Redis fora: `503`. O prazo nunca é renovado (RN034).
 - `DELETE /api/reservation-holds/:id` (CUSTOMER): libera o hold do próprio cliente (`data: { holdId }`); de outro cliente ou expirado: `404 HOLD_NOT_FOUND`.
 - `POST /api/reservations` (CUSTOMER): `{ holdId, guests }` (hóspedes como na BE-43, cada um com `roomId` de um quarto do hold). Quartos e datas vêm do hold do próprio cliente; ausente, alheio ou expirado: `409 HOLD_EXPIRED`. Numa transação: revalida e trava os quartos (`409 ROOM_NOT_AVAILABLE`, nada gravado), quarto fora do catálogo `404 ROOM_NOT_FOUND`, check-in no horário da unidade pelo menos 1 h à frente e até 1 ano (`400 INVALID_BOOKING_PERIOD`), hóspedes (`400 INVALID_GUEST_DATA`), preço (doc 12). Grava `RESERVATION` `PENDING_PAYMENT` com `hold_expires_at` = `expiresAt` do hold (que não é liberado no Redis), itens com snapshot, noites e hóspedes; publica `RESERVATION_CREATED` depois do commit. `201` com `data: { id, code, status, checkIn, checkOut, holdExpiresAt, totals, rooms, createdAt }` (`rooms[]`: `roomNumber`, `roomTypeName`, `unitName`, valores, `nights`, `guests` sem CPF). Repetir com o mesmo `holdId`, inclusive em paralelo, responde `200` com a mesma reserva.
+- `GET /api/reservations/:id` (CUSTOMER, MANAGER, ADMIN): o cliente da reserva, o gestor proprietário ou adicional do hotel ou o `ADMIN`; qualquer outro `404 RESERVATION_NOT_FOUND`. Mesmo corpo do `POST` (hóspedes sem CPF) com `unit { id, name }` e `hotel { id, name }`.
+- `GET /api/reservations?status&page&pageSize` (CUSTOMER): só as reservas do próprio cliente, `createdAt` decrescente, lista paginada. Item resumido: `id`, `code`, `status`, `checkIn`, `checkOut`, `totalAmount`, `roomCount`, `unit { id, name }`, `hotel { id, name }`, `createdAt`.
+- `GET /api/hotels/:id/reservations?unitId&from&to&status&page&pageSize` (MANAGER proprietário ou adicional; outro `404 HOTEL_NOT_FOUND`): reservas com quarto do hotel, `checkIn` crescente, item como na lista do cliente. `from`/`to` (`AAAA-MM-DD`, juntos, `from < to`) pegam estadias que se sobrepõem ao período (`checkIn < to` e `checkOut > from`).
 
 ### Reviews
 

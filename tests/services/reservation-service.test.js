@@ -478,3 +478,276 @@ describe("ReservationService.createReservation", () => {
         );
     });
 });
+
+const HOTEL_ID = "44444444-4444-4444-8444-444444444444";
+const RESERVATION_ID = "55555555-5555-4555-8555-555555555555";
+const OWNER = { id: "owner-1", role: "MANAGER" };
+const ADDITIONAL_MANAGER = { id: "manager-2", role: "MANAGER" };
+const ADMIN = { id: "admin-1", role: "ADMIN" };
+const OTHER_CUSTOMER = { id: "customer-2", role: "CUSTOMER" };
+const OTHER_MANAGER = { id: "manager-3", role: "MANAGER" };
+const ACCESS_HOTEL = {
+    id: HOTEL_ID,
+    name: "Hotel Sol",
+    ownerUserId: OWNER.id,
+    managers: [{ userId: ADDITIONAL_MANAGER.id }],
+};
+
+function buildStoredDetail() {
+    return {
+        id: RESERVATION_ID,
+        userId: CUSTOMER.id,
+        code: "ABCD2345",
+        status: "CONFIRMED",
+        checkIn: new Date("2026-12-10T00:00:00.000Z"),
+        checkOut: new Date("2026-12-12T00:00:00.000Z"),
+        holdExpiresAt: null,
+        subtotalAmount: new Decimal("400.00"),
+        discountAmount: new Decimal("0.00"),
+        grossAmount: new Decimal("400.00"),
+        serviceFee: new Decimal("40.00"),
+        platformCommission: new Decimal("40.00"),
+        totalAmount: new Decimal("440.00"),
+        createdAt: new Date(NOW),
+        rooms: [
+            {
+                id: "reservation-room-1",
+                roomId: ROOM_A,
+                roomNumberSnapshot: "101",
+                roomTypeNameSnapshot: "Standard",
+                unitNameSnapshot: UNIT.name,
+                basePriceSnapshot: new Decimal("200.00"),
+                subtotalAmount: new Decimal("400.00"),
+                discountAmount: new Decimal("0.00"),
+                grossAmount: new Decimal("400.00"),
+                serviceFee: new Decimal("40.00"),
+                platformCommission: new Decimal("40.00"),
+                totalPrice: new Decimal("440.00"),
+                status: "CONFIRMED",
+                nights: [],
+                guests: [
+                    {
+                        id: "guest-1",
+                        fullName: "Ana Souza",
+                        birthDate: new Date("1990-01-01T00:00:00.000Z"),
+                    },
+                ],
+                room: {
+                    unit: { id: UNIT_ID, name: UNIT.name, hotel: ACCESS_HOTEL },
+                },
+            },
+        ],
+    };
+}
+
+function buildStoredSummary() {
+    return {
+        id: RESERVATION_ID,
+        code: "ABCD2345",
+        status: "CONFIRMED",
+        checkIn: new Date("2026-12-10T00:00:00.000Z"),
+        checkOut: new Date("2026-12-12T00:00:00.000Z"),
+        totalAmount: new Decimal("440.00"),
+        createdAt: new Date(NOW),
+        _count: { rooms: 2 },
+        rooms: [
+            {
+                room: {
+                    unit: {
+                        id: UNIT_ID,
+                        name: UNIT.name,
+                        hotel: { id: HOTEL_ID, name: "Hotel Sol" },
+                    },
+                },
+            },
+        ],
+    };
+}
+
+function createReadService() {
+    const reservationRepository = {
+        findByIdWithHotel: vi.fn().mockResolvedValue(buildStoredDetail()),
+        listByUser: vi.fn().mockResolvedValue([buildStoredSummary()]),
+        countByUser: vi.fn().mockResolvedValue(21),
+        listByHotel: vi.fn().mockResolvedValue([buildStoredSummary()]),
+        countByHotel: vi.fn().mockResolvedValue(1),
+    };
+    const hotelRepository = {
+        findById: vi.fn().mockResolvedValue(ACCESS_HOTEL),
+    };
+    const service = createReservationService({
+        reservationRepository,
+        hotelRepository,
+    });
+    return { service, reservationRepository, hotelRepository };
+}
+
+describe("ReservationService.getReservation", () => {
+    it.each([
+        ["the customer who booked it", CUSTOMER],
+        ["the hotel owner", OWNER],
+        ["an additional manager", ADDITIONAL_MANAGER],
+        ["an admin", ADMIN],
+    ])("returns the reservation to %s", async (_label, user) => {
+        const { service } = createReadService();
+
+        const reservation = await service.getReservation(user, RESERVATION_ID);
+
+        expect(reservation).toMatchObject({
+            id: RESERVATION_ID,
+            code: "ABCD2345",
+            checkIn: "2026-12-10",
+            totals: { totalAmount: "440.00" },
+            unit: { id: UNIT_ID, name: UNIT.name },
+            hotel: { id: HOTEL_ID, name: "Hotel Sol" },
+        });
+        expect(reservation.rooms[0].guests).toEqual([
+            { id: "guest-1", fullName: "Ana Souza", birthDate: "1990-01-01" },
+        ]);
+        expect(reservation).not.toHaveProperty("userId");
+        expect(reservation.rooms[0]).not.toHaveProperty("room");
+    });
+
+    it.each([
+        ["another customer", OTHER_CUSTOMER],
+        ["a manager of another hotel", OTHER_MANAGER],
+    ])("answers 404 RESERVATION_NOT_FOUND to %s", async (_label, user) => {
+        const { service } = createReadService();
+
+        await expect(
+            service.getReservation(user, RESERVATION_ID),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_NOT_FOUND,
+        });
+    });
+
+    it("answers 404 when the reservation does not exist", async () => {
+        const { service, reservationRepository } = createReadService();
+        reservationRepository.findByIdWithHotel.mockResolvedValue(null);
+
+        await expect(
+            service.getReservation(CUSTOMER, RESERVATION_ID),
+        ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+    });
+});
+
+describe("ReservationService.listCustomerReservations", () => {
+    it("lists only the customer reservations with the page meta", async () => {
+        const { service, reservationRepository } = createReadService();
+
+        const result = await service.listCustomerReservations(CUSTOMER, {
+            page: 2,
+            pageSize: 20,
+            status: "CONFIRMED",
+        });
+
+        expect(reservationRepository.listByUser).toHaveBeenCalledWith(
+            CUSTOMER.id,
+            { status: "CONFIRMED" },
+            { skip: 20, take: 20 },
+        );
+        expect(reservationRepository.countByUser).toHaveBeenCalledWith(
+            CUSTOMER.id,
+            { status: "CONFIRMED" },
+        );
+        expect(result).toEqual({
+            items: [
+                {
+                    id: RESERVATION_ID,
+                    code: "ABCD2345",
+                    status: "CONFIRMED",
+                    checkIn: "2026-12-10",
+                    checkOut: "2026-12-12",
+                    totalAmount: "440.00",
+                    roomCount: 2,
+                    unit: { id: UNIT_ID, name: UNIT.name },
+                    hotel: { id: HOTEL_ID, name: "Hotel Sol" },
+                    createdAt: NOW,
+                },
+            ],
+            page: 2,
+            pageSize: 20,
+            total: 21,
+        });
+    });
+});
+
+describe("ReservationService.listHotelReservations", () => {
+    it.each([
+        ["the owner", OWNER],
+        ["an additional manager", ADDITIONAL_MANAGER],
+    ])(
+        "lists the hotel reservations with unit, period and status filters for %s",
+        async (_label, user) => {
+            const { service, reservationRepository } = createReadService();
+
+            const result = await service.listHotelReservations(user, HOTEL_ID, {
+                page: 1,
+                pageSize: 10,
+                status: "CONFIRMED",
+                unitId: UNIT_ID,
+                from: "2026-12-01",
+                to: "2026-12-31",
+            });
+
+            const filters = {
+                status: "CONFIRMED",
+                unitId: UNIT_ID,
+                from: new Date("2026-12-01T00:00:00.000Z"),
+                to: new Date("2026-12-31T00:00:00.000Z"),
+            };
+            expect(reservationRepository.listByHotel).toHaveBeenCalledWith(
+                HOTEL_ID,
+                filters,
+                { skip: 0, take: 10 },
+            );
+            expect(reservationRepository.countByHotel).toHaveBeenCalledWith(
+                HOTEL_ID,
+                filters,
+            );
+            expect(result).toMatchObject({ page: 1, pageSize: 10, total: 1 });
+            expect(result.items).toHaveLength(1);
+        },
+    );
+
+    it("passes no period when it is absent", async () => {
+        const { service, reservationRepository } = createReadService();
+
+        await service.listHotelReservations(OWNER, HOTEL_ID, {
+            page: 1,
+            pageSize: 20,
+        });
+
+        expect(reservationRepository.countByHotel).toHaveBeenCalledWith(
+            HOTEL_ID,
+            { status: undefined, unitId: undefined },
+        );
+    });
+
+    it.each([
+        ["a manager of another hotel", OTHER_MANAGER],
+        ["an admin", ADMIN],
+    ])("answers 404 HOTEL_NOT_FOUND to %s", async (_label, user) => {
+        const { service, reservationRepository } = createReadService();
+
+        await expect(
+            service.listHotelReservations(user, HOTEL_ID, {
+                page: 1,
+                pageSize: 20,
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.HOTEL_NOT_FOUND });
+        expect(reservationRepository.listByHotel).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 HOTEL_NOT_FOUND when the hotel does not exist", async () => {
+        const { service, hotelRepository } = createReadService();
+        hotelRepository.findById.mockResolvedValue(null);
+
+        await expect(
+            service.listHotelReservations(OWNER, HOTEL_ID, {
+                page: 1,
+                pageSize: 20,
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.HOTEL_NOT_FOUND });
+    });
+});
