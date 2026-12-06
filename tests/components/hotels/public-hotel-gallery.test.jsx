@@ -88,4 +88,18 @@ describe("PublicHotelGallery", () => {
             screen.getByRole("img", { name: "Hotel sem fotos" }),
         ).toBeInTheDocument();
     });
+
+    it("uses the given placeholder label", () => {
+        renderWithUser(
+            <PublicHotelGallery
+                hotelName="Quarto 101"
+                images={[]}
+                emptyLabel="Quarto sem fotos"
+            />,
+        );
+
+        expect(
+            screen.getByRole("img", { name: "Quarto sem fotos" }),
+        ).toBeInTheDocument();
+    });
 });
