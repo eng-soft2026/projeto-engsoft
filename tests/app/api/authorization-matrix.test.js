@@ -229,8 +229,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(69);
-        expect(PROTECTED_ROUTES).toHaveLength(66);
+        expect(PROTECTED_ROUTES).toHaveLength(71);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
