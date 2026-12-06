@@ -151,12 +151,19 @@ function createWorld(initialHotel) {
 
     const logger = { error: vi.fn() };
 
+    const availabilityCache = {
+        invalidateHotel: vi.fn(async () => {
+            order.push("invalidate");
+        }),
+    };
+
     const service = createHotelService({
         hotelRepository,
         hotelReviewNoteRepository,
         auditLogger,
         transactionRunner,
         hotelEvents,
+        availabilityCache,
         logger,
     });
 
@@ -168,6 +175,7 @@ function createWorld(initialHotel) {
         auditLogger,
         transactionRunner,
         hotelEvents,
+        availabilityCache,
         logger,
         service,
     };
@@ -747,6 +755,9 @@ describe("hotelService", () => {
                 expect(hotel).toMatchObject({ id: HOTEL_ID, status: to });
                 expect(world.state.hotel.status).toBe(to);
                 expect(
+                    world.availabilityCache.invalidateHotel,
+                ).toHaveBeenCalledWith(HOTEL_ID);
+                expect(
                     world.hotelRepository.updateStatusIfCurrent,
                 ).toHaveBeenCalledWith(HOTEL_ID, from, to, TRANSACTION_CLIENT);
                 expect(
@@ -802,7 +813,11 @@ describe("hotelService", () => {
 
                 await world.service[method](ADMIN, HOTEL_ID, inputFor(extra));
 
-                expect(world.order).toEqual(["commit", "publish"]);
+                expect(world.order).toEqual([
+                    "commit",
+                    "invalidate",
+                    "publish",
+                ]);
             },
         );
 
@@ -947,6 +962,9 @@ describe("hotelService", () => {
             expect(world.state.reviewNotes).toEqual([]);
             expect(world.state.auditEntries).toEqual([]);
             expect(world.hotelEvents.publish).not.toHaveBeenCalled();
+            expect(
+                world.availabilityCache.invalidateHotel,
+            ).not.toHaveBeenCalled();
         });
 
         it("rolls the status back and skips the audit when the review note cannot be written", async () => {

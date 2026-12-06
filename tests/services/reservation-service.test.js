@@ -123,6 +123,10 @@ function createTransactionRunner(repository) {
     };
 }
 
+function createAvailabilityCache() {
+    return { invalidateUnits: vi.fn(async () => {}) };
+}
+
 function createOverbookingService(limitReachedNights = []) {
     return {
         lockUnit: vi.fn(),
@@ -149,6 +153,7 @@ function createService(overrides = {}) {
         }),
         transactionRunner: createTransactionRunner(reservationRepository),
         reservationEvents: { publish: vi.fn() },
+        availabilityCache: createAvailabilityCache(),
         generateCode: vi.fn().mockReturnValue("ABCD2345"),
         clock: clock.now,
         logger: { error: vi.fn() },
@@ -165,13 +170,21 @@ function sumField(items, field) {
 
 describe("ReservationService.createReservation", () => {
     it("creates a pending reservation with rooms of different types, snapshots and nights (RN027, RN030, RN031)", async () => {
-        const { service, availabilityService, reservationRepository } =
-            createService();
+        const {
+            service,
+            availabilityService,
+            availabilityCache,
+            reservationRepository,
+        } = createService();
 
         const { reservation, isCreated } = await service.createReservation(
             CUSTOMER,
             buildInput(),
         );
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(isCreated).toBe(true);
         expect(reservation).toMatchObject({
@@ -695,6 +708,7 @@ function createReadService() {
     const service = createReservationService({
         reservationRepository,
         hotelRepository,
+        availabilityCache: createAvailabilityCache(),
     });
     return { service, reservationRepository, hotelRepository };
 }
@@ -926,14 +940,22 @@ function createCancellationService({
         run: vi.fn(async (work) => work({ transaction: true })),
     };
     const reservationEvents = { publish: vi.fn() };
+    const availabilityCache = createAvailabilityCache();
     const service = createReservationService({
         reservationRepository,
         transactionRunner,
         reservationEvents,
+        availabilityCache,
         clock: clock.now,
         logger: { error: vi.fn() },
     });
-    return { service, reservationRepository, reservationEvents, clock };
+    return {
+        service,
+        reservationRepository,
+        reservationEvents,
+        availabilityCache,
+        clock,
+    };
 }
 
 function cancelInput(reservationRoomId = ROOM_ITEM_A) {
@@ -946,13 +968,18 @@ function publishedTypes(reservationEvents) {
 
 describe("ReservationService.cancelReservationRoom", () => {
     it("cancels one room inside the transaction and keeps the reservation partially cancelled (RN044)", async () => {
-        const { service, reservationRepository } = createCancellationService();
+        const { service, reservationRepository, availabilityCache } =
+            createCancellationService();
 
         const result = await service.cancelReservationRoom(
             CUSTOMER,
             RESERVATION_ID,
             cancelInput(),
         );
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(reservationRepository.lockForUpdate).toHaveBeenCalledWith(
             RESERVATION_ID,
@@ -1266,9 +1293,11 @@ function createChangeService({
     };
     const availabilityService = { assertRoomsAvailable: vi.fn() };
     const reservationEvents = { publish: vi.fn() };
+    const availabilityCache = createAvailabilityCache();
     const service = createReservationService({
         reservationRepository,
         availabilityService,
+        availabilityCache,
         overbookingService,
         pricingService: createPricingService({
             pricingRepository: {
@@ -1288,6 +1317,7 @@ function createChangeService({
         availabilityService,
         overbookingService,
         reservationEvents,
+        availabilityCache,
     };
 }
 
@@ -1336,13 +1366,18 @@ describe("ReservationService.changeReservation", () => {
     });
 
     it("cancels the previous rooms and stores the new stay with the new price, waiting for payment (RN043)", async () => {
-        const { service, reservationRepository } = createChangeService();
+        const { service, reservationRepository, availabilityCache } =
+            createChangeService();
 
         const result = await service.changeReservation(
             CUSTOMER,
             RESERVATION_ID,
             buildStayChangeInput(),
         );
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(reservationRepository.cancelRoomsForChange).toHaveBeenCalledWith(
             {
@@ -1493,6 +1528,7 @@ describe("ReservationService.changeReservation", () => {
             reservationRepository,
             availabilityService,
             reservationEvents,
+            availabilityCache,
         } = createChangeService();
 
         const result = await service.changeReservation(
@@ -1500,6 +1536,8 @@ describe("ReservationService.changeReservation", () => {
             RESERVATION_ID,
             buildGuestChangeInput(),
         );
+
+        expect(availabilityCache.invalidateUnits).not.toHaveBeenCalled();
 
         const [input, client] =
             reservationRepository.replaceGuests.mock.calls[0];
@@ -1708,15 +1746,17 @@ function createOutcomeService({
         updateStatusIfCurrent: vi.fn().mockResolvedValue(isUpdated),
         findByIdWithHotel: vi.fn().mockResolvedValue(buildStoredDetail()),
     };
+    const availabilityCache = createAvailabilityCache();
     const service = createReservationService({
         reservationRepository,
         transactionRunner: {
             run: vi.fn(async (work) => work({ transaction: true })),
         },
+        availabilityCache,
         clock: createFakeClock(now).now,
         logger: { error: vi.fn() },
     });
-    return { service, reservationRepository };
+    return { service, reservationRepository, availabilityCache };
 }
 
 async function captureAsyncError(run) {
@@ -1730,9 +1770,14 @@ async function captureAsyncError(run) {
 
 describe("ReservationService stay outcomes (no-show, completed)", () => {
     it("completes the reservation and its confirmed rooms inside the transaction", async () => {
-        const { service, reservationRepository } = createOutcomeService();
+        const { service, reservationRepository, availabilityCache } =
+            createOutcomeService();
 
         const result = await service.completeReservation(OWNER, RESERVATION_ID);
+
+        expect(availabilityCache.invalidateUnits).toHaveBeenCalledWith([
+            UNIT_ID,
+        ]);
 
         expect(reservationRepository.lockForUpdate).toHaveBeenCalledWith(
             RESERVATION_ID,

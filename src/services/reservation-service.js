@@ -16,6 +16,7 @@ import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     canManageHotel,
     canViewHotel,
@@ -283,6 +284,7 @@ export function createReservationService({
     pricingService = defaultPricingService,
     transactionRunner = defaultTransactionRunner,
     reservationEvents = noopReservationEventPublisher,
+    availabilityCache = defaultAvailabilityCache,
     generateCode = generateReservationCode,
     clock = () => new Date(),
     timeZone = BUSINESS_TIME_ZONE,
@@ -456,6 +458,7 @@ export function createReservationService({
         const { reservation, isCreated, limitReachedNights } =
             await createWithRetry(user, hold, guests);
         if (isCreated) {
+            await availabilityCache.invalidateUnits([hold.unitId]);
             await publishEvent(
                 buildReservationCreatedEvent({
                     reservationId: reservation.id,
@@ -644,6 +647,9 @@ export function createReservationService({
             clock(),
         );
         if (cancellation) {
+            await availabilityCache.invalidateUnits([
+                findReservationUnit(reservation).id,
+            ]);
             await publishCancellationEvents(user, reservation, cancellation);
         }
         const detail =
@@ -874,6 +880,11 @@ export function createReservationService({
     async function changeReservation(user, reservationId, input) {
         const { reservation, changeType, change } =
             await applyChangeInTransaction(user, reservationId, input, clock());
+        if (changeType === RESERVATION_CHANGE_TYPES.STAY) {
+            await availabilityCache.invalidateUnits([
+                findReservationUnit(reservation).id,
+            ]);
+        }
         await publishChangeEvents(reservation, changeType, change);
         const detail =
             await reservationRepository.findByIdWithHotel(reservationId);
@@ -911,7 +922,7 @@ export function createReservationService({
 
     async function applyStayOutcome(user, reservationId, outcome) {
         const now = clock();
-        await transactionRunner.run(async (client) => {
+        const unitId = await transactionRunner.run(async (client) => {
             await reservationRepository.lockForUpdate(reservationId, client);
             const reservation = await reservationRepository.findForStatusChange(
                 reservationId,
@@ -937,7 +948,9 @@ export function createReservationService({
             if (!isUpdated) {
                 throw createInvalidReservationStatusError();
             }
+            return findReservationUnit(reservation).id;
         });
+        await availabilityCache.invalidateUnits([unitId]);
         const detail =
             await reservationRepository.findByIdWithHotel(reservationId);
         return { reservation: toReservationDetail(detail) };

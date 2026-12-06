@@ -79,6 +79,13 @@ export function createUnitRepository(getClient = getPrisma) {
             });
         },
 
+        listIdsByHotel(hotelId, client = getClient()) {
+            return client.hotelUnit.findMany({
+                where: { hotelId },
+                select: { id: true },
+            });
+        },
+
         countByHotel(hotelId, client = getClient()) {
             return client.hotelUnit.count({
                 where: { hotelId },

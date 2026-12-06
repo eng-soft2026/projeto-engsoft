@@ -257,6 +257,7 @@ const QUERIES = [
         "hotelUnit.listByHotel",
         () => units.listByHotel(ID, { skip: 10, take: 20 }),
     ],
+    ["hotelUnit.listIdsByHotel", () => units.listIdsByHotel(ID)],
     ["hotelUnit.countByHotel", () => units.countByHotel(ID)],
     [
         "hotelUnit.updateFields",

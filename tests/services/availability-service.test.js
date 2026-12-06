@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ERROR_CODES } from "../../src/lib/errors.js";
+import { createAvailabilityCache } from "../../src/modules/availability/availability-cache.js";
 import { createAvailabilityService } from "../../src/services/availability-service.js";
 import { createFakeClock } from "../helpers/factories/fake-clock.js";
+import { createFakeRedis } from "../helpers/fake-redis.js";
 
 const UNIT_ID = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
 const ROOM_A = "11111111-1111-4111-8111-111111111111";
@@ -28,13 +30,30 @@ function createRepository(overrides = {}) {
     };
 }
 
+function createCache(clock) {
+    const redis = createFakeRedis({ now: clock.now });
+    const cache = createAvailabilityCache({
+        getRedis: async () => redis,
+        searchCache: { invalidate: vi.fn(async () => {}) },
+        unitRepository: { listIdsByHotel: vi.fn(async () => []) },
+    });
+    return {
+        read: vi.fn(cache.read),
+        write: vi.fn(cache.write),
+        invalidateUnits: vi.fn(cache.invalidateUnits),
+        invalidateHotel: vi.fn(cache.invalidateHotel),
+    };
+}
+
 function createService(repository = createRepository()) {
     const clock = createFakeClock(NOW);
+    const availabilityCache = createCache(clock);
     const service = createAvailabilityService({
         availabilityRepository: repository,
+        availabilityCache,
         clock: clock.now,
     });
-    return { service, repository, clock };
+    return { service, repository, clock, availabilityCache };
 }
 
 function buildQuery(overrides = {}) {
@@ -70,6 +89,31 @@ describe("availabilityService.listAvailableRooms", () => {
             STAY,
             { now: new Date(NOW) },
         );
+    });
+
+    it("serves the second read from the cache until the unit is invalidated", async () => {
+        const { service, repository, availabilityCache } = createService();
+
+        const first = await service.listAvailableRooms(buildQuery());
+        const second = await service.listAvailableRooms(buildQuery());
+
+        expect(second).toEqual(first);
+        expect(repository.findAvailableRooms).toHaveBeenCalledOnce();
+        expect(repository.findPublicUnit).toHaveBeenCalledTimes(2);
+
+        await availabilityCache.invalidateUnits([UNIT_ID]);
+        await service.listAvailableRooms(buildQuery());
+
+        expect(repository.findAvailableRooms).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps separate cache entries per guest count", async () => {
+        const { service, repository } = createService();
+
+        await service.listAvailableRooms(buildQuery({ guests: 2 }));
+        await service.listAvailableRooms(buildQuery({ guests: 3 }));
+
+        expect(repository.findAvailableRooms).toHaveBeenCalledTimes(2);
     });
 
     it("answers 404 for a unit that is not public", async () => {
@@ -119,6 +163,27 @@ describe("availabilityService.listAvailableRooms", () => {
 });
 
 describe("availabilityService.assertRoomsAvailable", () => {
+    it("never reads the cache, even when a cached list says the room is free (RNF004)", async () => {
+        const repository = createRepository({
+            findUnavailableRoomIds: vi.fn().mockResolvedValue([ROOM_A]),
+        });
+        const { service, availabilityCache } = createService(repository);
+        await service.listAvailableRooms(buildQuery());
+        availabilityCache.read.mockClear();
+
+        await expect(
+            service.assertRoomsAvailable([ROOM_A], STAY, TRANSACTION_CLIENT),
+        ).rejects.toMatchObject({ code: ERROR_CODES.ROOM_NOT_AVAILABLE });
+
+        expect(availabilityCache.read).not.toHaveBeenCalled();
+        expect(repository.findUnavailableRoomIds).toHaveBeenCalledWith(
+            { roomIds: [ROOM_A] },
+            STAY,
+            { now: new Date(NOW), excludeReservationId: undefined },
+            TRANSACTION_CLIENT,
+        );
+    });
+
     it("locks the rooms in a stable order and checks them in the transaction", async () => {
         const { service, repository } = createService();
 

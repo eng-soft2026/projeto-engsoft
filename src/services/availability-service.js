@@ -5,6 +5,7 @@ import {
     NotFoundError,
     ValidationError,
 } from "../lib/errors.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import { availabilityRepository as defaultAvailabilityRepository } from "../repositories/availability-repository.js";
 import {
     calendarDateToDate,
@@ -40,6 +41,7 @@ function toPublicRoom(room) {
 
 export function createAvailabilityService({
     availabilityRepository = defaultAvailabilityRepository,
+    availabilityCache = defaultAvailabilityCache,
     clock = () => new Date(),
     timeZone = BUSINESS_TIME_ZONE,
 } = {}) {
@@ -67,22 +69,23 @@ export function createAvailabilityService({
                 "Unit not found.",
             );
         }
+        const cacheParams = { unitId, checkIn, checkOut, guests };
+        const cached = await availabilityCache.read(cacheParams);
+        if (cached.isHit) {
+            return { ...cacheParams, rooms: cached.rooms };
+        }
         const range = {
             checkIn: calendarDateToDate(checkIn),
             checkOut: calendarDateToDate(checkOut),
         };
-        const rooms = await availabilityRepository.findAvailableRooms(
+        const storedRooms = await availabilityRepository.findAvailableRooms(
             { unitId, guests },
             range,
             { now: clock() },
         );
-        return {
-            unitId,
-            checkIn,
-            checkOut,
-            guests,
-            rooms: rooms.map(toPublicRoom),
-        };
+        const rooms = storedRooms.map(toPublicRoom);
+        await availabilityCache.write(cacheParams, rooms);
+        return { ...cacheParams, rooms };
     }
 
     async function assertRoomsAvailable(

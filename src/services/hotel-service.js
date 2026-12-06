@@ -6,6 +6,7 @@ import { ERROR_CODES, ForbiddenError, NotFoundError } from "../lib/errors.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     auditLogger as defaultAuditLogger,
     normalizeAuditReason,
@@ -76,6 +77,7 @@ export function createHotelService({
     auditLogger,
     transactionRunner,
     hotelEvents,
+    availabilityCache,
     logger = defaultLogger,
 }) {
     async function publishEvent(event) {
@@ -276,6 +278,7 @@ export function createHotelService({
             };
         });
 
+        await availabilityCache.invalidateHotel(hotelId);
         await publishEvent(
             buildHotelEvent({
                 action,
@@ -354,5 +357,6 @@ export const hotelService = createHotelService({
     auditLogger: defaultAuditLogger,
     transactionRunner: defaultTransactionRunner,
     hotelEvents: noopHotelEventPublisher,
+    availabilityCache: defaultAvailabilityCache,
     logger: defaultLogger,
 });

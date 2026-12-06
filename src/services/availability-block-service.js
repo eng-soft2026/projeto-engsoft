@@ -16,6 +16,7 @@ import {
     canOperateHotel,
     createInvalidHotelStatusError,
 } from "../modules/hotels/hotel-status-machine.js";
+import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import { availabilityBlockRepository as defaultAvailabilityBlockRepository } from "../repositories/availability-block-repository.js";
 import { availabilityRepository as defaultAvailabilityRepository } from "../repositories/availability-repository.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
@@ -106,6 +107,7 @@ export function createAvailabilityBlockService({
     roomRepository,
     hotelRepository,
     transactionRunner,
+    availabilityCache,
     clock = () => new Date(),
     timeZone = BUSINESS_TIME_ZONE,
 }) {
@@ -120,6 +122,7 @@ export function createAvailabilityBlockService({
                 );
                 return (
                     unit && {
+                        unitId,
                         hotelId: unit.hotelId,
                         hotel: unit.hotel,
                         isActive: true,
@@ -144,6 +147,7 @@ export function createAvailabilityBlockService({
                 );
                 return (
                     room && {
+                        unitId: room.unitId,
                         hotelId: room.unit.hotelId,
                         hotel: room.unit.hotel,
                         isActive: room.isActive,
@@ -223,7 +227,7 @@ export function createAvailabilityBlockService({
             checkOut: calendarDateToDate(input.endDate),
         };
 
-        return transactionRunner.run(async (client) => {
+        const created = await transactionRunner.run(async (client) => {
             await hotelRepository.lockForUpdate(owner.hotelId, client);
             await loadManagedOwner(target, manager, ownerId, client);
             const roomIds = await target.listRoomIds(ownerId, client);
@@ -249,6 +253,8 @@ export function createAvailabilityBlockService({
                 warnings: buildWarnings(futureReservations),
             };
         });
+        await availabilityCache.invalidateUnits([owner.unitId]);
+        return created;
     }
 
     async function listBlocks(
@@ -281,6 +287,7 @@ export function createAvailabilityBlockService({
             return {
                 target: targets.unit,
                 block: unitBlock,
+                unitId: unitBlock.unitId,
                 hotelId: unitBlock.unit.hotelId,
                 hotel: unitBlock.unit.hotel,
             };
@@ -293,6 +300,7 @@ export function createAvailabilityBlockService({
             return {
                 target: targets.room,
                 block: roomBlock,
+                unitId: roomBlock.room.unitId,
                 hotelId: roomBlock.room.unit.hotelId,
                 hotel: roomBlock.room.unit.hotel,
             };
@@ -310,9 +318,9 @@ export function createAvailabilityBlockService({
     }
 
     async function deleteBlock(manager, blockId) {
-        const { hotelId } = await loadDeletableBlock(manager, blockId);
+        const { hotelId, unitId } = await loadDeletableBlock(manager, blockId);
 
-        return transactionRunner.run(async (client) => {
+        const result = await transactionRunner.run(async (client) => {
             await hotelRepository.lockForUpdate(hotelId, client);
             const { target, block } = await loadDeletableBlock(
                 manager,
@@ -338,6 +346,8 @@ export function createAvailabilityBlockService({
                 block: presentAvailabilityBlock(ended),
             };
         });
+        await availabilityCache.invalidateUnits([unitId]);
+        return result;
     }
 
     return Object.freeze({
@@ -360,4 +370,5 @@ export const availabilityBlockService = createAvailabilityBlockService({
     roomRepository: defaultRoomRepository,
     hotelRepository: defaultHotelRepository,
     transactionRunner: defaultTransactionRunner,
+    availabilityCache: defaultAvailabilityCache,
 });
