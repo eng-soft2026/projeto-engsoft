@@ -13,7 +13,10 @@ import {
 } from "../search-form-schema.js";
 import { buildSearchFormHref } from "../search-href.js";
 
-export function SearchForm({ defaultValues = SEARCH_FORM_DEFAULT_VALUES }) {
+export function SearchForm({
+    defaultValues = SEARCH_FORM_DEFAULT_VALUES,
+    filters,
+}) {
     const router = useRouter();
     const {
         register,
@@ -22,7 +25,7 @@ export function SearchForm({ defaultValues = SEARCH_FORM_DEFAULT_VALUES }) {
     } = useForm({ resolver: zodResolver(searchFormSchema), defaultValues });
 
     function goToResults(values) {
-        router.push(buildSearchFormHref(values));
+        router.push(buildSearchFormHref(values, filters));
     }
 
     return (

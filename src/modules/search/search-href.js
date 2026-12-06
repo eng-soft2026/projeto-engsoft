@@ -2,6 +2,8 @@ import { SEARCH_FILTER_KEYS } from "../../constants/search.js";
 
 export const SEARCH_PATH = "/search";
 
+const DATED_FILTER_KEYS = new Set(["minPrice", "maxPrice"]);
+
 function hasValue(value) {
     if (Array.isArray(value)) {
         return value.length > 0;
@@ -24,14 +26,19 @@ export function buildSearchHref(query) {
     return queryString ? `${SEARCH_PATH}?${queryString}` : SEARCH_PATH;
 }
 
-export function buildSearchFormHref({
-    destination,
-    checkIn,
-    checkOut,
-    adults,
-    children,
-    rooms,
-}) {
+function keepDatedFilters(filters, checkIn) {
+    if (checkIn) {
+        return filters;
+    }
+    return Object.fromEntries(
+        Object.entries(filters).filter(([key]) => !DATED_FILTER_KEYS.has(key)),
+    );
+}
+
+export function buildSearchFormHref(
+    { destination, checkIn, checkOut, adults, children, rooms },
+    filters = {},
+) {
     return buildSearchHref({
         q: destination,
         checkIn,
@@ -39,6 +46,7 @@ export function buildSearchFormHref({
         adults,
         children,
         rooms,
+        ...keepDatedFilters(filters, checkIn),
     });
 }
 

@@ -390,6 +390,7 @@ const QUERIES = [
         () => amenities.listAvailableTo(ID, { skip: 10, take: 20 }),
     ],
     ["amenity.count (available)", () => amenities.countAvailableTo(ID)],
+    ["amenity.findMany (active global)", () => amenities.listActiveGlobal()],
     [
         "amenity.findMany (by ids)",
         () => amenities.findIdsAvailableTo([ID], [ID]),

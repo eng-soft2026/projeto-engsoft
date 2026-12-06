@@ -67,6 +67,21 @@ describe("SearchForm", () => {
         );
     });
 
+    it("keeps the active filters on a new search", async () => {
+        const { user } = renderWithUser(
+            <SearchForm filters={{ minRating: 4, accessible: true }} />,
+        );
+
+        await typeValue(user, "Destino", "Gramado");
+        await submit(user);
+
+        await waitFor(() =>
+            expect(router.push).toHaveBeenCalledWith(
+                "/search?q=Gramado&adults=2&children=0&rooms=1&minRating=4&accessible=true",
+            ),
+        );
+    });
+
     it("refuses a check-out on or before the check-in", async () => {
         const { user } = renderWithUser(<SearchForm />);
 

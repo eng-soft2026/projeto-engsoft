@@ -3,6 +3,8 @@ import { FormError } from "../../components/ui/form-error.jsx";
 import { Pagination } from "../../components/ui/pagination.jsx";
 import { ValidationError } from "../../lib/errors.js";
 import { getCurrentUser } from "../../modules/auth/guards.js";
+import { SearchFilterChips } from "../../modules/search/components/search-filter-chips.jsx";
+import { SearchFiltersPanel } from "../../modules/search/components/search-filters-panel.jsx";
 import { SearchForm } from "../../modules/search/components/search-form.jsx";
 import { SearchResults } from "../../modules/search/components/search-results.jsx";
 import {
@@ -11,7 +13,13 @@ import {
     formatResultCount,
     parseSearchParams,
 } from "../../modules/search/search-query.js";
+import {
+    buildActiveFilterChips,
+    buildClearFiltersHref,
+    pickPanelFilters,
+} from "../../modules/search/search-filters.js";
 import { presentSearchResult } from "../../modules/search/search-result-presenter.js";
+import { amenityService } from "../../services/amenity-service.js";
 import { searchService } from "../../services/search-service.js";
 
 export const metadata = { title: "Resultados da busca | Reserva de Hotéis" };
@@ -31,14 +39,22 @@ async function runSearch(query, pagination) {
     }
 }
 
+function loadFilterAmenities(query) {
+    return query ? amenityService.listGlobalAmenities() : [];
+}
+
 export default async function SearchPage({ searchParams }) {
     const parsed = parseSearchParams(await searchParams);
-    const { result, error } = parsed.error
-        ? { result: null, error: parsed.error }
-        : await runSearch(parsed.query, parsed.pagination);
+    const [{ result, error }, amenities] = await Promise.all([
+        parsed.error
+            ? { result: null, error: parsed.error }
+            : runSearch(parsed.query, parsed.pagination),
+        loadFilterAmenities(parsed.query),
+    ]);
     const results =
         result?.items.map((card) => presentSearchResult(card, parsed.query)) ??
         [];
+    const chips = buildActiveFilterChips(parsed.query, amenities);
 
     return (
         <div className="max-w-page px-gutter py-section mx-auto flex w-full flex-col gap-6">
@@ -55,36 +71,51 @@ export default async function SearchPage({ searchParams }) {
                 <Card>
                     <SearchForm
                         defaultValues={buildSearchFormValues(parsed.query)}
+                        filters={pickPanelFilters(parsed.query)}
                     />
                 </Card>
             </section>
             <FormError message={error} />
-            {result && (
-                <section
-                    aria-label="Hospedagens encontradas"
-                    className="flex flex-col gap-4"
-                >
-                    <p className="text-muted-foreground text-sm">
-                        {formatResultCount(result.total)}
-                    </p>
-                    <SearchResults
-                        results={results}
-                        searchId={result.searchId}
-                        page={result.page}
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[16rem_1fr]">
+                {parsed.query && (
+                    <SearchFiltersPanel
+                        key={buildSearchPageHref(parsed.query)}
+                        query={parsed.query}
+                        amenities={amenities}
+                        activeCount={chips.length}
                     />
-                    <Pagination
-                        page={result.page}
-                        pageSize={result.pageSize}
-                        total={result.total}
-                        buildHref={(page) =>
-                            buildSearchPageHref(parsed.query, {
-                                page,
-                                pageSize: result.pageSize,
-                            })
-                        }
-                    />
-                </section>
-            )}
+                )}
+                {result && (
+                    <section
+                        aria-label="Hospedagens encontradas"
+                        className="flex min-w-0 flex-col gap-4"
+                    >
+                        <p className="text-muted-foreground text-sm">
+                            {formatResultCount(result.total)}
+                        </p>
+                        <SearchFilterChips
+                            chips={chips}
+                            clearHref={buildClearFiltersHref(parsed.query)}
+                        />
+                        <SearchResults
+                            results={results}
+                            searchId={result.searchId}
+                            page={result.page}
+                        />
+                        <Pagination
+                            page={result.page}
+                            pageSize={result.pageSize}
+                            total={result.total}
+                            buildHref={(page) =>
+                                buildSearchPageHref(parsed.query, {
+                                    page,
+                                    pageSize: result.pageSize,
+                                })
+                            }
+                        />
+                    </section>
+                )}
+            </div>
         </div>
     );
 }
