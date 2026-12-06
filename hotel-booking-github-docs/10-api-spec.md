@@ -69,6 +69,7 @@ ROOM_TYPE_INACTIVE
 ROOM_NOT_AVAILABLE
 INVALID_BOOKING_PERIOD
 HOLD_EXPIRED
+HOLD_NOT_FOUND
 OVERBOOKING_LIMIT_REACHED
 RESERVATION_NOT_FOUND
 RESERVATION_CANNOT_BE_CANCELLED
@@ -295,11 +296,15 @@ GET /api/availability
 
 ```text
 POST /api/reservation-holds
+DELETE /api/reservation-holds/:id
 POST /api/reservations
 GET /api/reservations/:id
 PATCH /api/reservations/:id
 POST /api/reservations/:id/cancel-room
 ```
+
+- `POST /api/reservation-holds` (CUSTOMER): `{ roomIds, checkIn, checkOut }`, 1 a 20 quartos da mesma unidade pública, estadia de até 365 noites, datas como em `GET /api/availability`. Revalida a disponibilidade no MySQL e trava cada quarto+noite no Redis por 15 min, todos ou nenhum. `201` com `data: { holdId, unitId, roomIds, checkIn, checkOut, expiresAt }`. Quarto ocupado ou em hold: `409 ROOM_NOT_AVAILABLE`; quarto fora do catálogo: `404 ROOM_NOT_FOUND`; Redis fora: `503`. O prazo nunca é renovado (RN034).
+- `DELETE /api/reservation-holds/:id` (CUSTOMER): libera o hold do próprio cliente (`data: { holdId }`); de outro cliente ou expirado: `404 HOLD_NOT_FOUND`.
 
 ### Reviews
 
