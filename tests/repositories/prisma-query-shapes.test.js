@@ -18,6 +18,7 @@ import { createPricingRepository } from "../../src/repositories/pricing-reposito
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
+import { createSearchMetricsRepository } from "../../src/repositories/search-metrics-repository.js";
 import { createRoomPricePeriodRepository } from "../../src/repositories/room-price-period-repository.js";
 import { createRoomRepository } from "../../src/repositories/room-repository.js";
 import { createRoomTypeRepository } from "../../src/repositories/room-type-repository.js";
@@ -74,6 +75,7 @@ const roomTypeImages = createRoomTypeImageRepository(() => prisma);
 const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
+const searchMetrics = createSearchMetricsRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
@@ -610,6 +612,30 @@ const QUERIES = [
             overbooking.findOccupyingStays(ID, STAY, {
                 ...AVAILABILITY_OPTIONS,
                 excludeReservationId: ID,
+            }),
+    ],
+    [
+        "searchMetrics.findPublicUnitIds",
+        () => searchMetrics.findPublicUnitIds([ID]),
+    ],
+    [
+        "searchMetrics.findSearchOwnerId",
+        () => searchMetrics.findSearchOwnerId(ID),
+    ],
+    [
+        "searchMetrics.createImpressions",
+        () =>
+            searchMetrics.createImpressions([
+                { unitId: ID, userId: null, searchId: null },
+            ]),
+    ],
+    [
+        "searchMetrics.createClick",
+        () =>
+            searchMetrics.createClick({
+                unitId: ID,
+                userId: ID,
+                searchId: ID,
             }),
     ],
     [
