@@ -5,6 +5,7 @@ import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/
 import * as adminHotelActionsRequestChanges from "../../../src/app/api/admin/hotels/[id]/request-changes/route.js";
 import * as adminHotelActionsUnblock from "../../../src/app/api/admin/hotels/[id]/unblock/route.js";
 import * as adminHotels from "../../../src/app/api/admin/hotels/route.js";
+import * as adminReservation from "../../../src/app/api/admin/reservations/[id]/route.js";
 import * as adminUsers from "../../../src/app/api/admin/users/route.js";
 import * as adminUserDeactivate from "../../../src/app/api/admin/users/[id]/deactivate/route.js";
 import * as adminUserReactivate from "../../../src/app/api/admin/users/[id]/reactivate/route.js";
@@ -141,6 +142,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/admin/hotels/:id/block", adminHotelActionsBlock],
     ["/api/admin/hotels/:id/request-changes", adminHotelActionsRequestChanges],
     ["/api/admin/hotels/:id/unblock", adminHotelActionsUnblock],
+    ["/api/admin/reservations/:id", adminReservation],
     ["/api/admin/users", adminUsers],
     ["/api/admin/users/:id/deactivate", adminUserDeactivate],
     ["/api/admin/users/:id/reactivate", adminUserReactivate],
@@ -262,7 +264,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(85);
+        expect(PROTECTED_ROUTES).toHaveLength(86);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

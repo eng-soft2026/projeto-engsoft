@@ -21,6 +21,7 @@ export const AUDIT_ACTIONS = Object.freeze({
 export const AUDIT_ENTITY_TYPES = Object.freeze({
     HOTEL: "HOTEL",
     USER: "USER",
+    RESERVATION: "RESERVATION",
 });
 
 export const AUDIT_REASON_MAX_LENGTH = 1000;

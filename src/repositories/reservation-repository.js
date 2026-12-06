@@ -186,6 +186,21 @@ const RESERVATION_CHANGE_FIELDS = Object.freeze({
     },
 });
 
+const RESERVATION_AUDIT_FIELDS = Object.freeze({
+    status: true,
+    checkIn: true,
+    checkOut: true,
+    totalAmount: true,
+    rooms: {
+        select: {
+            roomId: true,
+            status: true,
+            _count: { select: { guests: { where: { replacedAt: null } } } },
+        },
+        orderBy: { roomNumberSnapshot: "asc" },
+    },
+});
+
 export const CANCELLABLE_ROOM_STATUSES = Object.freeze([
     RESERVATION_ROOM_STATUSES.PENDING_PAYMENT,
     RESERVATION_ROOM_STATUSES.CONFIRMED,
@@ -354,6 +369,13 @@ export function createReservationRepository(getClient = getPrisma) {
             return client.reservation.findUnique({
                 where: { id },
                 select: RESERVATION_CHANGE_FIELDS,
+            });
+        },
+
+        findAuditSnapshot(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_AUDIT_FIELDS,
             });
         },
 

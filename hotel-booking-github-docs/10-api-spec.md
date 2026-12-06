@@ -395,6 +395,7 @@ POST /api/admin/hotels/:id/unblock
 GET /api/admin/users
 POST /api/admin/users/:id/deactivate
 POST /api/admin/users/:id/reactivate
+PATCH /api/admin/reservations/:id
 GET /api/admin/review-reports
 ```
 
@@ -402,6 +403,7 @@ GET /api/admin/review-reports
 - `GET /api/admin/hotels?status=&page=&pageSize=`: apenas `ADMIN`. Lista hotéis (`updatedAt` decrescente) com o resumo do proprietário (sem CPF), usando a paginação do contrato de listas paginadas. O filtro `status` (`DRAFT`, `UNDER_REVIEW`, `PUBLISHED` ou `BLOCKED`) é opcional e combina-se com a paginação; `total` considera somente os hotéis que correspondem ao status informado. Sem `status`, lista todos os status. Com `status=BLOCKED`, cada item traz `lastBlockNote` (`notes` e `createdAt` da última observação de bloqueio, ou `null`).
 - `GET /api/admin/users?role=&q=&page=&pageSize=`: apenas `ADMIN` (doc 14). Lista usuários de todos os papéis (`createdAt` decrescente) com `id`, `name`, `email`, `role`, `isActive`, `createdAt` e `updatedAt`, sem CPF, no contrato de listas paginadas. `role` (`CUSTOMER`, `MANAGER` ou `ADMIN`) e `q` (até 100 caracteres, busca parcial em nome ou e-mail) são opcionais e entram no `total`.
 - `POST /api/admin/users/:id/deactivate` e `POST /api/admin/users/:id/reactivate`: apenas `ADMIN`. Corpo com `reason` (1 a 1000 caracteres, RN108). Mudam `is_active` e gravam o `AUDIT_LOG` (`DEACTIVATE`/`REACTIVATE`, entidade `USER`, `before_data`/`after_data` com `isActive`) na mesma transação; respondem `200` com o usuário atualizado (mesmos campos da lista). O desativado não autentica e sua sessão deixa de valer na próxima requisição (RN118). O administrador não desativa a si mesmo (`409 CANNOT_DEACTIVATE_SELF`); desativar quem já está inativo ou reativar quem já está ativo responde `409 INVALID_USER_STATUS`; usuário inexistente, `404 USER_NOT_FOUND`. Um administrador pode desativar outro.
+- `PATCH /api/admin/reservations/:id`: apenas `ADMIN` (RF107). Mesmo corpo, regras, efeitos e resposta do `PATCH /api/reservations/:id` (estadia ou só hóspedes, status `CONFIRMED`/`PARTIALLY_CANCELLED`, até 24 h antes do check-in, reembolso dos itens pagos e novo hold), para a reserva de qualquer cliente, mais `reason` obrigatório (1 a 1000 caracteres, RN108; ausente `400`). Grava o `AUDIT_LOG` (`UPDATE`, entidade `RESERVATION`) na mesma transação da alteração; falha no log desfaz a alteração (RN070). `before_data`/`after_data`: `status`, `checkIn`, `checkOut`, `totalAmount`, `roomIds` e `guestCount` dos itens ativos, sem dados pessoais dos hóspedes. Os itens antigos ficam com `cancelled_by_user_id` do administrador. Reserva inexistente, `404 RESERVATION_NOT_FOUND`.
 - As quatro ações de hotel são exclusivas do `ADMIN`, exigem corpo JSON com `reason` (1 a 1000 caracteres, RN108), gravam o `AUDIT_LOG` na mesma transação da mudança de status (RN070, RN122) e respondem `200` com o hotel atualizado. Um status de origem incompatível responde `409 INVALID_HOTEL_STATUS`.
     - `approve`: `UNDER_REVIEW` → `PUBLISHED`.
     - `request-changes`: `UNDER_REVIEW` → `DRAFT`, com `HOTEL_REVIEW_NOTE` (RN105).

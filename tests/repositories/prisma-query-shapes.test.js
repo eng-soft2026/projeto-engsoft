@@ -920,6 +920,10 @@ const QUERIES = [
     ],
     ["reservations.findForChange", () => reservations.findForChange(ID)],
     [
+        "reservations.findAuditSnapshot",
+        () => reservations.findAuditSnapshot(ID),
+    ],
+    [
         "reservationRoom.updateMany cancelling the rooms of a change",
         () =>
             reservations.cancelRoomsForChange({

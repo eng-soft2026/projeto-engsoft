@@ -3,6 +3,7 @@ import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import { RESERVATION_STATUSES } from "../constants/reservation-statuses.js";
 import { RESERVATION_TABS } from "../modules/reservations/reservation-tabs.js";
 import { isValidCalendarDate } from "../utils/calendar-date.js";
+import { reasonSchema } from "./common-schemas.js";
 import { guestListSchema } from "./guest-schemas.js";
 import { paginationQuerySchema } from "./pagination.js";
 import {
@@ -89,46 +90,58 @@ function addStayIssue(context, message, path) {
     context.addIssue({ code: "custom", message, path: [path] });
 }
 
-export const changeReservationSchema = z
-    .object(
-        {
-            checkIn: createCalendarDateSchema("check-in").optional(),
-            checkOut: createCalendarDateSchema("check-out").optional(),
-            roomIds: stayRoomIdsSchema.optional(),
-            guests: guestListSchema,
-        },
-        { error: "Informe os dados da alteração." },
-    )
-    .superRefine((input, context) => {
-        const missingFields = STAY_CHANGE_FIELDS.filter(
-            (field) => input[field] === undefined,
+const CHANGE_RESERVATION_FIELDS = Object.freeze({
+    checkIn: createCalendarDateSchema("check-in").optional(),
+    checkOut: createCalendarDateSchema("check-out").optional(),
+    roomIds: stayRoomIdsSchema.optional(),
+    guests: guestListSchema,
+});
+
+function createChangeReservationSchema(fields) {
+    return z
+        .object(fields, { error: "Informe os dados da alteração." })
+        .superRefine(refineStayChange);
+}
+
+function refineStayChange(input, context) {
+    const missingFields = STAY_CHANGE_FIELDS.filter(
+        (field) => input[field] === undefined,
+    );
+    if (missingFields.length === STAY_CHANGE_FIELDS.length) {
+        return;
+    }
+    if (missingFields.length > 0) {
+        missingFields.forEach((field) =>
+            addStayIssue(
+                context,
+                "Para alterar a estadia, informe check-in, check-out e quartos.",
+                field,
+            ),
         );
-        if (missingFields.length === STAY_CHANGE_FIELDS.length) {
-            return;
-        }
-        if (missingFields.length > 0) {
-            missingFields.forEach((field) =>
-                addStayIssue(
-                    context,
-                    "Para alterar a estadia, informe check-in, check-out e quartos.",
-                    field,
-                ),
-            );
-            return;
-        }
-        if (input.checkOut <= input.checkIn) {
-            addStayIssue(
-                context,
-                "A data de check-out deve ser posterior à de check-in.",
-                "checkOut",
-            );
-            return;
-        }
-        if (countNights(input) > RESERVATION_HOLD.maxNights) {
-            addStayIssue(
-                context,
-                `A estadia pode ter no máximo ${RESERVATION_HOLD.maxNights} noites.`,
-                "checkOut",
-            );
-        }
-    });
+        return;
+    }
+    if (input.checkOut <= input.checkIn) {
+        addStayIssue(
+            context,
+            "A data de check-out deve ser posterior à de check-in.",
+            "checkOut",
+        );
+        return;
+    }
+    if (countNights(input) > RESERVATION_HOLD.maxNights) {
+        addStayIssue(
+            context,
+            `A estadia pode ter no máximo ${RESERVATION_HOLD.maxNights} noites.`,
+            "checkOut",
+        );
+    }
+}
+
+export const changeReservationSchema = createChangeReservationSchema(
+    CHANGE_RESERVATION_FIELDS,
+);
+
+export const adminChangeReservationSchema = createChangeReservationSchema({
+    ...CHANGE_RESERVATION_FIELDS,
+    reason: reasonSchema,
+});

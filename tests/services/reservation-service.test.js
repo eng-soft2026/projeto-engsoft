@@ -1349,11 +1349,23 @@ function createChangeService({
     now = hoursBeforeCheckIn(72),
     bookingRooms = BOOKING_ROOMS,
     overbookingService = createOverbookingService(),
+    auditLogger = { recordAdminAction: vi.fn() },
 } = {}) {
     const clock = createFakeClock(now);
     const reservationRepository = {
         lockForUpdate: vi.fn(),
         findForChange: vi.fn().mockResolvedValue(target),
+        findAuditSnapshot: vi
+            .fn()
+            .mockResolvedValueOnce(buildAuditSnapshot())
+            .mockResolvedValueOnce(
+                buildAuditSnapshot({
+                    status: "PENDING_PAYMENT",
+                    checkIn: new Date("2026-12-12T00:00:00.000Z"),
+                    checkOut: new Date("2026-12-14T00:00:00.000Z"),
+                    totalAmount: new Decimal("836.00"),
+                }),
+            ),
         findRoomsForBooking: vi.fn(async (roomIds) =>
             bookingRooms.filter((room) => roomIds.includes(room.id)),
         ),
@@ -1378,6 +1390,7 @@ function createChangeService({
         transactionRunner: {
             run: vi.fn(async (work) => work({ transaction: true })),
         },
+        auditLogger,
         reservationEvents,
         clock: clock.now,
         logger: { error: vi.fn() },
@@ -1389,6 +1402,22 @@ function createChangeService({
         overbookingService,
         reservationEvents,
         availabilityCache,
+        auditLogger,
+    };
+}
+
+function buildAuditSnapshot(overrides = {}) {
+    return {
+        status: "CONFIRMED",
+        checkIn: new Date("2026-12-10T00:00:00.000Z"),
+        checkOut: new Date("2026-12-12T00:00:00.000Z"),
+        totalAmount: new Decimal("880.00"),
+        rooms: [
+            { roomId: ROOM_A, status: "CONFIRMED", _count: { guests: 2 } },
+            { roomId: ROOM_B, status: "CONFIRMED", _count: { guests: 1 } },
+            { roomId: "room-old", status: "CANCELLED", _count: { guests: 4 } },
+        ],
+        ...overrides,
     };
 }
 
@@ -1838,6 +1867,190 @@ async function captureAsyncError(run) {
     }
     return null;
 }
+
+describe("ReservationService.changeReservationAsAdmin", () => {
+    const REQUEST_CONTEXT = Object.freeze({
+        requestId: "req-1",
+        ipAddress: "203.0.113.7",
+        userAgent: "Mozilla/5.0",
+    });
+
+    it("changes any customer's stay and audits before and after in the same transaction (RF107, RN108)", async () => {
+        const { service, reservationRepository, auditLogger } =
+            createChangeService();
+
+        const result = await service.changeReservationAsAdmin(
+            ADMIN,
+            RESERVATION_ID,
+            { ...buildStayChangeInput(), reason: "  Pedido ao suporte.  " },
+            REQUEST_CONTEXT,
+        );
+
+        expect(result.change.type).toBe("STAY");
+        expect(reservationRepository.cancelRoomsForChange).toHaveBeenCalledWith(
+            expect.objectContaining({ cancelledByUserId: ADMIN.id }),
+            { transaction: true },
+        );
+        expect(reservationRepository.findAuditSnapshot).toHaveBeenCalledTimes(
+            2,
+        );
+        expect(reservationRepository.findAuditSnapshot).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            { transaction: true },
+        );
+        expect(auditLogger.recordAdminAction).toHaveBeenCalledWith(
+            {
+                admin: ADMIN,
+                action: "UPDATE",
+                entityType: "RESERVATION",
+                entityId: RESERVATION_ID,
+                beforeData: {
+                    status: "CONFIRMED",
+                    checkIn: "2026-12-10",
+                    checkOut: "2026-12-12",
+                    totalAmount: "880.00",
+                    roomIds: [ROOM_A, ROOM_B],
+                    guestCount: 3,
+                },
+                afterData: {
+                    status: "PENDING_PAYMENT",
+                    checkIn: "2026-12-12",
+                    checkOut: "2026-12-14",
+                    totalAmount: "836.00",
+                    roomIds: [ROOM_A, ROOM_B],
+                    guestCount: 3,
+                },
+                reason: "Pedido ao suporte.",
+                context: REQUEST_CONTEXT,
+            },
+            { transaction: true },
+        );
+    });
+
+    it("audits a guests-only change", async () => {
+        const { service, reservationRepository, auditLogger } =
+            createChangeService();
+
+        const result = await service.changeReservationAsAdmin(
+            ADMIN,
+            RESERVATION_ID,
+            { ...buildGuestChangeInput(), reason: "Correção de hóspede." },
+            REQUEST_CONTEXT,
+        );
+
+        expect(result.change).toEqual({ type: "GUESTS", refunds: [] });
+        expect(reservationRepository.replaceGuests).toHaveBeenCalled();
+        expect(auditLogger.recordAdminAction).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "UPDATE",
+                entityType: "RESERVATION",
+                reason: "Correção de hóspede.",
+            }),
+            { transaction: true },
+        );
+    });
+
+    it.each([undefined, "", "   "])(
+        "refuses a missing reason %j before touching the reservation (RN108)",
+        async (reason) => {
+            const { service, reservationRepository } = createChangeService();
+
+            await expect(
+                service.changeReservationAsAdmin(
+                    ADMIN,
+                    RESERVATION_ID,
+                    { ...buildGuestChangeInput(), reason },
+                    REQUEST_CONTEXT,
+                ),
+            ).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION_ERROR });
+            expect(reservationRepository.lockForUpdate).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each([CUSTOMER, { id: "manager-1", role: "MANAGER" }])(
+        "refuses a $role",
+        async (user) => {
+            const { service, reservationRepository } = createChangeService();
+
+            await expect(
+                service.changeReservationAsAdmin(
+                    user,
+                    RESERVATION_ID,
+                    { ...buildGuestChangeInput(), reason: "Motivo." },
+                    REQUEST_CONTEXT,
+                ),
+            ).rejects.toMatchObject({ code: ERROR_CODES.FORBIDDEN });
+            expect(reservationRepository.lockForUpdate).not.toHaveBeenCalled();
+        },
+    );
+
+    it("fails the whole change when the audit cannot be written (RN070)", async () => {
+        const auditLogger = {
+            recordAdminAction: vi
+                .fn()
+                .mockRejectedValue(new Error("audit down")),
+        };
+        const { service, reservationEvents, availabilityCache } =
+            createChangeService({ auditLogger });
+
+        await expect(
+            service.changeReservationAsAdmin(
+                ADMIN,
+                RESERVATION_ID,
+                { ...buildStayChangeInput(), reason: "Motivo." },
+                REQUEST_CONTEXT,
+            ),
+        ).rejects.toThrow("audit down");
+        expect(reservationEvents.publish).not.toHaveBeenCalled();
+        expect(availabilityCache.invalidateUnits).not.toHaveBeenCalled();
+    });
+
+    it("keeps the customer change deadline of 24 hours (RN041)", async () => {
+        const { service, auditLogger } = createChangeService({
+            now: hoursBeforeCheckIn(12),
+        });
+
+        await expect(
+            service.changeReservationAsAdmin(
+                ADMIN,
+                RESERVATION_ID,
+                { ...buildGuestChangeInput(), reason: "Motivo." },
+                REQUEST_CONTEXT,
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED,
+        });
+        expect(auditLogger.recordAdminAction).not.toHaveBeenCalled();
+    });
+
+    it("answers 404 for an unknown reservation", async () => {
+        const { service, auditLogger } = createChangeService({ target: null });
+
+        await expect(
+            service.changeReservationAsAdmin(
+                ADMIN,
+                RESERVATION_ID,
+                { ...buildGuestChangeInput(), reason: "Motivo." },
+                REQUEST_CONTEXT,
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.RESERVATION_NOT_FOUND });
+        expect(auditLogger.recordAdminAction).not.toHaveBeenCalled();
+    });
+
+    it("does not audit a change made by the customer", async () => {
+        const { service, reservationRepository, auditLogger } =
+            createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildGuestChangeInput(),
+        );
+
+        expect(reservationRepository.findAuditSnapshot).not.toHaveBeenCalled();
+        expect(auditLogger.recordAdminAction).not.toHaveBeenCalled();
+    });
+});
 
 describe("ReservationService stay outcomes (no-show, completed)", () => {
     it("completes the reservation and its confirmed rooms inside the transaction", async () => {
