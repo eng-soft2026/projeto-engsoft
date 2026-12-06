@@ -111,6 +111,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             access: "public",
         },
         {
+            path: "/api/home",
+            method: "GET",
+            access: "public",
+            resourceAccess:
+                "Only completed stays in active units of published, active hotels count toward destinations.",
+        },
+        {
             path: "/api/hotels",
             method: "GET",
             access: "roles",

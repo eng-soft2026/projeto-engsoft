@@ -68,10 +68,13 @@ Regras adicionais:
 - hotéis bloqueados ou não publicados não entram no ranking;
 - métricas podem ser agregadas por unidade;
 - pesos podem ser ajustados depois com dados seedados sem mudar o contrato.
+- normalização: cada componente é limitado a 0..1; nota ausente vale 0; `maxCompletedStays` é o maior valor entre as unidades ranqueadas e, se for 0, `stayScore = 0`; empate mantém a ordem por nome.
 
 ## Destinos populares
 
 Destinos populares serão cidades brasileiras ordenadas pela quantidade de check-ins efetivamente realizados.
+
+Check-in realizado = `RESERVATION_ROOM` com status `COMPLETED` em unidade pública; agrupado por cidade e UF, empate por cidade e UF em ordem alfabética, até 8 destinos (`GET /api/home`).
 
 Para demonstração, os dados seedados deverão incluir check-ins históricos suficientes para alimentar esse ranking.
 

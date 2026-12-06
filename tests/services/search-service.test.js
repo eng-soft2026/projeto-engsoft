@@ -39,9 +39,16 @@ const DEFAULT_QUERY = Object.freeze({
     rooms: 1,
 });
 
-function createService(units = [buildUnit("a")], overrides = {}) {
+function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
     const searchRepository = {
         findCandidateUnits: vi.fn().mockResolvedValue(units),
+        countImpressionsByUnit: vi
+            .fn()
+            .mockResolvedValue(metrics.impressions ?? []),
+        countClicksByUnit: vi.fn().mockResolvedValue(metrics.clicks ?? []),
+        countCompletedStaysByRoom: vi
+            .fn()
+            .mockResolvedValue(metrics.rooms ?? []),
     };
     const availabilityService = { assertBookableDates: vi.fn() };
     const clock = createFakeClock(NOW);
@@ -214,6 +221,60 @@ describe("SearchService.search", () => {
 
         expect(result.items.map((item) => item.unitId)).toEqual(["c", "d"]);
         expect(result).toMatchObject({ page: 2, pageSize: 2, total: 5 });
+    });
+
+    it("orders units by relevance and keeps the base order on ties", async () => {
+        const units = ["a", "b", "c", "d"].map((id) => buildUnit(id));
+        const { service, searchRepository } = createService(
+            units,
+            {},
+            {
+                impressions: [
+                    { unitId: "b", _count: { _all: 10 } },
+                    { unitId: "c", _count: { _all: 10 } },
+                ],
+                clicks: [{ unitId: "b", _count: { _all: 5 } }],
+                rooms: [
+                    { unitId: "c", _count: { reservations: 2 } },
+                    { unitId: "c", _count: { reservations: 1 } },
+                    { unitId: "a", _count: { reservations: 0 } },
+                ],
+            },
+        );
+
+        const result = await service.search(DEFAULT_QUERY);
+
+        expect(result.items.map((item) => item.unitId)).toEqual([
+            "c",
+            "b",
+            "a",
+            "d",
+        ]);
+        expect(searchRepository.countImpressionsByUnit).toHaveBeenCalledWith([
+            "a",
+            "b",
+            "c",
+            "d",
+        ]);
+    });
+
+    it("ranks only the units that host the party and skips metrics when none do", async () => {
+        const { service, searchRepository } = createService([
+            buildUnit("small", buildRooms(1)),
+        ]);
+
+        const result = await service.search({
+            adults: 2,
+            children: 0,
+            rooms: 1,
+        });
+
+        expect(result.items).toEqual([]);
+        expect(searchRepository.countImpressionsByUnit).not.toHaveBeenCalled();
+        expect(searchRepository.countClicksByUnit).not.toHaveBeenCalled();
+        expect(
+            searchRepository.countCompletedStaysByRoom,
+        ).not.toHaveBeenCalled();
     });
 
     it("returns a null cover and location when missing", async () => {

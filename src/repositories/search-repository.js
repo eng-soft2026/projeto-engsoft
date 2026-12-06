@@ -1,3 +1,4 @@
+import { RESERVATION_ROOM_STATUSES } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 import { buildUnavailableRoomWhere } from "./availability-repository.js";
 import {
@@ -78,6 +79,40 @@ export function createSearchRepository(getClient = getPrisma) {
                     },
                 },
                 orderBy: SEARCH_ORDER,
+            });
+        },
+
+        countImpressionsByUnit(unitIds, client = getClient()) {
+            return client.searchImpression.groupBy({
+                by: ["unitId"],
+                where: { unitId: { in: unitIds } },
+                _count: { _all: true },
+            });
+        },
+
+        countClicksByUnit(unitIds, client = getClient()) {
+            return client.searchClick.groupBy({
+                by: ["unitId"],
+                where: { unitId: { in: unitIds } },
+                _count: { _all: true },
+            });
+        },
+
+        countCompletedStaysByRoom(unitIds, client = getClient()) {
+            return client.room.findMany({
+                where: { unitId: { in: unitIds } },
+                select: {
+                    unitId: true,
+                    _count: {
+                        select: {
+                            reservations: {
+                                where: {
+                                    status: RESERVATION_ROOM_STATUSES.COMPLETED,
+                                },
+                            },
+                        },
+                    },
+                },
             });
         },
     });

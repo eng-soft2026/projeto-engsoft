@@ -298,6 +298,14 @@ GET /api/public/rooms/:id
 - Unidade: `id`, `name`, `email`, `checkInTime` e `checkOutTime` (`HH:mm`), `address` completo com `latitude`/`longitude` (texto, `null` enquanto não geocodificada), `phones`, `images`, `amenities`, `hotel` (`id`, `name`, `category`) e `rooms` (por número: `id`, `number`, `floor`, `isAccessible`, `effectivePrice` e o tipo com `id`, `name`, `maxGuests`, `areaM2`).
 - Quarto: `id`, `number`, `floor`, `isAccessible`, `effectivePrice` (preço do quarto ou, sem ele, o preço padrão do tipo; sem período nem promoção), `amenities`, `roomType` (`id`, `name`, `description`, `maxGuests`, `areaM2`, `beds`, `amenities` e as fotos do tipo), `unit` (`id`, `name`, horários e `address` resumido) e `hotel` (`id`, `name`, `category`).
 
+### Home
+
+```text
+GET /api/home
+```
+
+- Público (RF083-085): `popularDestinations` (`city`, `state`, `checkIns`; até 8, regra no doc 23), `topRatedHotels` (`[]` até existirem avaliações) e `offers` (`[]` até as promoções).
+
 ### Search
 
 ```text
@@ -305,7 +313,7 @@ GET /api/search
 GET /api/availability
 ```
 
-- `GET /api/search?q&city&state&neighborhood&checkIn&checkOut&adults&children&rooms&page&pageSize` (público, RF030-033): um cartão por unidade ativa de hotel `PUBLISHED` e ativo. `q` procura no nome do hotel e da unidade; `city` e `neighborhood` por trecho; `state` é a UF exata; texto até 150 caracteres, sem distinção de caixa e acento (collation). "Região" (RF031) não existe no modelo e é coberta por cidade, UF e bairro. `checkIn`/`checkOut` são opcionais e andam juntos, com as regras de `GET /api/availability`; com datas, só contam os quartos livres na estadia (mesma regra de ocupação de `GET /api/availability`). `adults` 1-50 (padrão 1), `children` 0-50 (padrão 0, criança conta como hóspede, RN017) e `rooms` 1-20 (padrão 1), com ao menos um hóspede por quarto. A unidade entra se tem ao menos `rooms` quartos públicos (livres, com datas) e os `rooms` maiores somam capacidade para `adults + children`. Cartão: `unitId`, `unitName`, `hotel { id, name, category }`, `location` (`neighborhood`, `city`, `state`, `latitude`, `longitude` em string ou `null`), `coverImage` (`url`, `width`, `height` ou `null`), `availableRoomCount`, `rating { average: null, count: 0 }` até as avaliações. Ordem: nome do hotel, nome da unidade e id (BE-32 traz as ordenações). Lista paginada conforme o contrato.
+- `GET /api/search?q&city&state&neighborhood&checkIn&checkOut&adults&children&rooms&page&pageSize` (público, RF030-033): um cartão por unidade ativa de hotel `PUBLISHED` e ativo. `q` procura no nome do hotel e da unidade; `city` e `neighborhood` por trecho; `state` é a UF exata; texto até 150 caracteres, sem distinção de caixa e acento (collation). "Região" (RF031) não existe no modelo e é coberta por cidade, UF e bairro. `checkIn`/`checkOut` são opcionais e andam juntos, com as regras de `GET /api/availability`; com datas, só contam os quartos livres na estadia (mesma regra de ocupação de `GET /api/availability`). `adults` 1-50 (padrão 1), `children` 0-50 (padrão 0, criança conta como hóspede, RN017) e `rooms` 1-20 (padrão 1), com ao menos um hóspede por quarto. A unidade entra se tem ao menos `rooms` quartos públicos (livres, com datas) e os `rooms` maiores somam capacidade para `adults + children`. Cartão: `unitId`, `unitName`, `hotel { id, name, category }`, `location` (`neighborhood`, `city`, `state`, `latitude`, `longitude` em string ou `null`), `coverImage` (`url`, `width`, `height` ou `null`), `availableRoomCount`, `rating { average: null, count: 0 }` até as avaliações. Ordem: relevância decrescente (doc 23), empate por nome do hotel, nome da unidade e id (BE-32 traz as demais ordenações). Lista paginada conforme o contrato.
 - `GET /api/availability?unitId&checkIn&checkOut&guests` (público): datas `AAAA-MM-DD`, check-out depois do check-in, check-in de hoje (`America/Sao_Paulo`) até 1 ano à frente (`400 INVALID_BOOKING_PERIOD`), `guests` de 1 a 50 (padrão 1). Unidade fora do catálogo público: `404 UNIT_NOT_FOUND`. Responde `data: { unitId, checkIn, checkOut, guests, rooms }`, quartos livres por número (`id`, `number`, `floor`, `isAccessible`, `roomType { id, name, maxGuests }`), sem preço até a BE-40. Ocupa o quarto: status diferente de `AVAILABLE`, quarto ou tipo inativo, `ROOM_BLOCK` ou `UNIT_BLOCK` sobreposto, item de reserva `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo sobreposto (doc 11).
 
 ### Reservation
