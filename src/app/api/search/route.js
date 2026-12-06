@@ -1,3 +1,4 @@
+import { getCurrentUser } from "../../../modules/auth/guards.js";
 import { withRequestLogging } from "../../../lib/request-logging.js";
 import { jsonError, jsonSuccess } from "../../../lib/route-response.js";
 import { parseWithSchema } from "../../../lib/validation.js";
@@ -10,7 +11,10 @@ export const GET = withRequestLogging("/api/search", async (request) => {
         const params = Object.fromEntries(new URL(request.url).searchParams);
         const query = parseWithSchema(searchQuerySchema, params);
         const pagination = parseWithSchema(paginationQuerySchema, params);
-        const result = await searchService.search(query, pagination);
+        const user = await getCurrentUser();
+        const result = await searchService.search(query, pagination, {
+            user,
+        });
         return jsonSuccess(result);
     } catch (error) {
         return jsonError(error, request);

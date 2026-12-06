@@ -1,10 +1,12 @@
 import { DEFAULT_PAGE_SIZE } from "../constants/pagination.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { calculateRelevance } from "../modules/search/relevance-calculator.js";
+import { searchCache as defaultSearchCache } from "../modules/search/search-cache.js";
 import { searchRepository as defaultSearchRepository } from "../repositories/search-repository.js";
 import { calendarDateToDate } from "../utils/calendar-date.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
 import { EMPTY_RATING, presentLocation } from "./public-catalog-service.js";
+import { searchHistoryService as defaultSearchHistoryService } from "./search-history-service.js";
 
 export function canHostParty(rooms, { roomCount, guests }) {
     if (rooms.length < roomCount) {
@@ -53,6 +55,8 @@ function sumStaysByUnit(rooms) {
 export function createSearchService({
     searchRepository = defaultSearchRepository,
     availabilityService = defaultAvailabilityService,
+    searchCache = defaultSearchCache,
+    searchHistoryService = defaultSearchHistoryService,
     clock = () => new Date(),
 } = {}) {
     function buildStay({ checkIn, checkOut }) {
@@ -117,21 +121,13 @@ export function createSearchService({
             .map(({ unit }) => unit);
     }
 
-    async function search(
-        {
-            q,
-            city,
-            state,
-            neighborhood,
-            checkIn,
-            checkOut,
-            adults,
-            children,
-            rooms,
-        },
-        { page = 1, pageSize = DEFAULT_PAGE_SIZE } = {},
-    ) {
-        const stay = buildStay({ checkIn, checkOut });
+    async function findMatchingCards(query) {
+        const stay = buildStay(query);
+        const cached = await searchCache.read(query);
+        if (cached.isHit) {
+            return cached.cards;
+        }
+        const { q, city, state, neighborhood, adults, children, rooms } = query;
         const units = await searchRepository.findCandidateUnits(
             { q, city, state, neighborhood },
             stay,
@@ -140,10 +136,26 @@ export function createSearchService({
         const matching = await sortByRelevance(
             units.filter((unit) => canHostParty(unit.rooms, party)),
         );
+        const cards = matching.map(presentSearchCard);
+        await searchCache.write(query, cards);
+        return cards;
+    }
+
+    async function search(
+        query,
+        { page = 1, pageSize = DEFAULT_PAGE_SIZE } = {},
+        { user = null } = {},
+    ) {
+        const cards = await findMatchingCards(query);
+        const searchId =
+            page === 1
+                ? await searchHistoryService.recordSearch(user, query)
+                : null;
         const { skip, take } = getSkipTake({ page, pageSize });
         return {
-            items: matching.slice(skip, skip + take).map(presentSearchCard),
-            ...buildPageMeta({ page, pageSize, total: matching.length }),
+            items: cards.slice(skip, skip + take),
+            ...buildPageMeta({ page, pageSize, total: cards.length }),
+            searchId,
         };
     }
 

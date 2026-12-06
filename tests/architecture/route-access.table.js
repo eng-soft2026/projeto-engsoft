@@ -384,6 +384,12 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Rate limited per IP; non-public units are skipped; searchId kept only when it belongs to the signed-in user.",
         },
         {
+            path: "/api/search/recent",
+            method: "GET",
+            access: "authenticated",
+            resourceAccess: "Only the signed-in user's own searches.",
+        },
+        {
             path: "/api/reservation-holds",
             method: "POST",
             access: "roles",
