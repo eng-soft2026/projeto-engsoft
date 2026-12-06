@@ -19,6 +19,8 @@ function createFakePrisma() {
     return {
         auditLog: {
             create: vi.fn(async () => ({ id: "audit-1" })),
+            findMany: vi.fn(async () => []),
+            count: vi.fn(async () => 0),
         },
     };
 }
@@ -32,8 +34,72 @@ describe("auditLogRepository", () => {
         repository = createAuditLogRepository(() => prisma);
     });
 
-    it("is append-only: the only operation is create (RN107, DT022)", () => {
-        expect(Object.keys(repository)).toEqual(["create"]);
+    it("is append-only: create is the only write (RN107, DT022)", () => {
+        expect(Object.keys(repository)).toEqual([
+            "create",
+            "listForAdmin",
+            "countForAdmin",
+        ]);
+    });
+
+    it("listForAdmin filters, orders newest first and paginates", async () => {
+        const createdFrom = new Date("2026-12-01T03:00:00.000Z");
+        const createdBefore = new Date("2026-12-02T03:00:00.000Z");
+
+        await repository.listForAdmin({
+            userId: "admin-1",
+            action: "BLOCK",
+            entityType: "HOTEL",
+            entityId: "hotel-1",
+            result: "SUCCESS",
+            requestId: "req-1",
+            createdFrom,
+            createdBefore,
+            skip: 20,
+            take: 10,
+        });
+
+        expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    userId: "admin-1",
+                    action: "BLOCK",
+                    entityType: "HOTEL",
+                    entityId: "hotel-1",
+                    result: "SUCCESS",
+                    requestId: "req-1",
+                    createdAt: { gte: createdFrom, lt: createdBefore },
+                },
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                skip: 20,
+                take: 10,
+            }),
+        );
+        const [{ select }] = prisma.auditLog.findMany.mock.calls[0];
+        expect(select.user).toEqual({
+            select: { id: true, name: true, email: true },
+        });
+    });
+
+    it("listForAdmin without filters sends an empty where", async () => {
+        await repository.listForAdmin();
+
+        expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({
+            where: {},
+        });
+        expect(prisma.auditLog.findMany.mock.calls[0][0]).not.toHaveProperty(
+            "skip",
+        );
+    });
+
+    it("countForAdmin accepts an open-ended period", async () => {
+        const createdBefore = new Date("2026-12-02T03:00:00.000Z");
+
+        await repository.countForAdmin({ createdBefore });
+
+        expect(prisma.auditLog.count).toHaveBeenCalledWith({
+            where: { createdAt: { lt: createdBefore } },
+        });
     });
 
     it("is frozen, so no update or delete can be attached at runtime", () => {
