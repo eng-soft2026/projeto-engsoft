@@ -31,3 +31,33 @@ export function formatCalendarDate(value) {
     const [year, month, day] = value.split("-");
     return `${day}/${month}/${year}`;
 }
+
+function readWallClockAsUtc(date, timeZone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+    }).formatToParts(date);
+    const valueOf = (type) =>
+        Number(parts.find((part) => part.type === type).value);
+    return Date.UTC(
+        valueOf("year"),
+        valueOf("month") - 1,
+        valueOf("day"),
+        valueOf("hour"),
+        valueOf("minute"),
+        valueOf("second"),
+    );
+}
+
+export function zonedDateTimeToDate(calendarDate, timeOfDay, timeZone) {
+    const wallClock = new Date(`${calendarDate}T${timeOfDay}:00.000Z`);
+    const offset =
+        readWallClockAsUtc(wallClock, timeZone) - wallClock.getTime();
+    return new Date(wallClock.getTime() - offset);
+}

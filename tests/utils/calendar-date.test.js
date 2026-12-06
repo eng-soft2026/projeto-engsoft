@@ -5,6 +5,7 @@ import {
     formatCalendarDate,
     getCalendarDateInTimeZone,
     isValidCalendarDate,
+    zonedDateTimeToDate,
 } from "../../src/utils/calendar-date.js";
 
 describe("calendar date", () => {
@@ -47,5 +48,14 @@ describe("calendar date", () => {
 
     it("formats a calendar date for display", () => {
         expect(formatCalendarDate("2026-12-05")).toBe("05/12/2026");
+    });
+
+    it("turns a local date and time of a time zone into the instant", () => {
+        expect(
+            zonedDateTimeToDate("2026-12-10", "14:00", "America/Sao_Paulo"),
+        ).toEqual(new Date("2026-12-10T17:00:00.000Z"));
+        expect(zonedDateTimeToDate("2026-12-10", "00:00", "UTC")).toEqual(
+            new Date("2026-12-10T00:00:00.000Z"),
+        );
     });
 });

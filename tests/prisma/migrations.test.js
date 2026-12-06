@@ -411,6 +411,17 @@ describe("prisma migrations", () => {
     );
 
     describe("reservations (doc 25 §14)", () => {
+        it("keeps the hold of a reservation unique so a hold books once (BE-42)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `reservation` ADD COLUMN `hold_id` CHAR(36) NULL;",
+            );
+            expect(sql).toContain(
+                "CREATE UNIQUE INDEX `reservation_hold_id_key` ON `reservation`(`hold_id`);",
+            );
+        });
+
         const MONEY_COLUMNS = Object.freeze({
             reservation: [
                 "subtotal_amount",
