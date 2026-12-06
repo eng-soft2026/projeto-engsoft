@@ -8,9 +8,12 @@ export async function fillLoginForm(page, { email, password }) {
     await page.getByRole("button", { name: "Entrar" }).click();
 }
 
-export async function loginAs(page, role) {
-    const user = getE2eUser(role);
+export async function loginWith(page, user) {
     await fillLoginForm(page, user);
     await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
     return user;
+}
+
+export function loginAs(page, role) {
+    return loginWith(page, getE2eUser(role));
 }

@@ -1,7 +1,7 @@
 import { getPrisma } from "../../src/lib/prisma.js";
 import { loadTestEnvironment } from "../../tests/integration/helpers/test-environment.js";
 
-function getE2ePrisma() {
+export function getE2ePrisma() {
     Object.assign(process.env, loadTestEnvironment());
     return getPrisma();
 }
@@ -18,6 +18,22 @@ export function listAuditEntries({ entityType, entityId }) {
             user: { select: { email: true } },
         },
         orderBy: { createdAt: "asc" },
+    });
+}
+
+export function listRoomReservations(roomId) {
+    return getE2ePrisma().reservationRoom.findMany({
+        where: { roomId },
+        select: {
+            status: true,
+            reservation: {
+                select: {
+                    code: true,
+                    status: true,
+                    user: { select: { email: true } },
+                },
+            },
+        },
     });
 }
 
