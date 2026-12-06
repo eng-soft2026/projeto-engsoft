@@ -11,6 +11,25 @@ export const PUBLIC_USER_FIELDS = Object.freeze({
     updatedAt: true,
 });
 
+export const ADMIN_USER_FIELDS = Object.freeze({
+    id: true,
+    name: true,
+    email: true,
+    role: true,
+    isActive: true,
+    createdAt: true,
+    updatedAt: true,
+});
+
+function buildAdminListWhere({ role, q } = {}) {
+    return {
+        ...(role && { role }),
+        ...(q && {
+            OR: [{ name: { contains: q } }, { email: { contains: q } }],
+        }),
+    };
+}
+
 const CREDENTIAL_FIELDS = Object.freeze({
     ...PUBLIC_USER_FIELDS,
     passwordHash: true,
@@ -18,11 +37,47 @@ const CREDENTIAL_FIELDS = Object.freeze({
 
 export function createUserRepository(getClient = getPrisma) {
     return Object.freeze({
-        findById(id) {
-            return getClient().user.findUnique({
+        findById(id, client = getClient()) {
+            return client.user.findUnique({
                 where: { id },
                 select: PUBLIC_USER_FIELDS,
             });
+        },
+
+        findAdminViewById(id, client = getClient()) {
+            return client.user.findUnique({
+                where: { id },
+                select: ADMIN_USER_FIELDS,
+            });
+        },
+
+        listForAdmin({ role, q, skip, take } = {}, client = getClient()) {
+            return client.user.findMany({
+                where: buildAdminListWhere({ role, q }),
+                select: ADMIN_USER_FIELDS,
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                ...(skip !== undefined && { skip }),
+                ...(take !== undefined && { take }),
+            });
+        },
+
+        countForAdmin({ role, q } = {}, client = getClient()) {
+            return client.user.count({
+                where: buildAdminListWhere({ role, q }),
+            });
+        },
+
+        async updateActiveIfCurrent(
+            id,
+            expectedIsActive,
+            nextIsActive,
+            client = getClient(),
+        ) {
+            const { count } = await client.user.updateMany({
+                where: { id, isActive: expectedIsActive },
+                data: { isActive: nextIsActive, updatedAt: new Date() },
+            });
+            return count === 1;
         },
 
         findByEmail(email) {

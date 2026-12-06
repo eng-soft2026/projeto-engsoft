@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIT_REASON_MAX_LENGTH } from "../constants/audit.js";
 import { ERROR_CODES } from "../lib/errors.js";
 import { isValidCpf, normalizeCpf } from "../utils/cpf.js";
 
@@ -22,3 +23,11 @@ export const cpfSchema = z
         params: { errorCode: ERROR_CODES.INVALID_CPF },
     })
     .transform(normalizeCpf);
+
+export const reasonSchema = z
+    .string({ error: "Informe o motivo da ação." })
+    .trim()
+    .min(1, { error: "Informe o motivo da ação." })
+    .max(AUDIT_REASON_MAX_LENGTH, {
+        error: `O motivo deve ter no máximo ${AUDIT_REASON_MAX_LENGTH} caracteres.`,
+    });

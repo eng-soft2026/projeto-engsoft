@@ -45,6 +45,27 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Global admin action; hotel status rules still apply.",
         },
         {
+            path: "/api/admin/users",
+            method: "GET",
+            access: "roles",
+            roles: ["ADMIN"],
+        },
+        {
+            path: "/api/admin/users/:id/deactivate",
+            method: "POST",
+            access: "roles",
+            roles: ["ADMIN"],
+            resourceAccess:
+                "Global admin action; the admin cannot deactivate itself.",
+        },
+        {
+            path: "/api/admin/users/:id/reactivate",
+            method: "POST",
+            access: "roles",
+            roles: ["ADMIN"],
+            resourceAccess: "Global admin action.",
+        },
+        {
             path: "/api/amenities",
             method: "GET",
             access: "roles",

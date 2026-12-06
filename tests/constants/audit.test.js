@@ -24,6 +24,8 @@ const SPEC_ACTIONS = [
     "UNBLOCK",
     "HIDE_REVIEW",
     "RELOCATE",
+    "DEACTIVATE",
+    "REACTIVATE",
 ];
 
 describe("AUDIT_ACTIONS", () => {
@@ -47,6 +49,10 @@ describe("AUDIT_ACTIONS", () => {
 describe("AUDIT_ENTITY_TYPES", () => {
     it("includes the hotel", () => {
         expect(AUDIT_ENTITY_TYPES.HOTEL).toBe("HOTEL");
+    });
+
+    it("includes the user", () => {
+        expect(AUDIT_ENTITY_TYPES.USER).toBe("USER");
     });
 
     it("is frozen", () => {

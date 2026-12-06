@@ -3,13 +3,14 @@ import {
     SELF_REGISTRATION_ROLES,
     USER_ROLES,
 } from "../constants/user-roles.js";
-import { cpfSchema, emailSchema } from "./common-schemas.js";
+import { cpfSchema, emailSchema, reasonSchema } from "./common-schemas.js";
 
 const NAME_MIN_LENGTH = 2;
 const NAME_MAX_LENGTH = 150;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_BYTES = 72;
 const RESET_TOKEN_MAX_LENGTH = 256;
+export const ADMIN_USER_SEARCH_MAX_LENGTH = 100;
 
 function countUtf8Bytes(value) {
     return new TextEncoder().encode(value).length;
@@ -166,3 +167,32 @@ export const resetPasswordFormSchema = z
         newPasswordConfirmation: newPasswordConfirmationSchema,
     })
     .refine(hasMatchingNewPasswordConfirmation, NEW_PASSWORD_MISMATCH);
+
+export const listAdminUsersQuerySchema = z.object(
+    {
+        role: z
+            .enum(Object.values(USER_ROLES), {
+                error: "Papel de usuário inválido.",
+            })
+            .optional(),
+        q: z
+            .string({ error: "Busca inválida." })
+            .trim()
+            .max(ADMIN_USER_SEARCH_MAX_LENGTH, {
+                error: `A busca deve ter no máximo ${ADMIN_USER_SEARCH_MAX_LENGTH} caracteres.`,
+            })
+            .optional()
+            .transform((value) => value || undefined),
+    },
+    { error: "Parâmetros de consulta inválidos." },
+);
+
+export const userParamsSchema = z.object(
+    { id: z.uuid({ error: "Identificador de usuário inválido." }) },
+    { error: "Identificador de usuário inválido." },
+);
+
+export const adminUserActionSchema = z.object(
+    { reason: reasonSchema },
+    { error: "Envie o motivo da ação." },
+);

@@ -504,6 +504,26 @@ const QUERIES = [
         "user.update of the password hash",
         () => users.update(ID, { passwordHash: "hash" }),
     ],
+    ["user.findAdminViewById", () => users.findAdminViewById(ID)],
+    [
+        "user.listForAdmin with role and search",
+        () =>
+            users.listForAdmin({
+                role: "MANAGER",
+                q: "maria",
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    ["user.listForAdmin without filters", () => users.listForAdmin({})],
+    [
+        "user.countForAdmin with role and search",
+        () => users.countForAdmin({ role: "CUSTOMER", q: "silva" }),
+    ],
+    [
+        "user.updateActiveIfCurrent",
+        () => users.updateActiveIfCurrent(ID, true, false),
+    ],
     [
         "hotelImage.findUnique by Cloudinary public id",
         () =>
