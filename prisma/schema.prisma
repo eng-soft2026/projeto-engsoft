@@ -396,6 +396,7 @@ model Room {
 
     @@unique([unitId, number])
     @@index([roomTypeId])
+    @@index([status])
     @@map("room")
 }
 
