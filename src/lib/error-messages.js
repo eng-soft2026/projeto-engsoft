@@ -31,6 +31,7 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.INVALID_BOOKING_PERIOD]: "Período de reserva inválido.",
     [ERROR_CODES.HOLD_EXPIRED]:
         "O tempo para concluir a reserva expirou. Faça uma nova busca.",
+    [ERROR_CODES.HOLD_NOT_FOUND]: "Pré-reserva não encontrada ou já expirada.",
     [ERROR_CODES.OVERBOOKING_LIMIT_REACHED]:
         "Não há mais vagas disponíveis para este período.",
     [ERROR_CODES.RESERVATION_NOT_FOUND]: "Reserva não encontrada.",
@@ -71,6 +72,12 @@ export const ERROR_MESSAGES = Object.freeze({
         "Períodos já iniciados não podem ser alterados nem excluídos.",
     [ERROR_CODES.GEOCODING_NOT_FOUND]:
         "Não encontramos esse endereço no mapa. Confira os dados.",
+    [ERROR_CODES.BLOCK_NOT_FOUND]: "Bloqueio não encontrado.",
+    [ERROR_CODES.BLOCK_OVERLAP]: "Já existe um bloqueio nessas datas.",
+    [ERROR_CODES.BLOCK_CONFLICTS_WITH_RESERVATION]:
+        "Há reservas no período. Cancele-as antes de bloquear.",
+    [ERROR_CODES.BLOCK_PAST]:
+        "Bloqueios já encerrados não podem ser excluídos.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

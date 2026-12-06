@@ -688,4 +688,32 @@ describe("prisma migrations", () => {
             );
         });
     });
+
+    describe("guest (doc 25 §15)", () => {
+        it("stores the guest name, normalized CPF and birth date per reserved room", () => {
+            const body = readTableBody("guest");
+
+            expect(body).toContain("`reservation_room_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`full_name` VARCHAR(150) NOT NULL");
+            expect(body).toContain("`cpf` CHAR(11) NOT NULL");
+            expect(body).toContain("`birth_date` DATE NOT NULL");
+            expect(body).toContain(
+                "INDEX `guest_reservation_room_id_idx`(`reservation_room_id`)",
+            );
+            expect(body).not.toContain("UNIQUE INDEX");
+            expect(body).not.toContain("`updated_at`");
+        });
+
+        it("keeps guest.reservation_room_id as a RESTRICT foreign key", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `guest` ADD CONSTRAINT `guest_reservation_room_id_fkey` FOREIGN KEY (`reservation_room_id`) REFERENCES `reservation_room`(`id`) ON DELETE RESTRICT",
+            );
+        });
+
+        it("keeps the CPF as 11 digits (RN014)", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `guest` ADD CONSTRAINT `guest_cpf_check` CHECK (`cpf` REGEXP '^[0-9]{11}$');",
+            );
+        });
+    });
 });
