@@ -6,7 +6,7 @@
 
 - Home
 - Pesquisa
-- Resultados (`/search`: painel de filtros RF034-041 ao lado no desktop e em drawer no mobile, aplicado por botão e voltando à página 1; chips dos filtros ativos e "Limpar filtros", que mantém destino, datas e hóspedes; comodidades do painel = globais ativas; distância pela localização do navegador, arredondada a 3 casas, com raio de 5 a 100 km; preço só com datas; nova pesquisa mantém os filtros)
+- Resultados (`/search`: painel de filtros RF034-041 ao lado no desktop e em drawer no mobile, aplicado por botão e voltando à página 1; chips dos filtros ativos e "Limpar filtros", que mantém destino, datas e hóspedes; comodidades do painel = globais ativas; distância pela localização do navegador, arredondada a 3 casas, com raio de 5 a 100 km; preço só com datas; nova pesquisa mantém os filtros; seletor "Ordenar por" RF042-046, padrão relevância, ordenações por preço desabilitadas sem datas, distância pela origem da URL ou pela localização do navegador, com mensagem se negada)
 - Mapa
 - Página do hotel
 - Página da unidade

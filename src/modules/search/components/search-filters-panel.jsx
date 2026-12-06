@@ -15,8 +15,8 @@ import {
     SEARCH_RATING_OPTIONS,
     buildFilterFormValues,
     buildFilteredSearchHref,
-    roundCoordinate,
 } from "../search-filters.js";
+import { requestBrowserLocation } from "../browser-location.js";
 
 const RATING_OPTIONS = SEARCH_RATING_OPTIONS.map((rating) => ({
     value: String(rating),
@@ -33,12 +33,6 @@ const LOCATION_MESSAGES = Object.freeze({
     loading: "Obtendo sua localização...",
     failed: "Não foi possível obter sua localização.",
     unsupported: "Seu navegador não permite obter a localização.",
-});
-
-const GEOLOCATION_OPTIONS = Object.freeze({
-    enableHighAccuracy: false,
-    timeout: 10000,
-    maximumAge: 600000,
 });
 
 function readFormValues(form, location) {
@@ -86,22 +80,14 @@ function LocationFilter({ location, onLocationChange, defaultRadiusKm }) {
     const [status, setStatus] = useState(hasLocation(location) ? "set" : null);
 
     function requestLocation() {
-        if (!navigator.geolocation) {
-            setStatus("unsupported");
-            return;
-        }
-        setStatus("loading");
-        navigator.geolocation.getCurrentPosition(
-            ({ coords }) => {
-                onLocationChange({
-                    lat: String(roundCoordinate(coords.latitude)),
-                    lng: String(roundCoordinate(coords.longitude)),
-                });
+        requestBrowserLocation({
+            onStart: () => setStatus("loading"),
+            onSuccess: (origin) => {
+                onLocationChange(origin);
                 setStatus("set");
             },
-            () => setStatus("failed"),
-            GEOLOCATION_OPTIONS,
-        );
+            onError: setStatus,
+        });
     }
 
     function clearLocation() {
