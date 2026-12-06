@@ -9,6 +9,10 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.UNAUTHORIZED]: "Sua sessão expirou. Entre novamente.",
     [ERROR_CODES.FORBIDDEN]: "Você não tem permissão para realizar esta ação.",
     [ERROR_CODES.USER_NOT_FOUND]: "Usuário não encontrado.",
+    [ERROR_CODES.INVALID_USER_STATUS]:
+        "Esta ação não é permitida no status atual do usuário.",
+    [ERROR_CODES.CANNOT_DEACTIVATE_SELF]:
+        "Você não pode desativar a sua própria conta.",
     [ERROR_CODES.HOTEL_NOT_FOUND]: "Hotel não encontrado.",
     [ERROR_CODES.INVALID_HOTEL_STATUS]:
         "Esta ação não é permitida no status atual do hotel.",

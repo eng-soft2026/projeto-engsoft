@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { AUDIT_REASON_MAX_LENGTH } from "../constants/audit.js";
 import { HOTEL_STATUSES } from "../constants/hotel-statuses.js";
 import { ERROR_CODES } from "../lib/errors.js";
 import { UNBLOCK_TARGET_STATUSES } from "../modules/hotels/hotel-status-machine.js";
 import { isValidCnpj, normalizeCnpj } from "../utils/cnpj.js";
-import { emailSchema } from "./common-schemas.js";
+import { emailSchema, reasonSchema } from "./common-schemas.js";
 
 const NAME_MIN_LENGTH = 2;
 const NAME_MAX_LENGTH = 150;
@@ -49,14 +48,6 @@ const cnpjSchema = z
         params: { errorCode: ERROR_CODES.INVALID_CNPJ },
     })
     .transform(normalizeCnpj);
-
-const reasonSchema = z
-    .string({ error: "Informe o motivo da ação." })
-    .trim()
-    .min(1, { error: "Informe o motivo da ação." })
-    .max(AUDIT_REASON_MAX_LENGTH, {
-        error: `O motivo deve ter no máximo ${AUDIT_REASON_MAX_LENGTH} caracteres.`,
-    });
 
 export const createHotelSchema = z.object(
     {

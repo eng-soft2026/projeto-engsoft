@@ -14,10 +14,13 @@ export const AUDIT_ACTIONS = Object.freeze({
     UNBLOCK: "UNBLOCK",
     HIDE_REVIEW: "HIDE_REVIEW",
     RELOCATE: "RELOCATE",
+    DEACTIVATE: "DEACTIVATE",
+    REACTIVATE: "REACTIVATE",
 });
 
 export const AUDIT_ENTITY_TYPES = Object.freeze({
     HOTEL: "HOTEL",
+    USER: "USER",
 });
 
 export const AUDIT_REASON_MAX_LENGTH = 1000;
