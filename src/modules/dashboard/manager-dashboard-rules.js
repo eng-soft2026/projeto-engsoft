@@ -1,10 +1,9 @@
 import { Decimal } from "../../generated/prisma/internal/prismaNamespace.ts";
-import { dateToCalendarDate } from "../../utils/calendar-date.js";
 import { floorToCents, toDecimalString } from "../../utils/money.js";
 import {
-    countPhysicalCapacity,
-    listStayNights,
-} from "../reservations/overbooking-rules.js";
+    evaluateUnitNights,
+    isOverPhysicalCapacity,
+} from "./unit-night-capacity.js";
 
 const PERCENT_BASE = 100;
 
@@ -37,45 +36,21 @@ export function computeAverageTicket(grossAmount, reservationsCount) {
     );
 }
 
-function buildNightKey(unitId, night) {
-    return `${unitId}|${dateToCalendarDate(night)}`;
-}
-
-function countSoldNightsByUnit(soldNights) {
-    const counts = new Map();
-    for (const { unitId, stayDate } of soldNights) {
-        const key = buildNightKey(unitId, stayDate);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-}
-
 export function computeOccupancy({ units, soldNights, range }) {
-    const nights = listStayNights(range);
-    const soldByNight = countSoldNightsByUnit(soldNights);
-    const alerts = [];
-    let availableNights = 0;
-    for (const unit of units) {
-        const capacitySource = { rooms: unit.rooms, unitBlocks: unit.blocks };
-        for (const night of nights) {
-            const physicalCapacity = countPhysicalCapacity(
-                capacitySource,
-                night,
-            );
-            const occupied =
-                soldByNight.get(buildNightKey(unit.id, night)) ?? 0;
-            availableNights += physicalCapacity;
-            if (occupied > physicalCapacity) {
-                alerts.push({
-                    unitId: unit.id,
-                    unitName: unit.name,
-                    date: dateToCalendarDate(night),
-                    occupied,
-                    physicalCapacity,
-                });
-            }
-        }
-    }
+    const evaluations = evaluateUnitNights({ units, soldNights, range });
+    const availableNights = evaluations.reduce(
+        (total, evaluation) => total + evaluation.physicalCapacity,
+        0,
+    );
+    const alerts = evaluations
+        .filter(isOverPhysicalCapacity)
+        .map(({ unit, date, occupied, physicalCapacity }) => ({
+            unitId: unit.id,
+            unitName: unit.name,
+            date,
+            occupied,
+            physicalCapacity,
+        }));
     return {
         soldNights: soldNights.length,
         availableNights,

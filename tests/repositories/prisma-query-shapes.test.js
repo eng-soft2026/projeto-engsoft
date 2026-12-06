@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createTransactionRunner } from "../../src/lib/transaction.js";
+import { createAdminDashboardRepository } from "../../src/repositories/admin-dashboard-repository.js";
 import { createAmenityRepository } from "../../src/repositories/amenity-repository.js";
 import { createAvailabilityBlockRepository } from "../../src/repositories/availability-block-repository.js";
 import { createAvailabilityRepository } from "../../src/repositories/availability-repository.js";
@@ -80,6 +81,7 @@ const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
+const adminDashboard = createAdminDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
 const searchHistory = createSearchHistoryRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
@@ -726,6 +728,22 @@ const QUERIES = [
     [
         "managerDashboard.findUnitCapacities",
         () => managerDashboard.findUnitCapacities(DASHBOARD_SCOPE, STAY),
+    ],
+    [
+        "adminDashboard.groupNewUsersByRole",
+        () => adminDashboard.groupNewUsersByRole(STAY.checkIn),
+    ],
+    [
+        "adminDashboard.groupHotelsByStatus",
+        () => adminDashboard.groupHotelsByStatus(),
+    ],
+    [
+        "adminDashboard.listSoldNights",
+        () => adminDashboard.listSoldNights(STAY),
+    ],
+    [
+        "adminDashboard.findUnitCapacities",
+        () => adminDashboard.findUnitCapacities([ID], STAY),
     ],
     [
         "search.findCandidateUnits without filters or dates",
