@@ -66,6 +66,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             resourceAccess: "Global admin action.",
         },
         {
+            path: "/api/admin/reservations/:id",
+            method: "PATCH",
+            access: "roles",
+            roles: ["ADMIN"],
+            resourceAccess: "Global admin action on any reservation.",
+        },
+        {
             path: "/api/amenities",
             method: "GET",
             access: "roles",

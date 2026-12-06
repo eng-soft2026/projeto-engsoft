@@ -1,3 +1,4 @@
+import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from "../constants/audit.js";
 import { RESERVATION } from "../constants/reservation.js";
 import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import {
@@ -9,6 +10,7 @@ import { USER_ROLES } from "../constants/user-roles.js";
 import {
     ConflictError,
     ERROR_CODES,
+    ForbiddenError,
     NotFoundError,
     ValidationError,
 } from "../lib/errors.js";
@@ -16,6 +18,10 @@ import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
+import {
+    auditLogger as defaultAuditLogger,
+    normalizeAuditReason,
+} from "../modules/audit/audit-logger.js";
 import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
     canManageHotel,
@@ -218,6 +224,37 @@ function canCancelReservation(user, reservation) {
     return Boolean(hotel) && canManageHotel(user, hotel);
 }
 
+function isReservationOwner(user, reservation) {
+    return reservation.userId === user.id;
+}
+
+function canAccessAnyReservation() {
+    return true;
+}
+
+function assertAdmin(user) {
+    if (user.role !== USER_ROLES.ADMIN) {
+        throw new ForbiddenError(
+            "Você não tem permissão para acessar este recurso.",
+        );
+    }
+}
+
+function toAuditSnapshot(reservation) {
+    const activeRooms = reservation.rooms.filter(isCancellableRoom);
+    return {
+        status: reservation.status,
+        checkIn: dateToCalendarDate(reservation.checkIn),
+        checkOut: dateToCalendarDate(reservation.checkOut),
+        totalAmount: toDecimalString(reservation.totalAmount),
+        roomIds: activeRooms.map(({ roomId }) => roomId),
+        guestCount: activeRooms.reduce(
+            (total, room) => total + room._count.guests,
+            0,
+        ),
+    };
+}
+
 function resolveStatusAfterCancellation(reservation, cancelledRoomId) {
     const hasActiveRoom = reservation.rooms.some(
         (room) => room.id !== cancelledRoomId && isCancellableRoom(room),
@@ -296,6 +333,7 @@ export function createReservationService({
     overbookingService = defaultOverbookingService,
     pricingService = defaultPricingService,
     transactionRunner = defaultTransactionRunner,
+    auditLogger = defaultAuditLogger,
     reservationEvents = noopReservationEventPublisher,
     availabilityCache = defaultAvailabilityCache,
     generateCode = generateReservationCode,
@@ -720,13 +758,19 @@ export function createReservationService({
         return new Map(assignments.map((item) => [item.roomId, item.guests]));
     }
 
-    async function loadChangeTarget(user, reservationId, now, client) {
+    async function loadChangeTarget(
+        user,
+        reservationId,
+        now,
+        client,
+        canAccess,
+    ) {
         await reservationRepository.lockForUpdate(reservationId, client);
         const reservation = await reservationRepository.findForChange(
             reservationId,
             client,
         );
-        if (!reservation || reservation.userId !== user.id) {
+        if (!reservation || !canAccess(user, reservation)) {
             throw createReservationNotFoundError();
         }
         const activeRooms = reservation.rooms.filter(isCancellableRoom);
@@ -898,7 +942,13 @@ export function createReservationService({
         return reservation?.rooms[0]?.room.unit.id ?? null;
     }
 
-    async function applyChangeInTransaction(user, reservationId, input, now) {
+    async function applyChangeInTransaction(
+        user,
+        reservationId,
+        input,
+        now,
+        { canAccess, recordAudit },
+    ) {
         const changeType = resolveChangeType(input);
         const unitId =
             changeType === RESERVATION_CHANGE_TYPES.STAY
@@ -913,18 +963,88 @@ export function createReservationService({
                 reservationId,
                 now,
                 client,
+                canAccess,
             );
+            const before = recordAudit
+                ? await reservationRepository.findAuditSnapshot(
+                      reservationId,
+                      client,
+                  )
+                : null;
             const change =
                 changeType === RESERVATION_CHANGE_TYPES.STAY
                     ? await changeStay(user, target, input, now, client)
                     : await changeGuests(target, input.guests, now, client);
+            if (recordAudit) {
+                const after = await reservationRepository.findAuditSnapshot(
+                    reservationId,
+                    client,
+                );
+                await recordAudit(
+                    {
+                        beforeData: toAuditSnapshot(before),
+                        afterData: toAuditSnapshot(after),
+                    },
+                    client,
+                );
+            }
             return { reservation: target.reservation, changeType, change };
         });
     }
 
     async function changeReservation(user, reservationId, input) {
-        const { reservation, changeType, change } =
-            await applyChangeInTransaction(user, reservationId, input, clock());
+        return completeChange(
+            reservationId,
+            await applyChangeInTransaction(
+                user,
+                reservationId,
+                input,
+                clock(),
+                {
+                    canAccess: isReservationOwner,
+                },
+            ),
+        );
+    }
+
+    async function changeReservationAsAdmin(
+        admin,
+        reservationId,
+        { reason, ...input },
+        context,
+    ) {
+        assertAdmin(admin);
+        const normalizedReason = normalizeAuditReason(reason);
+        const recordAudit = ({ beforeData, afterData }, client) =>
+            auditLogger.recordAdminAction(
+                {
+                    admin,
+                    action: AUDIT_ACTIONS.UPDATE,
+                    entityType: AUDIT_ENTITY_TYPES.RESERVATION,
+                    entityId: reservationId,
+                    beforeData,
+                    afterData,
+                    reason: normalizedReason,
+                    context,
+                },
+                client,
+            );
+        return completeChange(
+            reservationId,
+            await applyChangeInTransaction(
+                admin,
+                reservationId,
+                input,
+                clock(),
+                { canAccess: canAccessAnyReservation, recordAudit },
+            ),
+        );
+    }
+
+    async function completeChange(
+        reservationId,
+        { reservation, changeType, change },
+    ) {
         if (changeType === RESERVATION_CHANGE_TYPES.STAY) {
             await availabilityCache.invalidateUnits([
                 findReservationUnit(reservation).id,
@@ -1012,6 +1132,7 @@ export function createReservationService({
     return Object.freeze({
         cancelReservationRoom,
         changeReservation,
+        changeReservationAsAdmin,
         completeReservation,
         createReservation,
         getReservation,

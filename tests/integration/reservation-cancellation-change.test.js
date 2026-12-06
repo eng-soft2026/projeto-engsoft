@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+    AUDIT_ACTIONS,
+    AUDIT_ENTITY_TYPES,
+} from "../../src/constants/audit.js";
 import { BUSINESS_TIME_ZONE } from "../../src/constants/time-zone.js";
 import { HOTEL_STATUSES } from "../../src/constants/hotel-statuses.js";
 import { USER_ROLES } from "../../src/constants/user-roles.js";
 import { ERROR_CODES } from "../../src/lib/errors.js";
 import { getPrisma } from "../../src/lib/prisma.js";
+import { createAuditLogger } from "../../src/modules/audit/audit-logger.js";
 import { RESERVATION_EVENT_TYPES } from "../../src/modules/reservations/reservation-events.js";
 import { reservationRepository } from "../../src/repositories/reservation-repository.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
@@ -22,6 +27,7 @@ import { createFakeClock } from "../helpers/factories/index.js";
 import { buildGuest } from "../helpers/factories/guest-factory.js";
 import { resetDatabase, seedBaseData } from "./helpers/database.js";
 import {
+    createAdmin,
     createHotelWithUnit,
     createManager,
     createRoom,
@@ -32,6 +38,11 @@ import { flushRedis } from "./helpers/redis.js";
 
 const UNIT_CHECK_IN_TIME = "14:00";
 const CANCELLATION_REASON = "Mudança de planos";
+const ADMIN_REQUEST_CONTEXT = Object.freeze({
+    requestId: "integration-request-1",
+    ipAddress: "203.0.113.10",
+    userAgent: "vitest-integration",
+});
 
 function addDays(calendarDate, days) {
     const date = calendarDateToDate(calendarDate);
@@ -444,6 +455,89 @@ describe("reservation cancellation and change matrix against MySQL", () => {
             status: "CONFIRMED",
             cancelledAt: null,
         });
+        expect(events).toEqual([]);
+    });
+
+    it("lets an administrator change a stay with an audit row holding before and after (RF107, RN108)", async () => {
+        const admin = await createAdmin();
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        setNoticeBeforeCheckIn({ hours: 72 });
+
+        const { reservation: changed } =
+            await buildService().changeReservationAsAdmin(
+                admin,
+                reservation.id,
+                {
+                    ...stay,
+                    roomIds: [suiteRoom.id],
+                    guests: [buildGuest({ roomId: suiteRoom.id })],
+                    reason: "Pedido do cliente ao suporte.",
+                },
+                ADMIN_REQUEST_CONTEXT,
+            );
+
+        expect(changed.status).toBe("PENDING_PAYMENT");
+        const rows = await getPrisma().auditLog.findMany({
+            where: {
+                entityType: AUDIT_ENTITY_TYPES.RESERVATION,
+                entityId: reservation.id,
+            },
+        });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+            userId: admin.id,
+            action: AUDIT_ACTIONS.UPDATE,
+            reason: "Pedido do cliente ao suporte.",
+            requestId: ADMIN_REQUEST_CONTEXT.requestId,
+            beforeData: expect.objectContaining({
+                status: "CONFIRMED",
+                roomIds: [standardRoom.id],
+                guestCount: 1,
+            }),
+            afterData: expect.objectContaining({
+                status: "PENDING_PAYMENT",
+                checkIn: stay.checkIn,
+                checkOut: stay.checkOut,
+                roomIds: [suiteRoom.id],
+                guestCount: 1,
+            }),
+        });
+    });
+
+    it("rolls back the administrator change when the audit insert fails (RN070)", async () => {
+        const admin = await createAdmin();
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        setNoticeBeforeCheckIn({ hours: 72 });
+        const service = buildService({
+            auditLogger: createAuditLogger({
+                auditLogRepository: {
+                    create: () =>
+                        Promise.reject(new Error("audit insert failed")),
+                },
+            }),
+        });
+
+        await expect(
+            service.changeReservationAsAdmin(
+                admin,
+                reservation.id,
+                {
+                    ...stay,
+                    roomIds: [suiteRoom.id],
+                    guests: [buildGuest({ roomId: suiteRoom.id })],
+                    reason: "Motivo.",
+                },
+                ADMIN_REQUEST_CONTEXT,
+            ),
+        ).rejects.toThrow("audit insert failed");
+        const stored = await readStored(reservation.id);
+        expect(stored.status).toBe("CONFIRMED");
+        expect(stored.rooms).toEqual([
+            expect.objectContaining({
+                roomId: standardRoom.id,
+                status: "CONFIRMED",
+            }),
+        ]);
         expect(events).toEqual([]);
     });
 });
