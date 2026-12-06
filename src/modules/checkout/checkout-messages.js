@@ -14,3 +14,8 @@ export function formatCartRoomLabel(room) {
     }
     return `Quarto ${room.number} · ${room.roomTypeName}`;
 }
+export const HOLD_COUNTDOWN_LABEL = "Quartos reservados por";
+export const HOLD_WARNING_MESSAGE =
+    "Faltam menos de 2 minutos para concluir o pagamento.";
+export const HOLD_EXPIRED_MESSAGE =
+    "O prazo para pagamento acabou e os quartos foram liberados. Faça uma nova busca para reservar.";

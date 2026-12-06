@@ -16,7 +16,7 @@
 
 ### Autenticadas
 
-- Checkout / reserva (`/checkout`: lê o carrinho do navegador; resumo por quarto e total calculados no servidor; quartos que deixaram de estar disponíveis aparecem marcados e precisam ser removidos; hóspedes por quarto com CPF e capacidade; ao confirmar cria o hold e a reserva, e `ROOM_NOT_AVAILABLE` volta ao carrinho com aviso; link "Carrinho" no menu do cliente)
+- Checkout / reserva (`/checkout`: lê o carrinho do navegador; resumo por quarto e total calculados no servidor; quartos que deixaram de estar disponíveis aparecem marcados e precisam ser removidos; hóspedes por quarto com CPF e capacidade; ao confirmar cria o hold e a reserva, e `ROOM_NOT_AVAILABLE` volta ao carrinho com aviso; depois mostra a contagem do hold pelo `holdExpiresAt` do servidor (aviso aos 2 min; expirado esconde o total e leva de volta à busca); link "Carrinho" no menu do cliente)
 - Pagamento
 - Confirmação
 - Minhas reservas
