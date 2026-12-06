@@ -265,4 +265,159 @@ describe("reservation creation against MySQL and Redis", () => {
         });
         expect(stored.cancelledAt).toBeInstanceOf(Date);
     });
+
+    async function createConfirmedReservation(roomIds) {
+        const hold = await holdRooms(roomIds);
+        const { reservation } = await reservationService.createReservation(
+            customer,
+            buildInput(hold),
+        );
+        await getPrisma().reservationRoom.updateMany({
+            where: { reservationId: reservation.id },
+            data: { status: "CONFIRMED" },
+        });
+        await getPrisma().reservation.update({
+            where: { id: reservation.id },
+            data: { status: "CONFIRMED", holdExpiresAt: null },
+        });
+        return reservation;
+    }
+
+    it("changes the stay keeping the previous rooms as history and asks to refund them (RF062, RN043)", async () => {
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        const newStay = {
+            checkIn: stay.checkIn,
+            checkOut: addDays(stay.checkOut, 1),
+        };
+
+        const { reservation: changed, change } =
+            await reservationService.changeReservation(
+                customer,
+                reservation.id,
+                {
+                    ...newStay,
+                    roomIds: [standardRoom.id, suiteRoom.id],
+                    guests: [
+                        buildGuest({ roomId: standardRoom.id }),
+                        buildGuest({ roomId: suiteRoom.id }),
+                    ],
+                },
+            );
+
+        expect(changed).toMatchObject({
+            id: reservation.id,
+            code: reservation.code,
+            status: "PENDING_PAYMENT",
+            ...newStay,
+        });
+        expect(change.type).toBe("STAY");
+        expect(change.refunds).toEqual([
+            {
+                reservationRoomId: reservation.rooms[0].id,
+                amount: reservation.rooms[0].totalPrice,
+            },
+        ]);
+        const stored = await getPrisma().reservationRoom.findMany({
+            where: { reservationId: reservation.id },
+            include: { nights: true },
+            orderBy: { createdAt: "asc" },
+        });
+        expect(stored).toHaveLength(3);
+        expect(stored[0]).toMatchObject({
+            id: reservation.rooms[0].id,
+            status: "CANCELLED",
+            cancellationReason: "Alteração da reserva.",
+            cancelledByUserId: customer.id,
+        });
+        expect(stored[0].nights).toHaveLength(2);
+        const newRooms = stored.filter(({ status }) => status !== "CANCELLED");
+        expect(newRooms).toHaveLength(2);
+        newRooms.forEach((room) => {
+            expect(room.status).toBe("PENDING_PAYMENT");
+            expect(room.nights).toHaveLength(3);
+        });
+        const activeTotal = newRooms[0].totalPrice
+            .plus(newRooms[1].totalPrice)
+            .toFixed(2);
+        expect(changed.totals.totalAmount).toBe(activeTotal);
+        expect(changed.totals.totalAmount).not.toBe(
+            reservation.totals.totalAmount,
+        );
+    });
+
+    it("refuses with 409 a stay that conflicts with another reservation and keeps the original (RN037)", async () => {
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        const other = await createUser({ role: USER_ROLES.CUSTOMER });
+        const otherHold = await reservationHoldService.createHold(other, {
+            roomIds: [suiteRoom.id],
+            ...stay,
+        });
+        await reservationService.createReservation(other, {
+            holdId: otherHold.holdId,
+            guests: [buildGuest({ roomId: suiteRoom.id })],
+        });
+
+        await expect(
+            reservationService.changeReservation(customer, reservation.id, {
+                ...stay,
+                roomIds: [suiteRoom.id],
+                guests: [buildGuest({ roomId: suiteRoom.id })],
+            }),
+        ).rejects.toMatchObject({ code: ERROR_CODES.ROOM_NOT_AVAILABLE });
+        const stored = await getPrisma().reservation.findUnique({
+            where: { id: reservation.id },
+            include: { rooms: true },
+        });
+        expect(stored.status).toBe("CONFIRMED");
+        expect(stored.rooms.map(({ status }) => status)).toEqual(["CONFIRMED"]);
+    });
+
+    it("refuses with 409 RESERVATION_CANNOT_BE_CHANGED less than 24 hours before check-in (RN041)", async () => {
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        const today = getCalendarDateInTimeZone(new Date(), BUSINESS_TIME_ZONE);
+        await getPrisma().reservation.update({
+            where: { id: reservation.id },
+            data: {
+                checkIn: calendarDateToDate(today),
+                checkOut: calendarDateToDate(addDays(today, 1)),
+            },
+        });
+
+        await expect(
+            reservationService.changeReservation(customer, reservation.id, {
+                guests: [buildGuest({ roomId: standardRoom.id })],
+            }),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_CANNOT_BE_CHANGED,
+        });
+    });
+
+    it("replaces only the guests, keeping the previous ones and the price (RF063, RN042)", async () => {
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        const newGuests = [
+            buildGuest({ roomId: standardRoom.id }),
+            buildGuest({ roomId: standardRoom.id }),
+        ];
+
+        const { reservation: changed, change } =
+            await reservationService.changeReservation(
+                customer,
+                reservation.id,
+                { guests: newGuests },
+            );
+
+        expect(change).toEqual({ type: "GUESTS", refunds: [] });
+        expect(changed.status).toBe("CONFIRMED");
+        expect(changed.totals).toEqual(reservation.totals);
+        expect(
+            changed.rooms[0].guests.map(({ fullName }) => fullName).sort(),
+        ).toEqual(newGuests.map(({ fullName }) => fullName).sort());
+        const storedGuests = await getPrisma().guest.findMany({
+            where: { reservationRoomId: reservation.rooms[0].id },
+        });
+        expect(storedGuests).toHaveLength(3);
+        expect(
+            storedGuests.filter(({ replacedAt }) => replacedAt !== null),
+        ).toHaveLength(1);
+    });
 });

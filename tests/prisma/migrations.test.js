@@ -617,6 +617,14 @@ describe("prisma migrations", () => {
         });
     });
 
+    describe("guest replacement (doc 25 §15)", () => {
+        it("adds the nullable replacement date to guest", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `guest` ADD COLUMN `replaced_at` DATETIME(3) NULL;",
+            );
+        });
+    });
+
     describe("notifications (doc 25 §21)", () => {
         it("stores an in-app notification with JSON metadata and a read flag", () => {
             const body = readTableBody("notification");

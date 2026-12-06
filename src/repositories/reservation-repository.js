@@ -48,6 +48,7 @@ export const RESERVATION_FIELDS = Object.freeze({
                 orderBy: { stayDate: "asc" },
             },
             guests: {
+                where: { replacedAt: null },
                 select: { id: true, fullName: true, birthDate: true },
                 orderBy: { createdAt: "asc" },
             },
@@ -113,6 +114,29 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
                             },
                         },
                     },
+                },
+            },
+        },
+        orderBy: { roomNumberSnapshot: "asc" },
+    },
+});
+
+const RESERVATION_CHANGE_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    status: true,
+    checkIn: true,
+    rooms: {
+        select: {
+            id: true,
+            roomId: true,
+            roomNumberSnapshot: true,
+            status: true,
+            totalPrice: true,
+            room: {
+                select: {
+                    roomType: { select: { maxGuests: true } },
+                    unit: { select: { id: true, checkInTime: true } },
                 },
             },
         },
@@ -228,6 +252,55 @@ export function createReservationRepository(getClient = getPrisma) {
                 },
             });
             return count > 0;
+        },
+
+        findForChange(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_CHANGE_FIELDS,
+            });
+        },
+
+        async cancelRoomsForChange(
+            { reservationRoomIds, cancelledAt, reason, cancelledByUserId },
+            client = getClient(),
+        ) {
+            const { count } = await client.reservationRoom.updateMany({
+                where: {
+                    id: { in: reservationRoomIds },
+                    status: { in: CANCELLABLE_ROOM_STATUSES },
+                },
+                data: {
+                    status: RESERVATION_ROOM_STATUSES.CANCELLED,
+                    cancelledAt,
+                    cancellationReason: reason,
+                    cancelledByUserId,
+                },
+            });
+            return count;
+        },
+
+        applyStayChange(id, data, client = getClient()) {
+            return client.reservation.update({
+                where: { id },
+                data,
+                select: { id: true, status: true },
+            });
+        },
+
+        async replaceGuests(
+            { reservationRoomIds, guests, replacedAt },
+            client = getClient(),
+        ) {
+            await client.guest.updateMany({
+                where: {
+                    reservationRoomId: { in: reservationRoomIds },
+                    replacedAt: null,
+                },
+                data: { replacedAt },
+            });
+            const { count } = await client.guest.createMany({ data: guests });
+            return count;
         },
 
         updateStatus(id, status, client = getClient()) {

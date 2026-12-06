@@ -688,8 +688,11 @@ GUEST
 - full_name
 - cpf
 - birth_date
+- replaced_at nullable
 - created_at
 ```
+
+`replaced_at` marca o hóspede substituído numa alteração só de hóspedes (RN042): a linha fica como histórico e as leituras usam apenas os hóspedes com `replaced_at` nulo.
 
 Regras:
 - CPF obrigatório;
