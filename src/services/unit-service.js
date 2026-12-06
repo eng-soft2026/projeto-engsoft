@@ -1,5 +1,5 @@
 import { SYSTEM_SETTING_KEYS } from "../constants/system-settings.js";
-import { PLATFORM_MAX_OVERBOOKING_PERCENT } from "../constants/unit.js";
+import { resolveMaxOverbookingPercent as parseMaxOverbookingPercent } from "../modules/units/overbooking-limit.js";
 import { DEFAULT_PAGE_SIZE } from "../constants/pagination.js";
 import { ERROR_CODES, NotFoundError, ValidationError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
@@ -108,11 +108,7 @@ export function createUnitService({
         const setting = await systemSettingRepository.findByKey(
             SYSTEM_SETTING_KEYS.MAX_OVERBOOKING_PERCENT,
         );
-        const configured = Number.parseInt(setting?.value, 10);
-        if (Number.isNaN(configured)) {
-            return PLATFORM_MAX_OVERBOOKING_PERCENT;
-        }
-        return Math.min(configured, PLATFORM_MAX_OVERBOOKING_PERCENT);
+        return parseMaxOverbookingPercent(setting);
     }
 
     async function assertOverbookingWithinLimit(percentage) {

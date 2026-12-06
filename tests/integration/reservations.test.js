@@ -121,6 +121,28 @@ describe("reservation creation against MySQL and Redis", () => {
         expect(await getPrisma().guest.count()).toBe(0);
     });
 
+    it("stops selling when blocked rooms keep guests over the commercial capacity (RN050, DT006)", async () => {
+        const first = await holdRooms([standardRoom.id]);
+        await reservationService.createReservation(customer, buildInput(first));
+        await getPrisma().roomBlock.create({
+            data: {
+                roomId: standardRoom.id,
+                startAt: calendarDateToDate(stay.checkIn),
+                endAt: calendarDateToDate(stay.checkOut),
+                reason: "Manutenção",
+                createdByUserId: owner.id,
+            },
+        });
+        const second = await holdRooms([suiteRoom.id]);
+
+        await expect(
+            reservationService.createReservation(customer, buildInput(second)),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+        });
+        expect(await getPrisma().reservation.count()).toBe(1);
+    });
+
     it("books a hold once when two requests race with it", async () => {
         const hold = await holdRooms([standardRoom.id]);
         const input = buildInput(hold);

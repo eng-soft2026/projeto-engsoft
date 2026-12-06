@@ -11,6 +11,7 @@ import { createHotelManagerRepository } from "../../src/repositories/hotel-manag
 import { createHotelPolicyRepository } from "../../src/repositories/hotel-policy-repository.js";
 import { createHotelRepository } from "../../src/repositories/hotel-repository.js";
 import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-review-note-repository.js";
+import { createOverbookingRepository } from "../../src/repositories/overbooking-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
@@ -76,6 +77,7 @@ const search = createSearchRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
+const overbooking = createOverbookingRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -597,6 +599,19 @@ const QUERIES = [
             ),
     ],
     ["availability.lockRooms", () => availability.lockRooms([ID], prisma)],
+    ["overbooking.lockUnit", () => overbooking.lockUnit(ID, prisma)],
+    [
+        "overbooking.findUnitCapacity",
+        () => overbooking.findUnitCapacity(ID, STAY),
+    ],
+    [
+        "overbooking.findOccupyingStays",
+        () =>
+            overbooking.findOccupyingStays(ID, STAY, {
+                ...AVAILABILITY_OPTIONS,
+                excludeReservationId: ID,
+            }),
+    ],
     [
         "search.findCandidateUnits without filters or dates",
         () => search.findCandidateUnits({}, null),

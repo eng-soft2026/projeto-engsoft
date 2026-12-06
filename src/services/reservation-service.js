@@ -30,6 +30,7 @@ import {
 import { assignGuestsToRooms } from "../modules/reservations/guest-rules.js";
 import { generateReservationCode } from "../modules/reservations/reservation-code.js";
 import {
+    buildOverbookingLimitReachedEvent,
     buildRefundRequestedEvent,
     buildReservationChangedEvent,
     buildReservationCreatedEvent,
@@ -43,6 +44,7 @@ import {
     reservationRepository as defaultReservationRepository,
 } from "../repositories/reservation-repository.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
+import { overbookingService as defaultOverbookingService } from "./overbooking-service.js";
 import { pricingService as defaultPricingService } from "./pricing-service.js";
 import { reservationHoldService as defaultReservationHoldService } from "./reservation-hold-service.js";
 import {
@@ -253,6 +255,7 @@ export function createReservationService({
     hotelRepository = defaultHotelRepository,
     reservationHoldService = defaultReservationHoldService,
     availabilityService = defaultAvailabilityService,
+    overbookingService = defaultOverbookingService,
     pricingService = defaultPricingService,
     transactionRunner = defaultTransactionRunner,
     reservationEvents = noopReservationEventPublisher,
@@ -303,16 +306,36 @@ export function createReservationService({
         });
     }
 
+    async function publishOverbookingAlert(unitId, reservationId, nights) {
+        if (nights.length === 0) {
+            return;
+        }
+        await publishEvent(
+            buildOverbookingLimitReachedEvent({
+                unitId,
+                reservationId,
+                nights,
+                occurredAt: clock(),
+            }),
+        );
+    }
+
     async function insertReservation(user, hold, guests, client) {
         const range = {
             checkIn: calendarDateToDate(hold.checkIn),
             checkOut: calendarDateToDate(hold.checkOut),
         };
+        await overbookingService.lockUnit(hold.unitId, client);
         await availabilityService.assertRoomsAvailable(
             hold.roomIds,
             range,
             client,
         );
+        const { limitReachedNights } =
+            await overbookingService.assertWithinCommercialLimit(
+                { unitId: hold.unitId, range, roomIds: hold.roomIds },
+                client,
+            );
         const rooms = await loadBookingRooms(hold.roomIds, client);
         const now = clock();
         assertValidStay(hold, rooms[0].unit, now);
@@ -340,7 +363,7 @@ export function createReservationService({
         const guestsByRoomId = new Map(
             assignments.map((item) => [item.roomId, item.guests]),
         );
-        return reservationRepository.create(
+        const reservation = await reservationRepository.create(
             {
                 userId: user.id,
                 holdId: hold.holdId,
@@ -362,14 +385,16 @@ export function createReservationService({
             },
             client,
         );
+        return { reservation, limitReachedNights };
     }
 
     async function createWithRetry(user, hold, guests, attempt = 1) {
         try {
-            const reservation = await transactionRunner.run((client) =>
-                insertReservation(user, hold, guests, client),
-            );
-            return { reservation, isCreated: true };
+            const { reservation, limitReachedNights } =
+                await transactionRunner.run((client) =>
+                    insertReservation(user, hold, guests, client),
+                );
+            return { reservation, isCreated: true, limitReachedNights };
         } catch (error) {
             if (!isRecoverableCreateError(error)) {
                 throw error;
@@ -379,7 +404,11 @@ export function createReservationService({
                 hold.holdId,
             );
             if (existing) {
-                return { reservation: existing, isCreated: false };
+                return {
+                    reservation: existing,
+                    isCreated: false,
+                    limitReachedNights: [],
+                };
             }
             if (!isUniqueConstraintViolation(error) || attempt >= maxAttempts) {
                 throw error;
@@ -400,11 +429,8 @@ export function createReservationService({
             };
         }
         const hold = await reservationHoldService.getActiveHold(user, holdId);
-        const { reservation, isCreated } = await createWithRetry(
-            user,
-            hold,
-            guests,
-        );
+        const { reservation, isCreated, limitReachedNights } =
+            await createWithRetry(user, hold, guests);
         if (isCreated) {
             await publishEvent(
                 buildReservationCreatedEvent({
@@ -413,6 +439,11 @@ export function createReservationService({
                     code: reservation.code,
                     occurredAt: clock(),
                 }),
+            );
+            await publishOverbookingAlert(
+                hold.unitId,
+                reservation.id,
+                limitReachedNights,
             );
         }
         return { reservation: toPublicReservation(reservation), isCreated };
@@ -689,6 +720,16 @@ export function createReservationService({
         });
         const rooms = await loadBookingRooms(roomIds, client);
         assertSameUnit(rooms, activeRooms);
+        const { limitReachedNights } =
+            await overbookingService.assertWithinCommercialLimit(
+                {
+                    unitId: rooms[0].unit.id,
+                    range,
+                    roomIds,
+                    excludeReservationId: reservation.id,
+                },
+                client,
+            );
         assertValidStay(input, rooms[0].unit, now);
         const guestsByRoomId = buildGuestAssignments(
             input.guests,
@@ -740,6 +781,8 @@ export function createReservationService({
         return {
             reservationStatus: RESERVATION_STATUSES.PENDING_PAYMENT,
             refunds: listRefunds(activeRooms),
+            unitId: rooms[0].unit.id,
+            limitReachedNights,
         };
     }
 
@@ -767,11 +810,29 @@ export function createReservationService({
                 ),
             ),
         );
+        await publishOverbookingAlert(
+            change.unitId,
+            reservation.id,
+            change.limitReachedNights ?? [],
+        );
+    }
+
+    async function findReservationUnitId(reservationId) {
+        const reservation =
+            await reservationRepository.findForChange(reservationId);
+        return reservation?.rooms[0]?.room.unit.id ?? null;
     }
 
     async function applyChangeInTransaction(user, reservationId, input, now) {
         const changeType = resolveChangeType(input);
+        const unitId =
+            changeType === RESERVATION_CHANGE_TYPES.STAY
+                ? await findReservationUnitId(reservationId)
+                : null;
         return transactionRunner.run(async (client) => {
+            if (unitId) {
+                await overbookingService.lockUnit(unitId, client);
+            }
             const target = await loadChangeTarget(
                 user,
                 reservationId,
