@@ -25,6 +25,9 @@ test("pages and API routes carry the security headers", async ({
         );
     }
     await expect(
-        page.getByRole("heading", { level: 1, name: "Reserva de Hotéis" }),
+        page.getByRole("heading", {
+            level: 1,
+            name: "Encontre sua hospedagem",
+        }),
     ).toBeVisible();
 });

@@ -19,7 +19,7 @@ test("home search goes to the results with the query string", async ({
     page,
 }) => {
     await page.goto("/");
-    await page.getByLabel("Destino").fill("Gramado");
+    await page.getByLabel("Destino", { exact: true }).fill("Gramado");
     await page.getByRole("button", { name: "Pesquisar" }).click();
 
     await expect(page).toHaveURL(
