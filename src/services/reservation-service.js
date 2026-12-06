@@ -267,10 +267,6 @@ function buildRoomData(room, quote, guests) {
     };
 }
 
-function findReservationUnit(reservation) {
-    return reservation.rooms[0].room.unit;
-}
-
 function isRecoverableCreateError(error) {
     return (
         isUniqueConstraintViolation(error) ||
