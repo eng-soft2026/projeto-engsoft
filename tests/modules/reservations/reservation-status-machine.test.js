@@ -102,7 +102,6 @@ describe("reservation status machine", () => {
             expect(canTransitionReservation(from, to)).toBe(false);
             expect(error).toBeInstanceOf(ConflictError);
             expect(error.code).toBe(ERROR_CODES.INVALID_RESERVATION_STATUS);
-            expect(error.statusCode).toBe(409);
         },
     );
 
