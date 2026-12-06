@@ -3,6 +3,8 @@ export const SEARCH_CACHE_TTL_SECONDS = 300;
 
 export const MAX_RECENT_SEARCHES = 10;
 export const MAX_SEARCH_DESTINATION_LENGTH = 200;
+export const MAX_SEARCH_TEXT_LENGTH = 150;
+export const MAX_SEARCH_ROOMS = 20;
 
 export const SEARCH_FILTER_KEYS = Object.freeze([
     "q",

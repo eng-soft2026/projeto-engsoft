@@ -11,6 +11,8 @@ import {
     MAX_SEARCH_AMENITIES,
     MAX_SEARCH_RADIUS_KM,
     MAX_SEARCH_RATING,
+    MAX_SEARCH_ROOMS,
+    MAX_SEARCH_TEXT_LENGTH,
     MIN_SEARCH_RADIUS_KM,
     MIN_SEARCH_RATING,
     SEARCH_SORTS,
@@ -19,9 +21,6 @@ import { BRAZILIAN_STATES } from "../constants/unit.js";
 import { isValidCalendarDate } from "../utils/calendar-date.js";
 import { compareAmounts } from "../utils/money.js";
 import { createPositiveDecimalSchema } from "./decimal-schemas.js";
-
-export const MAX_SEARCH_ROOMS = 20;
-const MAX_SEARCH_TEXT_LENGTH = 150;
 
 function emptyToUndefined(value) {
     if (typeof value !== "string") {

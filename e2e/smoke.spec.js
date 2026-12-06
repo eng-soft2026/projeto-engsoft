@@ -7,9 +7,24 @@ test("home page loads", async ({ page }) => {
     await page.goto("/");
 
     await expect(
-        page.getByRole("heading", { level: 1, name: "Reserva de Hotéis" }),
+        page.getByRole("heading", {
+            level: 1,
+            name: "Encontre sua hospedagem",
+        }),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Entrar" })).toBeVisible();
+});
+
+test("home search goes to the results with the query string", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await page.getByLabel("Destino").fill("Gramado");
+    await page.getByRole("button", { name: "Pesquisar" }).click();
+
+    await expect(page).toHaveURL(
+        /\/search\?q=Gramado&adults=2&children=0&rooms=1$/,
+    );
 });
 
 test("failed login shows the error message", async ({ page }) => {
