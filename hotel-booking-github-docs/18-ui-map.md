@@ -8,7 +8,7 @@
 - Pesquisa
 - Resultados (`/search`: painel de filtros RF034-041 ao lado no desktop e em drawer no mobile, aplicado por botão e voltando à página 1; chips dos filtros ativos e "Limpar filtros", que mantém destino, datas e hóspedes; comodidades do painel = globais ativas; distância pela localização do navegador, arredondada a 3 casas, com raio de 5 a 100 km; preço só com datas; nova pesquisa mantém os filtros; seletor "Ordenar por" RF042-046, padrão relevância, ordenações por preço desabilitadas sem datas, distância pela origem da URL ou pela localização do navegador, com mensagem se negada)
 - Mapa (em `/search`, alternância Lista/Mapa em estado local, padrão lista; marcadores só dos resultados da página atual com coordenadas, os demais ficam só na lista com aviso; clique no marcador abre mini-card com foto, nome, nota, preço por noite e link; tiles e atribuição OpenStreetMap, RF047-048)
-- Página do hotel
+- Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida e cards das unidades com link para `/units/[id]`)
 - Página da unidade
 - Página do quarto
 - Login
