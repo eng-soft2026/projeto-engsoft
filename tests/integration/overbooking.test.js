@@ -242,12 +242,14 @@ describe("overbooking limits against MySQL and Redis (RN046-RN051, DT006)", () =
     it("refuses a unit overbooking ceiling above 10% (RN047, RN127)", async () => {
         const hotel = await createDraftHotel(owner);
 
+        expect(() => buildUnitInput({ overbookingPercentage: 11 })).toThrow(
+            expect.objectContaining({ code: "VALIDATION_ERROR" }),
+        );
         await expect(
-            unitService.createUnit(
-                owner,
-                hotel.id,
-                buildUnitInput({ overbookingPercentage: 11 }),
-            ),
+            unitService.createUnit(owner, hotel.id, {
+                ...buildUnitInput(),
+                overbookingPercentage: 11,
+            }),
         ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
         expect(
             await getPrisma().hotelUnit.count({ where: { hotelId: hotel.id } }),
