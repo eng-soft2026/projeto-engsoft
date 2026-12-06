@@ -691,6 +691,8 @@ Regras:
 - registro novo a cada reserva;
 - criança: até 12 anos;
 - bebê é tratado como criança.
+- cada quarto da reserva tem ao menos um hóspede e no máximo `max_guests` do tipo, contando crianças (RN017); não se exige adulto por quarto;
+- o mesmo CPF não se repete numa reserva; nascimento até hoje e idade até 120 anos no check-in.
 
 Tipos: `full_name VARCHAR(150)`, `cpf CHAR(11)` só dígitos (`CHECK cpf REGEXP '^[0-9]{11}$'`, validado por dígitos verificadores no service), `birth_date DATE`. CPF não é único: o mesmo hóspede aparece em várias reservas. Criança/bebê é derivado de `birth_date` na data do check-in, sem coluna própria.
 

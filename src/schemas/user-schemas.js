@@ -3,9 +3,7 @@ import {
     SELF_REGISTRATION_ROLES,
     USER_ROLES,
 } from "../constants/user-roles.js";
-import { ERROR_CODES } from "../lib/errors.js";
-import { isValidCpf, normalizeCpf } from "../utils/cpf.js";
-import { emailSchema } from "./common-schemas.js";
+import { cpfSchema, emailSchema } from "./common-schemas.js";
 
 const NAME_MIN_LENGTH = 2;
 const NAME_MAX_LENGTH = 150;
@@ -48,15 +46,6 @@ const nameSchema = z
     .max(NAME_MAX_LENGTH, {
         error: `O nome deve ter no máximo ${NAME_MAX_LENGTH} caracteres.`,
     });
-
-const cpfSchema = z
-    .string({ error: "Informe o CPF." })
-    .trim()
-    .refine(isValidCpf, {
-        error: "CPF inválido.",
-        params: { errorCode: ERROR_CODES.INVALID_CPF },
-    })
-    .transform(normalizeCpf);
 
 const passwordSchema = z
     .string({ error: "Informe a senha." })
