@@ -96,6 +96,9 @@ export const ERROR_MESSAGES = Object.freeze({
         "Esta avaliação já tem uma resposta do hotel.",
     [ERROR_CODES.REVIEW_REPORT_ALREADY_EXISTS]:
         "Você já denunciou esta avaliação.",
+    [ERROR_CODES.REVIEW_REPORT_NOT_FOUND]: "Denúncia não encontrada.",
+    [ERROR_CODES.REVIEW_REPORT_ALREADY_RESOLVED]:
+        "Esta denúncia já foi resolvida.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

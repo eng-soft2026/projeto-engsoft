@@ -801,6 +801,7 @@ const QUERIES = [
                 ],
             }),
     ],
+    ["reviews.hide", () => reviews.hide(ID)],
     ["reviews.summarizeByHotel", () => reviews.summarizeByHotel(ID)],
     ["reviews.listScoresByUnits", () => reviews.listScoresByUnits([ID])],
     ["reviewMedia.findReviewAuthor", () => reviewMedia.findReviewAuthor(ID)],
@@ -869,6 +870,42 @@ const QUERIES = [
             }),
     ],
     [
+        "reviewReports.listForAdmin",
+        () =>
+            reviewReports.listForAdmin({
+                status: "PENDING",
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    [
+        "reviewReports.countForAdmin",
+        () => reviewReports.countForAdmin({ status: "ACCEPTED" }),
+    ],
+    [
+        "reviewReports.findAdminViewById",
+        () => reviewReports.findAdminViewById(ID),
+    ],
+    ["reviewReports.findById", () => reviewReports.findById(ID)],
+    [
+        "reviewReports.resolveIfPending",
+        () =>
+            reviewReports.resolveIfPending(ID, {
+                status: "REJECTED",
+                reviewedByUserId: ID,
+                reviewedAt: STAY.checkIn,
+            }),
+    ],
+    [
+        "reviewReports.resolvePendingByReview",
+        () =>
+            reviewReports.resolvePendingByReview(ID, {
+                status: "ACCEPTED",
+                reviewedByUserId: ID,
+                reviewedAt: STAY.checkIn,
+            }),
+    ],
+    [
         "reviewMedia.findUnique by Cloudinary public id",
         () =>
             mediaReferences.isPublicIdReferenced(
@@ -891,6 +928,10 @@ const QUERIES = [
     [
         "adminDashboard.groupHotelsByStatus",
         () => adminDashboard.groupHotelsByStatus(),
+    ],
+    [
+        "adminDashboard.countPendingReviewReports",
+        () => adminDashboard.countPendingReviewReports(),
     ],
     [
         "adminDashboard.listSoldNights",

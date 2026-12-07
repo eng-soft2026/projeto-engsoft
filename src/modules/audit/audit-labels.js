@@ -18,6 +18,7 @@ const AUDIT_ACTION_LABELS = Object.freeze({
     [AUDIT_ACTIONS.REQUEST_CHANGES]: "Solicitação de correções",
     [AUDIT_ACTIONS.UNBLOCK]: "Desbloqueio",
     [AUDIT_ACTIONS.HIDE_REVIEW]: "Ocultação de avaliação",
+    [AUDIT_ACTIONS.REJECT_REPORT]: "Rejeição de denúncia",
     [AUDIT_ACTIONS.RELOCATE]: "Realocação",
     [AUDIT_ACTIONS.DEACTIVATE]: "Desativação",
     [AUDIT_ACTIONS.REACTIVATE]: "Reativação",
@@ -27,6 +28,7 @@ const AUDIT_ENTITY_LABELS = Object.freeze({
     [AUDIT_ENTITY_TYPES.HOTEL]: "Hotel",
     [AUDIT_ENTITY_TYPES.USER]: "Usuário",
     [AUDIT_ENTITY_TYPES.RESERVATION]: "Reserva",
+    [AUDIT_ENTITY_TYPES.REVIEW_REPORT]: "Denúncia de avaliação",
 });
 
 const AUDIT_RESULT_LABELS = Object.freeze({

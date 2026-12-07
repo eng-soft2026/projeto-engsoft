@@ -6,6 +6,8 @@ import { ERROR_CODES } from "../../src/lib/errors.js";
 import { getPrisma } from "../../src/lib/prisma.js";
 import { presentAggregateRating } from "../../src/modules/reviews/review-rating.js";
 import { reviewRepository } from "../../src/repositories/review-repository.js";
+import { adminDashboardService } from "../../src/services/admin-dashboard-service.js";
+import { adminReviewReportService } from "../../src/services/admin-review-report-service.js";
 import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import { reservationService } from "../../src/services/reservation-service.js";
@@ -27,6 +29,7 @@ import {
 } from "../helpers/factories/review-factory.js";
 import { resetDatabase, seedBaseData } from "./helpers/database.js";
 import {
+    createAdmin,
     createHotelWithUnit,
     createManager,
     createRoom,
@@ -351,5 +354,84 @@ describe("reviews against MySQL", () => {
                 select: { isHidden: true },
             }),
         ).toEqual({ isHidden: false });
+    });
+
+    it("hides an accepted review from the ratings and keeps a rejected one (RN108)", async () => {
+        const [first, second] = await bookStay(
+            customer,
+            rooms.map((room) => room.id),
+            "COMPLETED",
+        );
+        const { review: kept } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id, overallScore: 5 }),
+        );
+        const { review: hidden } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: second.id, overallScore: 1 }),
+        );
+        const { report: keptReport } = await reviewReportService.reportReview(
+            owner,
+            kept.id,
+            buildReviewReportInput(),
+        );
+        const { report: hiddenReport } = await reviewReportService.reportReview(
+            owner,
+            hidden.id,
+            buildReviewReportInput(),
+        );
+        const admin = await createAdmin();
+        expect(
+            (await adminDashboardService.getDashboard()).reviewReports,
+        ).toEqual({ pending: 2 });
+
+        await adminReviewReportService.rejectReport(admin, keptReport.id, {
+            reason: "Crítica legítima.",
+        });
+        const { report } = await adminReviewReportService.acceptReport(
+            admin,
+            hiddenReport.id,
+            { reason: "Conteúdo ofensivo." },
+        );
+
+        expect(report).toMatchObject({
+            status: "ACCEPTED",
+            reviewedByUserId: admin.id,
+            review: { id: hidden.id, isHidden: true },
+        });
+        await expect(
+            adminReviewReportService.rejectReport(admin, hiddenReport.id, {
+                reason: "Outra decisão.",
+            }),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.REVIEW_REPORT_ALREADY_RESOLVED,
+        });
+        expect(
+            presentAggregateRating(
+                await reviewRepository.summarizeByHotel(hotel.id),
+            ),
+        ).toEqual({ average: 5, count: 1 });
+        const pending = await adminReviewReportService.listReports(admin);
+        expect(pending.total).toBe(0);
+        expect(
+            await getPrisma().auditLog.findMany({
+                where: { entityType: "REVIEW_REPORT" },
+                select: { action: true, entityId: true, reason: true },
+                orderBy: { createdAt: "asc" },
+            }),
+        ).toEqual(
+            expect.arrayContaining([
+                {
+                    action: "REJECT_REPORT",
+                    entityId: keptReport.id,
+                    reason: "Crítica legítima.",
+                },
+                {
+                    action: "HIDE_REVIEW",
+                    entityId: hiddenReport.id,
+                    reason: "Conteúdo ofensivo.",
+                },
+            ]),
+        );
     });
 });

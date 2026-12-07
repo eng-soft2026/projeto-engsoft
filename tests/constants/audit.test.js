@@ -23,6 +23,7 @@ const SPEC_ACTIONS = [
     "REQUEST_CHANGES",
     "UNBLOCK",
     "HIDE_REVIEW",
+    "REJECT_REPORT",
     "RELOCATE",
     "DEACTIVATE",
     "REACTIVATE",
@@ -53,6 +54,10 @@ describe("AUDIT_ENTITY_TYPES", () => {
 
     it("includes the user", () => {
         expect(AUDIT_ENTITY_TYPES.USER).toBe("USER");
+    });
+
+    it("includes the review report", () => {
+        expect(AUDIT_ENTITY_TYPES.REVIEW_REPORT).toBe("REVIEW_REPORT");
     });
 
     it("is frozen", () => {

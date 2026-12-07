@@ -37,6 +37,7 @@ function createRepository(overrides = {}) {
                 buildGroup("status", "UNDER_REVIEW", 3),
                 buildGroup("status", "PUBLISHED", 5),
             ]),
+        countPendingReviewReports: vi.fn().mockResolvedValue(6),
         listSoldNights: vi.fn().mockResolvedValue([]),
         findUnitCapacities: vi.fn().mockResolvedValue([]),
         ...overrides,
@@ -64,7 +65,7 @@ describe("AdminDashboardService.getDashboard", () => {
                 newManagers: 2,
             },
             hotels: { underReview: 3, published: 5, blocked: 0 },
-            reviewReports: { pending: 0 },
+            reviewReports: { pending: 6 },
             overbooking: {
                 period: { from: "2026-12-06", to: "2027-01-05" },
                 alerts: [],
