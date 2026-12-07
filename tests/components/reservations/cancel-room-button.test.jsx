@@ -144,7 +144,7 @@ describe("CancelRoomButton", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("shows the server error", async () => {
+    it("shows the server error and reloads the server state", async () => {
         apiFetch.mockRejectedValue(
             new ApiError({
                 status: 409,
@@ -164,6 +164,39 @@ describe("CancelRoomButton", () => {
                 "Esta reserva não pode mais ser cancelada.",
             );
         });
-        expect(router.refresh).not.toHaveBeenCalled();
+        expect(router.refresh).toHaveBeenCalled();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("uses the given description", async () => {
+        const { user } = renderWithUser(
+            <CancelRoomButton
+                reservationId="reservation-1"
+                room={ROOM}
+                description="O cliente receberá o reembolso integral."
+            />,
+        );
+
+        const dialog = await openDialog(user);
+
+        expect(dialog).toHaveTextContent(
+            "O cliente receberá o reembolso integral.",
+        );
+    });
+
+    it("cannot be opened when disabled", async () => {
+        const { user } = renderWithUser(
+            <CancelRoomButton
+                reservationId="reservation-1"
+                room={ROOM}
+                preview={REFUNDABLE}
+                isDisabled
+            />,
+        );
+
+        const button = screen.getByRole("button", { name: "Cancelar quarto" });
+        expect(button).toBeDisabled();
+        await user.click(button);
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 });

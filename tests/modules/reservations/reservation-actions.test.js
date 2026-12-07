@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
     canCancelRoom,
     canChangeReservation,
+    canCompleteReservation,
+    canManagerCancelRoom,
+    canMarkNoShow,
     getRefundPreview,
+    hasStayOutcomeStatus,
+    isWithinManagerDeadline,
     listStayChangeRefunds,
     resolveCheckInAt,
+    resolveCheckOutAt,
     toChangeRooms,
 } from "../../../src/modules/reservations/reservation-actions.js";
 
@@ -38,6 +44,8 @@ function buildReservation(overrides) {
         status: "CONFIRMED",
         cancellationPolicy: POLICY,
         rooms: [buildRoom({})],
+        checkOut: "2026-12-12",
+        unit: { checkInTime: "14:00", checkOutTime: "12:00" },
         ...overrides,
     };
 }
@@ -198,5 +206,103 @@ describe("toChangeRooms", () => {
                 guests: [{ fullName: "Ana Souza", birthDate: "1990-01-01" }],
             },
         ]);
+    });
+});
+
+describe("canManagerCancelRoom (RN040)", () => {
+    it.each([
+        ["47h59", 47 * 60 + 59, false],
+        ["48h00", 48 * 60, true],
+        ["48h01", 48 * 60 + 1, true],
+    ])(
+        "allows the manager at %s before check-in: %s",
+        (_, minutes, allowed) => {
+            const now = minutesBeforeCheckIn(minutes);
+
+            expect(isWithinManagerDeadline(CHECK_IN_AT, now)).toBe(allowed);
+            expect(
+                canManagerCancelRoom(buildReservation(), buildRoom({}), now),
+            ).toBe(allowed);
+        },
+    );
+
+    it("refuses a cancelled room or a missing policy", () => {
+        const now = minutesBeforeCheckIn(72 * 60);
+
+        expect(
+            canManagerCancelRoom(
+                buildReservation(),
+                buildRoom({ status: "CANCELLED" }),
+                now,
+            ),
+        ).toBe(false);
+        expect(
+            canManagerCancelRoom(
+                buildReservation({ cancellationPolicy: null }),
+                buildRoom({}),
+                now,
+            ),
+        ).toBe(false);
+    });
+});
+
+describe("stay outcomes (no-show, complete)", () => {
+    const CHECK_OUT_AT = new Date("2026-12-12T15:00:00.000Z");
+
+    it("resolves the check-out instant in the business time zone", () => {
+        expect(resolveCheckOutAt(buildReservation())).toEqual(CHECK_OUT_AT);
+        expect(resolveCheckOutAt(buildReservation({ unit: null }))).toBeNull();
+    });
+
+    it("needs a confirmed reservation whose remaining rooms are confirmed", () => {
+        expect(hasStayOutcomeStatus(buildReservation())).toBe(true);
+        expect(
+            hasStayOutcomeStatus(
+                buildReservation({
+                    status: "PARTIALLY_CANCELLED",
+                    rooms: [buildRoom({}), buildRoom({ status: "CANCELLED" })],
+                }),
+            ),
+        ).toBe(true);
+        expect(
+            hasStayOutcomeStatus(
+                buildReservation({ status: "PENDING_PAYMENT" }),
+            ),
+        ).toBe(false);
+        expect(
+            hasStayOutcomeStatus(
+                buildReservation({
+                    rooms: [buildRoom({ status: "PENDING_PAYMENT" })],
+                }),
+            ),
+        ).toBe(false);
+        expect(
+            hasStayOutcomeStatus(
+                buildReservation({
+                    rooms: [buildRoom({ status: "CANCELLED" })],
+                }),
+            ),
+        ).toBe(false);
+    });
+
+    it("enables the no-show from the check-in time", () => {
+        const reservation = buildReservation();
+
+        expect(canMarkNoShow(reservation, minutesBeforeCheckIn(1))).toBe(false);
+        expect(canMarkNoShow(reservation, CHECK_IN_AT)).toBe(true);
+    });
+
+    it("enables completion from the check-out time", () => {
+        const reservation = buildReservation();
+        const justBefore = new Date(CHECK_OUT_AT.getTime() - 60 * 1000);
+
+        expect(canCompleteReservation(reservation, justBefore)).toBe(false);
+        expect(canCompleteReservation(reservation, CHECK_OUT_AT)).toBe(true);
+        expect(
+            canCompleteReservation(
+                buildReservation({ status: "COMPLETED" }),
+                CHECK_OUT_AT,
+            ),
+        ).toBe(false);
     });
 });

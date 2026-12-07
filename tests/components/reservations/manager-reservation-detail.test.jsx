@@ -1,7 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RESERVATION_STATUSES } from "../../../src/constants/reservation-statuses.js";
-import { ManagerReservationDetail } from "../../../src/modules/reservations/components/manager-reservation-detail.jsx";
+import {
+    ManagerReservationDetail,
+    describeManagerCancellation,
+} from "../../../src/modules/reservations/components/manager-reservation-detail.jsx";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const NOW = new Date("2026-12-06T15:00:00.000Z");
 
@@ -163,5 +169,106 @@ describe("ManagerReservationDetail", () => {
         );
 
         expect(screen.getAllByText("Pagamento expirado")).toHaveLength(2);
+    });
+
+    it("lets the manager cancel an active room up to 48 hours before check-in (RN040)", () => {
+        render(
+            <ManagerReservationDetail reservation={buildDetail()} now={NOW} />,
+        );
+
+        const buttons = screen.getAllByRole("button", {
+            name: "Cancelar quarto",
+        });
+        expect(buttons).toHaveLength(1);
+        expect(buttons[0]).toBeEnabled();
+        expect(
+            screen.queryByText(/só pode cancelar até 48 horas/),
+        ).not.toBeInTheDocument();
+    });
+
+    it("disables the cancellation inside the 48-hour window", () => {
+        render(
+            <ManagerReservationDetail
+                reservation={buildDetail()}
+                now={new Date("2026-12-08T17:00:01.000Z")}
+            />,
+        );
+
+        expect(
+            screen.getByRole("button", { name: "Cancelar quarto" }),
+        ).toBeDisabled();
+        expect(
+            screen.getByText(
+                "O gestor só pode cancelar até 48 horas antes do check-in.",
+            ),
+        ).toBeInTheDocument();
+    });
+
+    it("enables no-show after check-in and completion after check-out", () => {
+        const { rerender } = render(
+            <ManagerReservationDetail reservation={buildDetail()} now={NOW} />,
+        );
+
+        expect(
+            screen.getByRole("button", { name: "Registrar no-show" }),
+        ).toBeDisabled();
+        expect(
+            screen.getByRole("button", { name: "Concluir estadia" }),
+        ).toBeDisabled();
+
+        rerender(
+            <ManagerReservationDetail
+                reservation={buildDetail()}
+                now={new Date("2026-12-10T17:00:00.000Z")}
+            />,
+        );
+        expect(
+            screen.getByRole("button", { name: "Registrar no-show" }),
+        ).toBeEnabled();
+        expect(
+            screen.getByRole("button", { name: "Concluir estadia" }),
+        ).toBeDisabled();
+
+        rerender(
+            <ManagerReservationDetail
+                reservation={buildDetail()}
+                now={new Date("2026-12-12T15:00:00.000Z")}
+            />,
+        );
+        expect(
+            screen.getByRole("button", { name: "Concluir estadia" }),
+        ).toBeEnabled();
+    });
+
+    it("hides the actions of a finished reservation", () => {
+        render(
+            <ManagerReservationDetail
+                reservation={buildDetail({
+                    status: RESERVATION_STATUSES.COMPLETED,
+                    rooms: [buildRoom({ status: "COMPLETED" })],
+                })}
+                now={NOW}
+            />,
+        );
+
+        expect(
+            screen.queryByRole("button", { name: "Cancelar quarto" }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Registrar no-show" }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("describes the refund of the manager cancellation", () => {
+        expect(describeManagerCancellation(buildRoom())).toBe(
+            "O cliente receberá o reembolso integral de R$ 1.320,00.",
+        );
+        expect(
+            describeManagerCancellation(
+                buildRoom({ status: "PENDING_PAYMENT" }),
+            ),
+        ).toBe(
+            "Este quarto ainda não foi pago, então não há valor a reembolsar.",
+        );
     });
 });
