@@ -470,6 +470,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only the customer who owns the hold may turn it into a reservation; others get 409 HOLD_EXPIRED.",
         },
         {
+            path: "/api/reviews",
+            method: "POST",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Only the customer who owns the reservation may review its completed room; others get 404 RESERVATION_ROOM_NOT_FOUND.",
+        },
+        {
             path: "/api/reservations/:id",
             method: "GET",
             access: "roles",

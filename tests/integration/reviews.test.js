@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { HOTEL_STATUSES } from "../../src/constants/hotel-statuses.js";
+import { BUSINESS_TIME_ZONE } from "../../src/constants/time-zone.js";
+import { USER_ROLES } from "../../src/constants/user-roles.js";
+import { ERROR_CODES } from "../../src/lib/errors.js";
+import { getPrisma } from "../../src/lib/prisma.js";
+import { presentAggregateRating } from "../../src/modules/reviews/review-rating.js";
+import { reviewRepository } from "../../src/repositories/review-repository.js";
+import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
+import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
+import { reservationService } from "../../src/services/reservation-service.js";
+import { reviewService } from "../../src/services/review-service.js";
+import {
+    calendarDateToDate,
+    dateToCalendarDate,
+    getCalendarDateInTimeZone,
+} from "../../src/utils/calendar-date.js";
+import { buildGuest } from "../helpers/factories/guest-factory.js";
+import { buildReviewInput } from "../helpers/factories/review-factory.js";
+import { resetDatabase, seedBaseData } from "./helpers/database.js";
+import {
+    createHotelWithUnit,
+    createManager,
+    createRoom,
+    createRoomType,
+    createUser,
+} from "./helpers/fixtures.js";
+import { flushRedis } from "./helpers/redis.js";
+
+function addDays(calendarDate, days) {
+    const date = calendarDateToDate(calendarDate);
+    date.setUTCDate(date.getUTCDate() + days);
+    return dateToCalendarDate(date);
+}
+
+async function createPublishedHotelWithRooms(owner) {
+    const { hotel, unit } = await createHotelWithUnit(owner);
+    const roomType = await createRoomType(owner, hotel.id, {
+        name: "Standard",
+        maxGuests: 2,
+    });
+    const first = await createRoom(owner, unit.id, roomType.id, {
+        number: "101",
+    });
+    const second = await createRoom(owner, unit.id, roomType.id, {
+        number: "102",
+    });
+    await getPrisma().hotel.update({
+        where: { id: hotel.id },
+        data: { status: HOTEL_STATUSES.PUBLISHED },
+    });
+    return { hotel, rooms: [first, second] };
+}
+
+async function bookStay(customer, roomIds, roomStatus) {
+    const today = getCalendarDateInTimeZone(new Date(), BUSINESS_TIME_ZONE);
+    const hold = await reservationHoldService.createHold(customer, {
+        roomIds,
+        checkIn: addDays(today, 10),
+        checkOut: addDays(today, 12),
+    });
+    const { reservation } = await reservationService.createReservation(
+        customer,
+        {
+            holdId: hold.holdId,
+            guests: roomIds.map((roomId) => buildGuest({ roomId })),
+        },
+    );
+    await getPrisma().reservationRoom.updateMany({
+        where: { reservationId: reservation.id },
+        data: { status: roomStatus },
+    });
+    await getPrisma().reservation.update({
+        where: { id: reservation.id },
+        data: { status: roomStatus, holdExpiresAt: null },
+    });
+    return getPrisma().reservationRoom.findMany({
+        where: { reservationId: reservation.id },
+        select: { id: true },
+        orderBy: { roomNumberSnapshot: "asc" },
+    });
+}
+
+describe("reviews against MySQL", () => {
+    let owner;
+    let customer;
+    let hotel;
+    let rooms;
+
+    beforeEach(async () => {
+        await resetDatabase();
+        await seedBaseData();
+        await flushRedis();
+        owner = await createManager();
+        customer = await createUser({ role: USER_ROLES.CUSTOMER });
+        ({ hotel, rooms } = await createPublishedHotelWithRooms(owner));
+    });
+
+    it("stores one review per completed room and updates the hotel average", async () => {
+        const [first, second] = await bookStay(
+            customer,
+            rooms.map((room) => room.id),
+            "COMPLETED",
+        );
+
+        const { review } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id, overallScore: 5 }),
+        );
+        await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: second.id, overallScore: 4 }),
+        );
+
+        expect(review.scores).toEqual(buildReviewInput().scores);
+        expect(await getPrisma().reviewScore.count()).toBe(10);
+        expect(
+            presentAggregateRating(
+                await reviewRepository.summarizeByHotel(hotel.id),
+            ),
+        ).toEqual({ average: 4.5, count: 2 });
+        const dashboard = await managerDashboardService.getDashboard(owner, {
+            hotelId: hotel.id,
+        });
+        expect(dashboard.reviews).toEqual({ average: 4.5, count: 2 });
+    });
+
+    it("refuses a second review and keeps the original (RN054)", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "COMPLETED");
+        await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id, overallScore: 2 }),
+        );
+
+        await expect(
+            reviewService.createReview(
+                customer,
+                buildReviewInput({
+                    reservationRoomId: first.id,
+                    overallScore: 5,
+                }),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REVIEW_ALREADY_EXISTS });
+        const stored = await getPrisma().review.findMany({
+            select: { overallScore: true },
+        });
+        expect(stored).toEqual([{ overallScore: 2 }]);
+    });
+
+    it("refuses a stay that is not completed", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "CONFIRMED");
+
+        await expect(
+            reviewService.createReview(
+                customer,
+                buildReviewInput({ reservationRoomId: first.id }),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REVIEW_NOT_ALLOWED });
+        expect(await getPrisma().review.count()).toBe(0);
+    });
+
+    it("hides the room of another customer with 404", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "COMPLETED");
+        const stranger = await createUser({ role: USER_ROLES.CUSTOMER });
+
+        await expect(
+            reviewService.createReview(
+                stranger,
+                buildReviewInput({ reservationRoomId: first.id }),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.RESERVATION_ROOM_NOT_FOUND,
+        });
+    });
+});

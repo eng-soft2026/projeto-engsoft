@@ -1,0 +1,43 @@
+import { z } from "zod";
+import {
+    REVIEW_COMMENT_MAX_LENGTH,
+    REVIEW_SCORE_MAX,
+    REVIEW_SCORE_MIN,
+} from "../constants/review.js";
+
+function createScoreSchema(label) {
+    const message = `A nota de ${label} deve ser um número inteiro de ${REVIEW_SCORE_MIN} a ${REVIEW_SCORE_MAX}.`;
+    return z
+        .int({ error: message })
+        .min(REVIEW_SCORE_MIN, { error: message })
+        .max(REVIEW_SCORE_MAX, { error: message });
+}
+
+export const reviewScoresSchema = z.object(
+    {
+        cleanliness: createScoreSchema("limpeza"),
+        location: createScoreSchema("localização"),
+        service: createScoreSchema("atendimento"),
+        comfort: createScoreSchema("conforto"),
+        valueForMoney: createScoreSchema("custo-benefício"),
+    },
+    { error: "Informe as notas dos critérios." },
+);
+
+export const createReviewSchema = z.object(
+    {
+        reservationRoomId: z.uuid({
+            error: "Identificador do quarto da reserva inválido.",
+        }),
+        overallScore: createScoreSchema("avaliação geral"),
+        scores: reviewScoresSchema,
+        comment: z
+            .string({ error: "Informe o comentário da avaliação." })
+            .trim()
+            .min(1, { error: "Informe o comentário da avaliação." })
+            .max(REVIEW_COMMENT_MAX_LENGTH, {
+                error: `O comentário deve ter no máximo ${REVIEW_COMMENT_MAX_LENGTH} caracteres.`,
+            }),
+    },
+    { error: "Informe os dados da avaliação." },
+);

@@ -8,6 +8,7 @@ import {
     resolveDefaultPeriod,
 } from "../modules/dashboard/manager-dashboard-rules.js";
 import { canManageHotel } from "../modules/hotels/hotel-access.js";
+import { presentAggregateRating } from "../modules/reviews/review-rating.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
 import {
     managerDashboardRepository as defaultManagerDashboardRepository,
@@ -21,8 +22,6 @@ import {
 } from "../utils/calendar-date.js";
 import { Decimal } from "../generated/prisma/internal/prismaNamespace.ts";
 import { toDecimalString } from "../utils/money.js";
-
-const EMPTY_REVIEWS = Object.freeze({ average: null, count: 0 });
 
 function createHotelNotFoundError() {
     return new NotFoundError(
@@ -147,6 +146,7 @@ export function createManagerDashboardService({
             topRoomGroups,
             soldNights,
             units,
+            reviewSummary,
         ] = await Promise.all([
             managerDashboardRepository.groupRoomsByStatus(scope, range),
             managerDashboardRepository.countReservations(
@@ -162,6 +162,7 @@ export function createManagerDashboardService({
             managerDashboardRepository.groupTopRooms(scope, range),
             managerDashboardRepository.listSoldNights(scope, range),
             managerDashboardRepository.findUnitCapacities(scope, range),
+            managerDashboardRepository.summarizeReviews(scope),
         ]);
         const topRooms =
             topRoomGroups.length === 0
@@ -202,7 +203,7 @@ export function createManagerDashboardService({
                 rate: occupancy.rate,
             },
             topRooms: buildTopRooms(topRoomGroups, topRooms),
-            reviews: EMPTY_REVIEWS,
+            reviews: presentAggregateRating(reviewSummary),
             overbooking: { alerts: occupancy.overbookingAlerts },
         };
     }

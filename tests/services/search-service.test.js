@@ -66,6 +66,9 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
             })),
         })),
     };
+    const reviewRepository = {
+        listScoresByUnits: vi.fn().mockResolvedValue(metrics.reviews ?? []),
+    };
     const clock = createFakeClock(NOW);
     const service = createSearchService({
         searchRepository,
@@ -73,6 +76,7 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
         searchCache,
         searchHistoryService,
         pricingService,
+        reviewRepository,
         clock: clock.now,
         ...overrides,
     });
@@ -83,7 +87,12 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
         searchCache,
         searchHistoryService,
         pricingService,
+        reviewRepository,
     };
+}
+
+function buildReview(unitId, overallScore) {
+    return { overallScore, reservationRoom: { room: { unitId } } };
 }
 
 describe("canHostParty", () => {
@@ -630,6 +639,35 @@ describe("SearchService.search", () => {
                 pages.flatMap(({ items }) => items.map((item) => item.unitId)),
             ).toEqual(["b", "c", "a", "e", "d"]);
             expect(pages[2].total).toBe(5);
+        });
+
+        it("orders by the unit average rating and filters by the minimum", async () => {
+            const units = ["a", "b", "c"].map((id) => buildUnit(id));
+            const { service, reviewRepository } = createService(
+                units,
+                {},
+                {
+                    reviews: [
+                        buildReview("a", 3),
+                        buildReview("b", 5),
+                        buildReview("b", 4),
+                    ],
+                },
+            );
+
+            const result = await service.search({
+                ...DEFAULT_QUERY,
+                sort: "rating",
+                minRating: 3,
+            });
+
+            expect(result.items.map((item) => item.unitId)).toEqual(["b", "a"]);
+            expect(result.items[0].rating).toEqual({ average: 4.5, count: 2 });
+            expect(reviewRepository.listScoresByUnits).toHaveBeenCalledWith([
+                "a",
+                "b",
+                "c",
+            ]);
         });
 
         it("keeps the base order by rating while no unit has reviews", async () => {

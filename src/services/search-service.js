@@ -6,14 +6,19 @@ import {
     calculateDistanceToKm,
     isWithinRadius,
 } from "../modules/search/distance.js";
+import {
+    EMPTY_RATING,
+    summarizeRatingsByKey,
+} from "../modules/reviews/review-rating.js";
 import { calculateRelevance } from "../modules/search/relevance-calculator.js";
 import { searchCache as defaultSearchCache } from "../modules/search/search-cache.js";
+import { reviewRepository as defaultReviewRepository } from "../repositories/review-repository.js";
 import { searchRepository as defaultSearchRepository } from "../repositories/search-repository.js";
 import { calendarDateToDate } from "../utils/calendar-date.js";
 import { compareAmounts } from "../utils/money.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
 import { pricingService as defaultPricingService } from "./pricing-service.js";
-import { EMPTY_RATING, presentLocation } from "./public-catalog-service.js";
+import { presentLocation } from "./public-catalog-service.js";
 import { searchHistoryService as defaultSearchHistoryService } from "./search-history-service.js";
 
 export function canHostParty(rooms, { roomCount, guests }) {
@@ -35,7 +40,7 @@ function presentCoverImage(images) {
         : null;
 }
 
-function presentSearchCard(unit, price) {
+function presentSearchCard(unit, price, rating) {
     return {
         unitId: unit.id,
         unitName: unit.name,
@@ -44,7 +49,7 @@ function presentSearchCard(unit, price) {
         coverImage: presentCoverImage(unit.images),
         availableRoomCount: unit.rooms.length,
         price,
-        rating: { ...EMPTY_RATING },
+        rating,
     };
 }
 
@@ -155,6 +160,7 @@ export function createSearchService({
     searchCache = defaultSearchCache,
     searchHistoryService = defaultSearchHistoryService,
     pricingService = defaultPricingService,
+    reviewRepository = defaultReviewRepository,
     clock = () => new Date(),
 } = {}) {
     function buildStay({ checkIn, checkOut }) {
@@ -197,10 +203,10 @@ export function createSearchService({
         );
         return rankEntries(
             entries,
-            ({ unit }) =>
+            ({ unit, card }) =>
                 calculateRelevance(
                     {
-                        averageRating: EMPTY_RATING.average,
+                        averageRating: card.rating.average,
                         completedStays:
                             metrics.completedStays.get(unit.id) ?? 0,
                         impressions: metrics.impressions.get(unit.id) ?? 0,
@@ -264,6 +270,21 @@ export function createSearchService({
         );
     }
 
+    async function loadRatings(units) {
+        if (units.length === 0) {
+            return new Map();
+        }
+        const reviews = await reviewRepository.listScoresByUnits(
+            units.map((unit) => unit.id),
+        );
+        return summarizeRatingsByKey(
+            reviews.map((review) => ({
+                key: review.reservationRoom.room.unitId,
+                score: review.overallScore,
+            })),
+        );
+    }
+
     async function findMatchingUnits(query, stay) {
         const origin = buildOrigin(query);
         const units = await searchRepository.findCandidateUnits(
@@ -289,13 +310,17 @@ export function createSearchService({
             return cached.cards;
         }
         const units = await findMatchingUnits(query, stay);
-        const totalsByRoom = await loadRoomTotals(units, query);
+        const [totalsByRoom, ratingsByUnit] = await Promise.all([
+            loadRoomTotals(units, query),
+            loadRatings(units),
+        ]);
         const priced = units
             .map((unit) => ({
                 unit,
                 card: presentSearchCard(
                     unit,
                     findLowestPrice(unit.rooms, totalsByRoom),
+                    ratingsByUnit.get(unit.id) ?? { ...EMPTY_RATING },
                 ),
             }))
             .filter(

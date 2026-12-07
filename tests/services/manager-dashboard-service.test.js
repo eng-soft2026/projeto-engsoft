@@ -60,6 +60,10 @@ function createRepository(overrides = {}) {
                 rooms: [{ id: "room-1", blocks: [] }],
             },
         ]),
+        summarizeReviews: vi.fn().mockResolvedValue({
+            _avg: { overallScore: null },
+            _count: { _all: 0 },
+        }),
         ...overrides,
     };
 }
@@ -158,6 +162,20 @@ describe("managerDashboardService.getDashboard", () => {
         });
     });
 
+    it("reports the average of the visible reviews in the scope", async () => {
+        const repository = createRepository({
+            summarizeReviews: vi.fn().mockResolvedValue({
+                _avg: { overallScore: 4.3333 },
+                _count: { _all: 3 },
+            }),
+        });
+        const { service } = createService({ repository });
+
+        const dashboard = await service.getDashboard(MANAGER, {});
+
+        expect(dashboard.reviews).toEqual({ average: 4.3, count: 3 });
+    });
+
     it.each([
         ["hotel", { hotelId: HOTEL_ID }],
         ["unit", { unitId: UNIT_ID }],
@@ -187,6 +205,7 @@ describe("managerDashboardService.getDashboard", () => {
             repository.groupTopRooms,
             repository.listSoldNights,
             repository.findUnitCapacities,
+            repository.summarizeReviews,
         ]) {
             expect(query.mock.calls[0][0]).toEqual(scope);
         }

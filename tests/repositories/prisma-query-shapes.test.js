@@ -17,6 +17,7 @@ import { createMediaReferenceRepository } from "../../src/repositories/media-ref
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
+import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
 import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
@@ -88,6 +89,7 @@ const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
+const reviews = createReviewRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -766,6 +768,33 @@ const QUERIES = [
         "managerDashboard.findRoomLabels",
         () => managerDashboard.findRoomLabels([ID]),
     ],
+    [
+        "managerDashboard.summarizeReviews",
+        () => managerDashboard.summarizeReviews(DASHBOARD_SCOPE),
+    ],
+    [
+        "reviews.findReservationRoomForReview",
+        () => reviews.findReservationRoomForReview(ID),
+    ],
+    [
+        "reviews.create",
+        () =>
+            reviews.create({
+                reservationRoomId: ID,
+                userId: ID,
+                overallScore: 5,
+                comment: "Ótima estadia.",
+                scores: [
+                    { criterion: "CLEANLINESS", score: 5 },
+                    { criterion: "LOCATION", score: 4 },
+                    { criterion: "SERVICE", score: 5 },
+                    { criterion: "COMFORT", score: 4 },
+                    { criterion: "VALUE_FOR_MONEY", score: 3 },
+                ],
+            }),
+    ],
+    ["reviews.summarizeByHotel", () => reviews.summarizeByHotel(ID)],
+    ["reviews.listScoresByUnits", () => reviews.listScoresByUnits([ID])],
     [
         "managerDashboard.listSoldNights",
         () => managerDashboard.listSoldNights(DASHBOARD_SCOPE, STAY),
