@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
     createReviewCommentSchema,
     createReviewReplySchema,
+    createReviewReportSchema,
     createReviewSchema,
 } from "../../src/schemas/review-schemas.js";
 import {
     buildReviewCommentInput,
     buildReviewInput,
     buildReviewReplyInput,
+    buildReviewReportInput,
 } from "../helpers/factories/review-factory.js";
 
 describe("createReviewSchema", () => {
@@ -165,5 +167,31 @@ describe("createReviewReplySchema", () => {
         );
 
         expect(result.success).toBe(false);
+    });
+});
+
+describe("createReviewReportSchema", () => {
+    it("accepts the reason, trimmed", () => {
+        const result = createReviewReportSchema.parse(
+            buildReviewReportInput({ reason: "  Conteúdo ofensivo.  " }),
+        );
+
+        expect(result).toEqual({ reason: "Conteúdo ofensivo." });
+    });
+
+    it("accepts a reason of 1000 characters", () => {
+        const reason = "a".repeat(1000);
+
+        expect(createReviewReportSchema.parse({ reason })).toEqual({ reason });
+    });
+
+    it.each([
+        ["no reason", {}],
+        ["only spaces", { reason: "   " }],
+        ["more than 1000 characters", { reason: "a".repeat(1001) }],
+        ["a number", { reason: 10 }],
+        ["another key", { reason: "Ofensiva.", status: "ACCEPTED" }],
+    ])("refuses %s", (_, input) => {
+        expect(createReviewReportSchema.safeParse(input).success).toBe(false);
     });
 });

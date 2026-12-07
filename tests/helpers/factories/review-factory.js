@@ -30,3 +30,10 @@ export function buildReviewReplyInput(overrides = {}) {
         ...overrides,
     };
 }
+
+export function buildReviewReportInput(overrides = {}) {
+    return {
+        reason: "A avaliação usa linguagem ofensiva contra a equipe.",
+        ...overrides,
+    };
+}

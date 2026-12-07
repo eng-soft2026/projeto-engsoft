@@ -41,6 +41,7 @@ import * as reservationNoShow from "../../../src/app/api/reservations/[id]/no-sh
 import * as reviewComments from "../../../src/app/api/reviews/[id]/comments/route.js";
 import * as reviewMedia from "../../../src/app/api/reviews/[id]/media/route.js";
 import * as reviewReplies from "../../../src/app/api/reviews/[id]/replies/route.js";
+import * as reviewReport from "../../../src/app/api/reviews/[id]/report/route.js";
 import * as reviews from "../../../src/app/api/reviews/route.js";
 import * as searchRecent from "../../../src/app/api/search/recent/route.js";
 import * as policies from "../../../src/app/api/policies/[id]/route.js";
@@ -193,6 +194,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/reviews/:id/comments", reviewComments],
     ["/api/reviews/:id/media", reviewMedia],
     ["/api/reviews/:id/replies", reviewReplies],
+    ["/api/reviews/:id/report", reviewReport],
     ["/api/room-types/:id", roomTypes],
     ["/api/room-types/:id/amenities", roomTypeAmenities],
     ["/api/room-types/:id/images", roomTypeImages],
@@ -283,7 +285,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(91);
+        expect(PROTECTED_ROUTES).toHaveLength(92);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

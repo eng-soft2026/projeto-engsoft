@@ -915,7 +915,7 @@ ACCEPTED
 REJECTED
 ```
 
-Se a denúncia for aceita, a avaliação é ocultada, não apagada. `reason` obrigatório, até 1000 caracteres. CHECK: `reviewed_at` nulo só em `PENDING`; `reviewed_by_user_id` fica no service (o MySQL não aceita CHECK em coluna de FK com ação referencial).
+Se a denúncia for aceita, a avaliação é ocultada, não apagada. `reason` obrigatório, até 1000 caracteres. No máximo uma denúncia por avaliação e usuário, em qualquer status (no service, com a avaliação travada). CHECK: `reviewed_at` nulo só em `PENDING`; `reviewed_by_user_id` fica no service (o MySQL não aceita CHECK em coluna de FK com ação referencial).
 
 ## 19. Favoritos
 
