@@ -9,6 +9,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 ## Open items
 
 - Media: BE-61 rechecks real `bytes`/`duration` of review media (as `validateStoredImage` does) and adds the `REVIEW` scope and videos. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
+- Error reporter (QA-21): workers (doc 24) must call `errorReporter.capture` on job failure; no external provider yet (needs approval, PII filter, env toggle).
 - Schema part 3: doc 25 §15 onwards (§21-23 done in DB-14, DB-15, DB-16).
 - DB-13 must add the FK `reservation_room.promotion_id → promotion(id)` `RESTRICT` (column and index exist since DB-06).
 - Rooms: extend `roomRepository.hasHistory` and `roomTypeRepository.hasRoomReferences` with reservations (price periods and blocks already count in `hasHistory`); warn on future reservations when deactivating (RN012); block type change with future reservations; deactivating a unit or type does not touch its rooms.
@@ -124,3 +125,4 @@ One line per decision not recorded in the spec or `CLAUDE.md`: date, decision, w
 - 2026-12-06: Admin dashboard (BE-52): new users over the last 30 days, overbooking alert over the next 30 nights, "bloqueios" = hotels `BLOCKED`; no cache.
 - 2026-12-06: Admin user deactivation (BE-53) audits new actions `DEACTIVATE`/`REACTIVATE` on entity `USER`; an admin may deactivate another admin but not itself (`CANNOT_DEACTIVATE_SELF`); repeating the current status is 409 `INVALID_USER_STATUS`; admin user views never carry the CPF.
 - 2026-12-06: BE-55: `GET /api/admin/audit-logs` filters by actor, action, entity, entity id, result, request id and inclusive `from`/`to` days in `America/Sao_Paulo` (each optional, `from <= to`); rows carry every column plus `actor { id, name, email }` (`null` for the system); the repository only adds reads (`listForAdmin`, `countForAdmin`).
+- 2026-12-06: QA-21: `errorReporter` ships with the no-op provider only (no new dependency); it receives only `INTERNAL_ERROR` cases, serialized and redacted like the log.

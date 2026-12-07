@@ -1,4 +1,5 @@
 import { errorResponse, successResponse } from "./api-response.js";
+import { errorReporter } from "./error-reporter.js";
 import {
     ConflictError,
     DomainError,
@@ -44,10 +45,12 @@ function resolveRequestId(request) {
 }
 
 function logUnexpectedError(error, request) {
+    const requestId = resolveRequestId(request);
     logger.error("Unexpected error in route handler", {
-        requestId: resolveRequestId(request),
+        requestId,
         error: serializeError(error),
     });
+    errorReporter.capture(error, { requestId });
 }
 
 function buildErrorHeaders(error) {
