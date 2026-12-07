@@ -13,23 +13,26 @@ import {
     PublicHotelPolicies,
     PublicHotelUnits,
 } from "../../../src/modules/hotels/components/public-hotel-sections.jsx";
+import { USER_ROLES } from "../../../src/constants/user-roles.js";
+import { FavoriteButton } from "../../../src/modules/favorites/components/favorite-button.jsx";
 
-const { getHotel, notFound, requirePageAuth, requirePageRole } = vi.hoisted(
-    () => ({
+const { getHotel, notFound, requirePageAuth, requirePageRole, getCurrentUser } =
+    vi.hoisted(() => ({
         getHotel: vi.fn(),
         notFound: vi.fn(() => {
             throw new Error("NEXT_NOT_FOUND");
         }),
         requirePageAuth: vi.fn(),
         requirePageRole: vi.fn(),
-    }),
-);
+        getCurrentUser: vi.fn(),
+    }));
 
 vi.mock("next/navigation", () => ({ notFound }));
 vi.mock("../../../src/services/public-catalog-service.js", () => ({
     publicCatalogService: { getHotel },
 }));
 vi.mock("../../../src/modules/auth/guards.js", () => ({
+    getCurrentUser,
     requirePageAuth,
     requirePageRole,
 }));
@@ -119,6 +122,33 @@ describe("PublicHotelPage", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         getHotel.mockResolvedValue(HOTEL);
+        getCurrentUser.mockResolvedValue(null);
+    });
+
+    it("shows the favorite button for a visitor, who is sent to login", async () => {
+        const page = await PublicHotelPage(buildProps());
+
+        expect(findElementByType(page, FavoriteButton).props).toMatchObject({
+            kind: "hotel",
+            targetId: HOTEL_ID,
+            targetName: HOTEL.name,
+            isSignedIn: false,
+            isCustomer: false,
+        });
+    });
+
+    it("marks a signed-in customer on the favorite button", async () => {
+        getCurrentUser.mockResolvedValue({
+            id: "customer-1",
+            role: USER_ROLES.CUSTOMER,
+        });
+
+        const page = await PublicHotelPage(buildProps());
+
+        expect(findElementByType(page, FavoriteButton).props).toMatchObject({
+            isSignedIn: true,
+            isCustomer: true,
+        });
     });
 
     it("renders the published hotel without login", async () => {

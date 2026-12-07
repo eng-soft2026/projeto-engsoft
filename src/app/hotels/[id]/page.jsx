@@ -1,6 +1,10 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { USER_ROLES } from "../../../constants/user-roles.js";
 import { NotFoundError } from "../../../lib/errors.js";
+import { getCurrentUser } from "../../../modules/auth/guards.js";
+import { FavoriteButton } from "../../../modules/favorites/components/favorite-button.jsx";
+import { FAVORITE_KINDS } from "../../../modules/favorites/favorite-lists.js";
 import { PublicHotelGallery } from "../../../modules/hotels/components/public-hotel-gallery.jsx";
 import {
     PublicHotelAcceptances,
@@ -44,10 +48,20 @@ export default async function PublicHotelPage({ params }) {
     if (!hotel) {
         notFound();
     }
+    const viewer = await getCurrentUser();
 
     return (
         <div className="max-w-page px-gutter py-section mx-auto flex w-full flex-col gap-6">
-            <PublicHotelHeader hotel={hotel} />
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <PublicHotelHeader hotel={hotel} />
+                <FavoriteButton
+                    kind={FAVORITE_KINDS.HOTEL}
+                    targetId={hotel.id}
+                    targetName={hotel.name}
+                    isSignedIn={Boolean(viewer)}
+                    isCustomer={viewer?.role === USER_ROLES.CUSTOMER}
+                />
+            </div>
             <PublicHotelGallery
                 hotelName={hotel.name}
                 images={orderGalleryImages(hotel.images)}

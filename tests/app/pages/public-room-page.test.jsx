@@ -18,6 +18,8 @@ import {
     UNAVAILABLE_ROOM_MESSAGE,
 } from "../../../src/modules/rooms/public-room-presenter.js";
 import { UNBOOKABLE_STAY_MESSAGE } from "../../../src/modules/units/public-unit-presenter.js";
+import { USER_ROLES } from "../../../src/constants/user-roles.js";
+import { FavoriteButton } from "../../../src/modules/favorites/components/favorite-button.jsx";
 
 const {
     getRoom,
@@ -26,6 +28,7 @@ const {
     notFound,
     requirePageAuth,
     requirePageRole,
+    getCurrentUser,
 } = vi.hoisted(() => ({
     getRoom: vi.fn(),
     listAvailableRooms: vi.fn(),
@@ -35,6 +38,7 @@ const {
     }),
     requirePageAuth: vi.fn(),
     requirePageRole: vi.fn(),
+    getCurrentUser: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound }));
@@ -48,6 +52,7 @@ vi.mock("../../../src/services/pricing-service.js", () => ({
     pricingService: { quoteStay },
 }));
 vi.mock("../../../src/modules/auth/guards.js", () => ({
+    getCurrentUser,
     requirePageAuth,
     requirePageRole,
 }));
@@ -133,6 +138,23 @@ describe("PublicRoomPage", () => {
         getRoom.mockResolvedValue(ROOM);
         listAvailableRooms.mockResolvedValue({ rooms: [{ id: ROOM_ID }] });
         quoteStay.mockResolvedValue(QUOTE);
+        getCurrentUser.mockResolvedValue(null);
+    });
+
+    it("passes the viewer to the favorite button", async () => {
+        getCurrentUser.mockResolvedValue({
+            id: "manager-1",
+            role: USER_ROLES.MANAGER,
+        });
+
+        const page = await PublicRoomPage(buildProps());
+
+        expect(findElementByType(page, FavoriteButton).props).toMatchObject({
+            kind: "room",
+            targetId: ROOM_ID,
+            isSignedIn: true,
+            isCustomer: false,
+        });
     });
 
     it("renders the room without login and disables booking without dates", async () => {
