@@ -30,7 +30,13 @@ function describeCancellationResult(cancellation) {
     return "Quarto cancelado.";
 }
 
-export function CancelRoomButton({ reservationId, room, preview }) {
+export function CancelRoomButton({
+    reservationId,
+    room,
+    preview,
+    description,
+    isDisabled = false,
+}) {
     const router = useRouter();
     const [isOpen, setIsOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -58,6 +64,8 @@ export function CancelRoomButton({ reservationId, room, preview }) {
         } catch (error) {
             toast.error(resolveErrorMessage(error));
             setIsSaving(false);
+            closeDialog();
+            router.refresh();
             return;
         }
 
@@ -73,6 +81,7 @@ export function CancelRoomButton({ reservationId, room, preview }) {
                 variant="secondary"
                 size="sm"
                 className="self-start"
+                disabled={isDisabled}
                 onClick={() => setIsOpen(true)}
             >
                 Cancelar quarto
@@ -80,7 +89,7 @@ export function CancelRoomButton({ reservationId, room, preview }) {
             <ConfirmDialog
                 isOpen={isOpen}
                 title={`Cancelar o quarto ${room.roomNumber}?`}
-                description={describeRefundPreview(preview)}
+                description={description ?? describeRefundPreview(preview)}
                 confirmLabel="Cancelar quarto"
                 cancelLabel="Voltar"
                 isConfirming={isSaving}

@@ -4,7 +4,15 @@ import { Badge } from "../../../components/ui/badge.jsx";
 import { Card, CardTitle } from "../../../components/ui/card.jsx";
 import { formatPrice } from "../../room-types/room-type-labels.js";
 import { formatNightCount } from "../../rooms/room-labels.js";
+import { RESERVATION_ROOM_STATUSES } from "../../../constants/reservation-statuses.js";
 import { MANAGER_RESERVATIONS_PATH } from "../manager-reservation-filters.js";
+import {
+    canCancelRoom,
+    canCompleteReservation,
+    canManagerCancelRoom,
+    canMarkNoShow,
+    hasStayOutcomeStatus,
+} from "../reservation-actions.js";
 import {
     formatDateTime,
     getReservationRoomStatusLabel,
@@ -16,8 +24,69 @@ import {
     GuestList,
     StayCard,
 } from "./reservation-detail-parts.jsx";
+import { CancelRoomButton } from "./cancel-room-button.jsx";
+import {
+    STAY_OUTCOME_ACTIONS,
+    StayOutcomeButton,
+} from "./stay-outcome-button.jsx";
 
-function ReservationRoomItem({ room }) {
+export function describeManagerCancellation(room) {
+    if (room.status === RESERVATION_ROOM_STATUSES.CONFIRMED) {
+        return `O cliente receberá o reembolso integral de ${formatPrice(room.totalPrice)}.`;
+    }
+    return "Este quarto ainda não foi pago, então não há valor a reembolsar.";
+}
+
+function RoomCancellation({ reservation, room, now }) {
+    if (!canCancelRoom(reservation, room)) {
+        return null;
+    }
+    const isAllowed = canManagerCancelRoom(reservation, room, now);
+    return (
+        <div className="flex flex-col gap-1">
+            <CancelRoomButton
+                reservationId={reservation.id}
+                room={room}
+                description={describeManagerCancellation(room)}
+                isDisabled={!isAllowed}
+            />
+            {!isAllowed && (
+                <p className="text-muted-foreground text-xs">
+                    O gestor só pode cancelar até 48 horas antes do check-in.
+                </p>
+            )}
+        </div>
+    );
+}
+
+function StayOutcomeCard({ reservation, now }) {
+    if (!hasStayOutcomeStatus(reservation)) {
+        return null;
+    }
+    return (
+        <Card className="flex flex-col gap-3">
+            <CardTitle>Estadia</CardTitle>
+            <p className="text-muted-foreground text-sm">
+                O no-show fica disponível a partir do horário de check-in e a
+                conclusão a partir do horário de check-out.
+            </p>
+            <div className="flex flex-wrap gap-2">
+                <StayOutcomeButton
+                    reservationId={reservation.id}
+                    action={STAY_OUTCOME_ACTIONS.NO_SHOW}
+                    isDisabled={!canMarkNoShow(reservation, now)}
+                />
+                <StayOutcomeButton
+                    reservationId={reservation.id}
+                    action={STAY_OUTCOME_ACTIONS.COMPLETE}
+                    isDisabled={!canCompleteReservation(reservation, now)}
+                />
+            </div>
+        </Card>
+    );
+}
+
+function ReservationRoomItem({ reservation, room, now }) {
     return (
         <li className="border-border flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -43,6 +112,7 @@ function ReservationRoomItem({ room }) {
                 totalLabel="Total do quarto"
                 total={room.totalPrice}
             />
+            <RoomCancellation reservation={reservation} room={room} now={now} />
         </li>
     );
 }
@@ -103,10 +173,16 @@ export function ManagerReservationDetail({ reservation, now }) {
                 <CardTitle>Quartos</CardTitle>
                 <ul className="flex flex-col gap-4">
                     {reservation.rooms.map((room) => (
-                        <ReservationRoomItem key={room.id} room={room} />
+                        <ReservationRoomItem
+                            key={room.id}
+                            reservation={reservation}
+                            room={room}
+                            now={now}
+                        />
                     ))}
                 </ul>
             </Card>
+            <StayOutcomeCard reservation={reservation} now={now} />
             <PaymentCard reservation={reservation} now={now} />
         </div>
     );
