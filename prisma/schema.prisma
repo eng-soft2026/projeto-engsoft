@@ -196,6 +196,7 @@ model Hotel {
     roomTypes   RoomType[]
     images      HotelImage[]
     favorites   FavoriteHotelItem[]
+    dailyMetrics DailyMetric[]
 
     @@index([status])
     @@index([cnpj])
@@ -298,6 +299,7 @@ model HotelUnit {
     blocks  UnitBlock[]
     searchImpressions SearchImpression[]
     searchClicks      SearchClick[]
+    dailyMetrics      DailyMetric[]
 
     @@map("hotel_unit")
 }
@@ -387,6 +389,7 @@ model RoomType {
     amenities RoomTypeAmenity[]
     history RoomTypeHistory[]
     images  RoomTypeImage[]
+    dailyMetrics DailyMetric[]
 
     @@index([hotelId])
     @@map("room_type")
@@ -979,4 +982,35 @@ model JobExecution {
     @@index([status, scheduledAt])
     @@index([referenceType, referenceId])
     @@map("job_execution")
+}
+
+model DailyMetric {
+    id                 String   @id @default(uuid()) @db.Char(36)
+    date               DateTime @db.Date
+    scopeKey           String   @map("scope_key") @db.VarChar(120)
+    hotelId            String?  @map("hotel_id") @db.Char(36)
+    unitId             String?  @map("unit_id") @db.Char(36)
+    roomTypeId         String?  @map("room_type_id") @db.Char(36)
+    grossRevenue       Decimal  @default(0) @map("gross_revenue") @db.Decimal(12, 2)
+    netRevenue         Decimal  @default(0) @map("net_revenue") @db.Decimal(12, 2)
+    platformCommission Decimal  @default(0) @map("platform_commission") @db.Decimal(12, 2)
+    serviceFeeRevenue  Decimal  @default(0) @map("service_fee_revenue") @db.Decimal(12, 2)
+    refundsAmount      Decimal  @default(0) @map("refunds_amount") @db.Decimal(12, 2)
+    reservationsCount  Int      @default(0) @map("reservations_count") @db.UnsignedInt
+    cancellationsCount Int      @default(0) @map("cancellations_count") @db.UnsignedInt
+    noShowCount        Int      @default(0) @map("no_show_count") @db.UnsignedInt
+    completedStays     Int      @default(0) @map("completed_stays") @db.UnsignedInt
+    occupancyRate      Decimal  @default(0) @map("occupancy_rate") @db.Decimal(5, 2)
+    createdAt          DateTime @default(now()) @map("created_at")
+    updatedAt          DateTime @updatedAt @map("updated_at")
+
+    hotel    Hotel?     @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+    unit     HotelUnit? @relation(fields: [unitId], references: [id], onDelete: Restrict)
+    roomType RoomType?  @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+    @@unique([date, scopeKey])
+    @@index([hotelId, date])
+    @@index([unitId])
+    @@index([roomTypeId])
+    @@map("daily_metric")
 }

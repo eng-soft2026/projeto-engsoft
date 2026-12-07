@@ -61,7 +61,6 @@ const PENDING_TABLES = [
     "STRIPE_WEBHOOK_EVENT",
     "REFUND",
     "PROMOTION",
-    "DAILY_METRIC",
 ];
 
 const DOC_TABLES = Object.values(DOC_TABLES_BY_SECTION).flat();

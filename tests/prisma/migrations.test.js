@@ -974,4 +974,80 @@ describe("prisma migrations", () => {
             }
         });
     });
+
+    describe("daily_metric (doc 25 §24, doc 14)", () => {
+        it("stores the day, the scope and the zeroed metrics", () => {
+            const body = readTableBody("daily_metric");
+
+            expect(body).toContain("`date` DATE NOT NULL");
+            expect(body).toContain("`scope_key` VARCHAR(120) NOT NULL");
+            for (const column of ["hotel_id", "unit_id", "room_type_id"]) {
+                expect(body).toContain(`\`${column}\` CHAR(36) NULL`);
+            }
+            for (const column of [
+                "gross_revenue",
+                "net_revenue",
+                "platform_commission",
+                "service_fee_revenue",
+                "refunds_amount",
+            ]) {
+                expect(body).toContain(
+                    `\`${column}\` DECIMAL(12, 2) NOT NULL DEFAULT 0`,
+                );
+            }
+            for (const column of [
+                "reservations_count",
+                "cancellations_count",
+                "no_show_count",
+                "completed_stays",
+            ]) {
+                expect(body).toContain(
+                    `\`${column}\` INTEGER UNSIGNED NOT NULL DEFAULT 0`,
+                );
+            }
+            expect(body).toContain(
+                "`occupancy_rate` DECIMAL(5, 2) NOT NULL DEFAULT 0",
+            );
+            expect(body).toContain("`updated_at` DATETIME(3) NOT NULL");
+        });
+
+        it("keeps one row per day and scope for an idempotent upsert", () => {
+            const body = readTableBody("daily_metric");
+
+            expect(body).toContain(
+                "UNIQUE INDEX `daily_metric_date_scope_key_key`(`date`, `scope_key`)",
+            );
+            expect(body).toContain(
+                "INDEX `daily_metric_hotel_id_date_idx`(`hotel_id`, `date`)",
+            );
+        });
+
+        it("keeps the CHECKs for non-negative amounts, a 0-100 occupancy and a scope under a hotel", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_amounts_check` CHECK (`gross_revenue` >= 0 AND `net_revenue` >= 0 AND `platform_commission` >= 0 AND `service_fee_revenue` >= 0 AND `refunds_amount` >= 0);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_occupancy_rate_check` CHECK (`occupancy_rate` BETWEEN 0 AND 100);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_scope_check` CHECK (`hotel_id` IS NOT NULL OR (`unit_id` IS NULL AND `room_type_id` IS NULL));",
+            );
+        });
+
+        it("keeps the daily metric foreign keys as RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            for (const [column, target] of [
+                ["hotel_id", "hotel"],
+                ["unit_id", "hotel_unit"],
+                ["room_type_id", "room_type"],
+            ]) {
+                expect(sql).toContain(
+                    `ALTER TABLE \`daily_metric\` ADD CONSTRAINT \`daily_metric_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
+                );
+            }
+        });
+    });
 });
