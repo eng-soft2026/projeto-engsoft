@@ -67,6 +67,7 @@
     "@hookform/resolvers": "^7.0.8",
     "@prisma/adapter-mariadb": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "amqplib": "^2.4.3",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
     "date-fns": "^4.4.0",
