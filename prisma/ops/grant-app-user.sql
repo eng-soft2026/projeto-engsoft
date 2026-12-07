@@ -33,6 +33,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `reservation_room_night` TO 'hotel_app'@
 GRANT SELECT, INSERT, UPDATE, DELETE ON `guest` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `review` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `review_score` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `review_media` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `review_comment` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `review_report` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `amenity` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `hotel_amenity` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `unit_amenity` TO 'hotel_app'@'%';

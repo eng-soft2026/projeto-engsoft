@@ -828,5 +828,103 @@ describe("prisma migrations", () => {
                 "ALTER TABLE `review_score` ADD CONSTRAINT `review_score_score_check` CHECK (`score` BETWEEN 1 AND 5);",
             );
         });
+
+        it("stores review media of the review or of an author comment (RN080, doc 22)", () => {
+            const body = readTableBody("review_media");
+
+            expect(body).toContain("`review_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`review_comment_id` CHAR(36) NULL");
+            expect(body).toContain("`type` ENUM('IMAGE', 'VIDEO') NOT NULL");
+            expect(body).toContain(
+                "`cloudinary_public_id` VARCHAR(255) NOT NULL",
+            );
+            expect(body).toContain("`url` VARCHAR(500) NOT NULL");
+            expect(body).toContain("`format` VARCHAR(20) NOT NULL");
+            expect(body).toContain("`bytes` INTEGER UNSIGNED NOT NULL");
+            expect(body).toContain("`width` INTEGER UNSIGNED NULL");
+            expect(body).toContain("`height` INTEGER UNSIGNED NULL");
+            expect(body).toContain("`duration_seconds` DECIMAL(6, 2) NULL");
+            expect(body).toContain(
+                "UNIQUE INDEX `review_media_cloudinary_public_id_key`(`cloudinary_public_id`)",
+            );
+            expect(body).toContain(
+                "INDEX `review_media_review_id_idx`(`review_id`)",
+            );
+            expect(body).toContain(
+                "INDEX `review_media_review_comment_id_idx`(`review_comment_id`)",
+            );
+        });
+
+        it("stores the review thread without update or delete marks (RN055, RN056)", () => {
+            const body = readTableBody("review_comment");
+
+            expect(body).toContain("`review_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`author_user_id` CHAR(36) NOT NULL");
+            expect(body).toContain(
+                "`type` ENUM('AUTHOR_COMMENT', 'MANAGER_REPLY') NOT NULL",
+            );
+            expect(body).toContain("`content` VARCHAR(2000) NOT NULL");
+            expect(body).toContain(
+                "INDEX `review_comment_review_id_created_at_idx`(`review_id`, `created_at`)",
+            );
+            expect(body).not.toContain("`updated_at`");
+            expect(body).not.toContain("`deleted_at`");
+        });
+
+        it("stores review reports with reason and status (RN057)", () => {
+            const body = readTableBody("review_report");
+
+            expect(body).toContain("`review_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`reported_by_user_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`reason` VARCHAR(1000) NOT NULL");
+            expect(body).toContain(
+                "`status` ENUM('PENDING', 'REVIEWED', 'ACCEPTED', 'REJECTED') NOT NULL DEFAULT 'PENDING'",
+            );
+            expect(body).toContain("`reviewed_by_user_id` CHAR(36) NULL");
+            expect(body).toContain("`reviewed_at` DATETIME(3) NULL");
+            expect(body).toContain(
+                "INDEX `review_report_status_created_at_idx`(`status`, `created_at`)",
+            );
+        });
+
+        it("keeps the review extras foreign keys as RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            for (const [table, column, target] of [
+                ["review_media", "review_id", "review"],
+                ["review_media", "review_comment_id", "review_comment"],
+                ["review_comment", "review_id", "review"],
+                ["review_comment", "author_user_id", "user"],
+                ["review_report", "review_id", "review"],
+                ["review_report", "reported_by_user_id", "user"],
+                ["review_report", "reviewed_by_user_id", "user"],
+            ]) {
+                expect(sql).toContain(
+                    `ALTER TABLE \`${table}\` ADD CONSTRAINT \`${table}_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
+                );
+            }
+        });
+
+        it("checks review media size, dimensions and video duration (RN083)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `review_media` ADD CONSTRAINT `review_media_bytes_check` CHECK (`bytes` > 0);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `review_media` ADD CONSTRAINT `review_media_dimensions_check` CHECK ((`width` IS NULL OR `width` > 0) AND (`height` IS NULL OR `height` > 0));",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `review_media` ADD CONSTRAINT `review_media_duration_check` CHECK ((`type` = 'IMAGE' AND `duration_seconds` IS NULL) OR (`type` = 'VIDEO' AND `duration_seconds` > 0));",
+            );
+        });
+
+        it("keeps reviewed_at set only after the report leaves PENDING", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `review_report` ADD CONSTRAINT `review_report_review_state_check` CHECK ((`status` = 'PENDING' AND `reviewed_at` IS NULL) OR (`status` <> 'PENDING' AND `reviewed_at` IS NOT NULL));",
+            );
+        });
     });
 });
