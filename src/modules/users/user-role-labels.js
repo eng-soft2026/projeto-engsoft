@@ -6,6 +6,12 @@ export const USER_ROLE_LABELS = Object.freeze({
     [USER_ROLES.ADMIN]: "Administrador",
 });
 
+export const USER_ROLE_OPTIONS = Object.freeze(
+    Object.entries(USER_ROLE_LABELS).map(([value, label]) =>
+        Object.freeze({ value, label }),
+    ),
+);
+
 export function getUserRoleLabel(role) {
     return USER_ROLE_LABELS[role] ?? role;
 }
