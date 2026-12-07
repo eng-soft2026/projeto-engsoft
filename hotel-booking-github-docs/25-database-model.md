@@ -1022,7 +1022,13 @@ Regras:
 - `minimum_nights` obrigatório (use 1 quando não houver mínimo);
 - `minimum_subtotal_amount` opcional, comparado ao subtotal do quarto antes do desconto;
 - `usage_limit` opcional; `usage_count` aumenta na confirmação do pagamento (1 por quarto) e é devolvido no cancelamento do quarto (RN115);
-- a promoção aplicada é registrada em `RESERVATION_ROOM` como snapshot.
+- a promoção aplicada é registrada em `RESERVATION_ROOM` como snapshot (`reservation_room.promotion_id` com FK `RESTRICT`).
+
+Tipos e restrições:
+- `name VARCHAR(150)`, `discount_value` e `minimum_subtotal_amount` `DECIMAL(12,2)`, `minimum_nights SMALLINT UNSIGNED` default 1, `usage_limit` e `usage_count` `INT UNSIGNED` (`usage_count` default 0);
+- `valid_from`, `valid_until`, `stay_from` e `stay_until` são `DATE` com limites inclusivos no calendário de `America/Sao_Paulo`;
+- `CHECK`: percentual entre 1 e 70, valor fixo a partir de R$ 1,00; `valid_until >= valid_from`; `stay_until >= stay_from`; `minimum_nights >= 1`; `minimum_subtotal_amount > 0` quando definido; `usage_limit >= 1` e `usage_count <= usage_limit` quando definido;
+- validados no service (dependem de outras linhas): ao menos um alvo, alvos sob gestão do criador (RN091) e diária final nunca abaixo de R$ 1,00 (RN094).
 
 ## 21. Notificações
 
