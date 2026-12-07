@@ -8,7 +8,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 
 ## Open items
 
-- Media: review media duration read from the Admin API `resource` response, whose docs show no video example: confirm with a real Cloudinary video upload (missing `duration` refuses the video). Author comment media (`reviews/{id}/comments/{commentId}`) → BE-63. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
+- Media: review media duration read from the Admin API `resource` response, whose docs show no video example: confirm with a real Cloudinary video upload (missing `duration` refuses the video). Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
 - Error reporter (QA-21): workers (doc 24) must call `errorReporter.capture` on job failure; no external provider yet (needs approval, PII filter, env toggle).
 - Schema part 3: doc 25 §15 onwards (§21-23 done in DB-14, DB-15, DB-16).
 - DB-13 must add the FK `reservation_room.promotion_id → promotion(id)` `RESTRICT` (column and index exist since DB-06).
@@ -44,7 +44,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 - Availability: RN072 (room back 1 h after a cancellation) can now use `RESERVATION_ROOM.cancelled_at`; block creation must lock the rooms like `assertRoomsAvailable`; the Redis hold key (doc 11) is not read, only the MySQL hold.
 - Load test (QA-31): demo seed has 2 units/8 rooms, so the baseline only measures per-request cost; rerun `npm run load:search` with a larger seed and after search/availability cache (BE-24, doc 11 `search:{hash}`). Not in CI.
 - Relevance and home (BE-35): `favorites` enter as 0 until favorites (BE-65/66) are read; `GET /api/home` `topRatedHotels` stays `[]` until a task reads review averages for it and `offers` `[]` until promotions (F11); demo seed needs completed stays for popular destinations (doc 23). Home (FE-40) renders only the empty state for `topRatedHotels`/`offers`: add the cards when their item shape is defined.
-- Reviews (BE-60): ratings are computed on read (no cached column, search cards stale up to 5 min); no `GET` of a hotel's reviews exists yet (FE-55 needs one); review events go with BE-87 (`REVIEW_REPLIED` built in `review-events.js`, service default publisher is a noop until the queue exists); no read of manager replies yet.
+- Reviews (BE-60): ratings are computed on read (no cached column, search cards stale up to 5 min); no `GET` of a hotel's reviews exists yet (FE-55 needs one); review events go with BE-87 (`REVIEW_REPLIED` built in `review-events.js`, service default publisher is a noop until the queue exists); no read of manager replies or author comments yet.
 
 ## Decisions log
 
@@ -132,3 +132,4 @@ One line per decision not recorded in the spec or `CLAUDE.md`: date, decision, w
 - 2026-12-06: FE-60: `/manager` dashboard is a Server Component with a GET filter form, no client JS; unit and room type selects list only the selected hotel's items (enabled after "Filtrar"); filters outside the manager's hotels or the selected hotel are dropped before the query; an invalid or half period is dropped with its message and the default month applies; the period shows as nights (`to` is the check-out).
 - 2026-12-06: FE-61: `/manager/reservations` is a Server Component with a GET filter form (hotel, unit, status, overlapping period), no client JS; the list API is per hotel, so the first managed hotel is selected by default; unit select lists the selected hotel's units; invalid URL filters are dropped one by one (half or reversed period with its message). Detail reuses `getReservation` (hotel managers only, 404 otherwise) and shows guests with birth date.
 - 2026-12-07: DB-10: `review.comment` required `VARCHAR(2000)`; one `review_score` per criterion (unique `review_id`, `criterion`); scores `TINYINT UNSIGNED` with CHECK 1-5; no `updated_at` (RN054).
+- 2026-12-07: BE-63: author comment media registered in the same `POST /api/reviews/:id/comments` (`assetIds` 0-4, signed with `scope: "REVIEW"` under `reviews/{reviewId}`, no comment folder); non-author customer 404, wrong role 403; cap per comment, separate from the review cap.

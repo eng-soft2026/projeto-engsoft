@@ -107,8 +107,9 @@ hotels/{hotelId}
 units/{unitId}
 room-types/{roomTypeId}
 reviews/{reviewId}
-reviews/{reviewId}/comments/{commentId}
 ```
+
+Mídia de comentário do autor usa a mesma pasta da avaliação: o comentário e as mídias são gravados juntos no `POST /api/reviews/:id/comments`, então o id do comentário não existe no `sign-upload`.
 
 ## Mídia da avaliação
 
@@ -116,6 +117,6 @@ Implementada em `src/services/review-media-service.js` (`POST /api/reviews/:id/m
 
 - O cliente registra só o `assetId`; o servidor procura o asset como imagem e depois como vídeo pela Admin API e confere formato, `bytes` e `duration` reais. Vídeo sem `duration` na resposta é recusado, porque a duração não pode ser confirmada. Mídia inválida é apagada do Cloudinary.
 - O teto de 4 (RN080) é conferido numa transação que trava a linha da avaliação (`SELECT ... FOR UPDATE`); a 5ª mídia é recusada e o asset apagado.
-- Anexar mídia não altera a avaliação original (RN054); não há remoção de mídia pela API. Mídia de comentário do autor entra com os comentários (BE-63).
+- Anexar mídia não altera a avaliação original (RN054); não há remoção de mídia pela API. Mídia de comentário do autor é registrada no `POST /api/reviews/:id/comments` (`src/services/review-comment-service.js`), com as mesmas conferências e o teto de 4 por comentário.
 
 Quartos físicos não possuem galeria própria; as fotos exibidas vêm do tipo de acomodação.

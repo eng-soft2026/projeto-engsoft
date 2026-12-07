@@ -9,6 +9,7 @@ import { reviewRepository } from "../../src/repositories/review-repository.js";
 import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import { reservationService } from "../../src/services/reservation-service.js";
+import { createReviewCommentService } from "../../src/services/review-comment-service.js";
 import { reviewReplyService } from "../../src/services/review-reply-service.js";
 import { reviewService } from "../../src/services/review-service.js";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../../src/utils/calendar-date.js";
 import { buildGuest } from "../helpers/factories/guest-factory.js";
 import {
+    buildReviewCommentInput,
     buildReviewInput,
     buildReviewReplyInput,
 } from "../helpers/factories/review-factory.js";
@@ -219,5 +221,75 @@ describe("reviews against MySQL", () => {
                 content: "Obrigado pela visita!",
             },
         ]);
+    });
+
+    it("stores the author comment with its media and keeps the review intact (RN054, RN080)", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "COMPLETED");
+        const { review } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id, overallScore: 3 }),
+        );
+        const assetId = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
+        const publicId = `reviews/${review.id}/${assetId}`;
+        const cloudinaryGateway = {
+            getResource: async ({ resourceType }) =>
+                resourceType === "image"
+                    ? {
+                          publicId,
+                          format: "jpg",
+                          bytes: 204_800,
+                          width: 1600,
+                          height: 900,
+                          duration: null,
+                          secureUrl: `https://res.cloudinary.com/demo/image/upload/${publicId}.jpg`,
+                      }
+                    : null,
+            destroy: async () => "ok",
+        };
+        const commentService = createReviewCommentService({
+            cloudinaryGateway,
+        });
+        const stranger = await createUser({ role: USER_ROLES.CUSTOMER });
+
+        await expect(
+            commentService.addComment(
+                stranger,
+                review.id,
+                buildReviewCommentInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REVIEW_NOT_FOUND });
+
+        const { comment } = await commentService.addComment(
+            customer,
+            review.id,
+            buildReviewCommentInput({
+                content: "Voltei e gostei!",
+                assetIds: [assetId],
+            }),
+        );
+
+        expect(comment.media).toHaveLength(1);
+        expect(
+            await getPrisma().reviewComment.findMany({
+                select: { id: true, type: true, content: true },
+            }),
+        ).toEqual([
+            {
+                id: comment.id,
+                type: "AUTHOR_COMMENT",
+                content: "Voltei e gostei!",
+            },
+        ]);
+        expect(
+            await getPrisma().reviewMedia.findMany({
+                select: { reviewId: true, reviewCommentId: true },
+            }),
+        ).toEqual([{ reviewId: review.id, reviewCommentId: comment.id }]);
+        expect(
+            await getPrisma().review.findUnique({
+                where: { id: review.id },
+                select: { overallScore: true, comment: true },
+            }),
+        ).toEqual({ overallScore: 3, comment: review.comment });
     });
 });

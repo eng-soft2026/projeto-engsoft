@@ -17,6 +17,7 @@ import { createMediaReferenceRepository } from "../../src/repositories/media-ref
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
+import { createReviewCommentRepository } from "../../src/repositories/review-comment-repository.js";
 import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
 import { createReviewReplyRepository } from "../../src/repositories/review-reply-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
@@ -94,6 +95,7 @@ const overbooking = createOverbookingRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
+const reviewComments = createReviewCommentRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -815,6 +817,31 @@ const QUERIES = [
                 width: 1280,
                 height: 720,
                 durationSeconds: "9.50",
+            }),
+    ],
+    [
+        "reviewMedia.create a comment image",
+        () =>
+            reviewMedia.create({
+                reviewId: ID,
+                reviewCommentId: ID,
+                type: "IMAGE",
+                cloudinaryPublicId: `reviews/${ID}/${ID}`,
+                url: "https://res.cloudinary.com/demo/image/upload/a.jpg",
+                format: "jpg",
+                bytes: 2048,
+                width: 1600,
+                height: 900,
+                durationSeconds: null,
+            }),
+    ],
+    [
+        "reviewComments.createAuthorComment",
+        () =>
+            reviewComments.createAuthorComment({
+                reviewId: ID,
+                authorUserId: ID,
+                content: "Voltei e gostei!",
             }),
     ],
     ["reviewReplies.findReviewHotel", () => reviewReplies.findReviewHotel(ID)],

@@ -16,6 +16,14 @@ export function buildReviewInput(overrides = {}) {
     };
 }
 
+export function buildReviewCommentInput(overrides = {}) {
+    return {
+        content: "Voltei ao hotel e a experiência continuou ótima.",
+        assetIds: [],
+        ...overrides,
+    };
+}
+
 export function buildReviewReplyInput(overrides = {}) {
     return {
         content: "Obrigado pela visita! Esperamos você de volta.",
