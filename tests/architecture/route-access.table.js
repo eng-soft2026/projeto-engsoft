@@ -486,6 +486,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only the customer who wrote the review may attach media; others get 404 REVIEW_NOT_FOUND.",
         },
         {
+            path: "/api/reviews/:id/replies",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only the owner or an additional manager of the reviewed hotel may reply; others get 404 REVIEW_NOT_FOUND.",
+        },
+        {
             path: "/api/reservations/:id",
             method: "GET",
             access: "roles",

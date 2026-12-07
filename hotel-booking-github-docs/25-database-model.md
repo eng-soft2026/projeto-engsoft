@@ -890,7 +890,7 @@ AUTHOR_COMMENT
 MANAGER_REPLY
 ```
 
-`AUTHOR_COMMENT` é escrito pelo autor da avaliação. `MANAGER_REPLY` é a resposta pública de um gestor do hotel.
+`AUTHOR_COMMENT` é escrito pelo autor da avaliação. `MANAGER_REPLY` é a resposta pública de um gestor do hotel: no máximo uma por avaliação (no service, com a avaliação travada).
 
 ### REVIEW_REPORT
 

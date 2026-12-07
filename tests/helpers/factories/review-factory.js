@@ -15,3 +15,10 @@ export function buildReviewInput(overrides = {}) {
         ...overrides,
     };
 }
+
+export function buildReviewReplyInput(overrides = {}) {
+    return {
+        content: "Obrigado pela visita! Esperamos você de volta.",
+        ...overrides,
+    };
+}

@@ -1,4 +1,7 @@
-import { ReviewCriterion } from "../generated/prisma/enums.ts";
+import {
+    ReviewCommentType,
+    ReviewCriterion,
+} from "../generated/prisma/enums.ts";
 
 export const REVIEW_CRITERIA = Object.freeze({ ...ReviewCriterion });
 
@@ -7,6 +10,8 @@ export const REVIEW_SCORE_MIN = 1;
 export const REVIEW_SCORE_MAX = 5;
 
 export const REVIEW_COMMENT_MAX_LENGTH = 2000;
+
+export const REVIEW_COMMENT_TYPES = Object.freeze({ ...ReviewCommentType });
 
 export const REVIEW_CRITERION_FIELDS = Object.freeze({
     cleanliness: REVIEW_CRITERIA.CLEANLINESS,

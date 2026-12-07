@@ -9,6 +9,7 @@ import { reviewRepository } from "../../src/repositories/review-repository.js";
 import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import { reservationService } from "../../src/services/reservation-service.js";
+import { reviewReplyService } from "../../src/services/review-reply-service.js";
 import { reviewService } from "../../src/services/review-service.js";
 import {
     calendarDateToDate,
@@ -16,7 +17,10 @@ import {
     getCalendarDateInTimeZone,
 } from "../../src/utils/calendar-date.js";
 import { buildGuest } from "../helpers/factories/guest-factory.js";
-import { buildReviewInput } from "../helpers/factories/review-factory.js";
+import {
+    buildReviewInput,
+    buildReviewReplyInput,
+} from "../helpers/factories/review-factory.js";
 import { resetDatabase, seedBaseData } from "./helpers/database.js";
 import {
     createHotelWithUnit,
@@ -171,5 +175,49 @@ describe("reviews against MySQL", () => {
         ).rejects.toMatchObject({
             code: ERROR_CODES.RESERVATION_ROOM_NOT_FOUND,
         });
+    });
+
+    it("stores one public manager reply per review (RN056)", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "COMPLETED");
+        const { review } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id }),
+        );
+        const stranger = await createManager();
+
+        await expect(
+            reviewReplyService.addReply(
+                stranger,
+                review.id,
+                buildReviewReplyInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REVIEW_NOT_FOUND });
+
+        const { reply } = await reviewReplyService.addReply(
+            owner,
+            review.id,
+            buildReviewReplyInput({ content: "Obrigado pela visita!" }),
+        );
+
+        await expect(
+            reviewReplyService.addReply(
+                owner,
+                review.id,
+                buildReviewReplyInput(),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.REVIEW_REPLY_ALREADY_EXISTS,
+        });
+        expect(
+            await getPrisma().reviewComment.findMany({
+                select: { id: true, type: true, content: true },
+            }),
+        ).toEqual([
+            {
+                id: reply.id,
+                type: "MANAGER_REPLY",
+                content: "Obrigado pela visita!",
+            },
+        ]);
     });
 });
