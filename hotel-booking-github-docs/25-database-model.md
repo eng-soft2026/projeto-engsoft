@@ -919,7 +919,7 @@ Se a denúncia for aceita, a avaliação é ocultada, não apagada. `reason` obr
 
 ## 19. Favoritos
 
-Uma lista contém somente hotéis ou somente quartos; por isso existem tabelas separadas.
+Uma lista contém somente hotéis ou somente quartos; por isso existem tabelas separadas. `name` obrigatório, até 100 caracteres, único por usuário em cada tipo de lista (`UNIQUE(user_id, name)` em `FAVORITE_HOTEL_LIST` e em `FAVORITE_ROOM_LIST`). Itens são removidos fisicamente (favorito não é histórico); excluir uma lista remove antes os itens, no service.
 
 ### FAVORITE_HOTEL_LIST
 
