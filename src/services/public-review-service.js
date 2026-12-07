@@ -53,7 +53,7 @@ export function presentPublicReview(review, viewer = null) {
         scores,
         comment,
         createdAt: review.createdAt.toISOString(),
-        authorFirstName: readFirstName(review.user.fullName),
+        authorFirstName: readFirstName(review.user.name),
         roomTypeName: review.reservationRoom.roomTypeNameSnapshot,
         isOwn: viewer?.id === review.userId,
         media: presentMediaList(review.media),

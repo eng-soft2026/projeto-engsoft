@@ -39,7 +39,7 @@ const ORDER_BY_CREATION = Object.freeze([{ createdAt: "asc" }, { id: "asc" }]);
 
 export const PUBLIC_REVIEW_FIELDS = Object.freeze({
     ...REVIEW_FIELDS,
-    user: { select: { fullName: true } },
+    user: { select: { name: true } },
     reservationRoom: { select: { roomTypeNameSnapshot: true } },
     media: {
         where: { reviewCommentId: null },

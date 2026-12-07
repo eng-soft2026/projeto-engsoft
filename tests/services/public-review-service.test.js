@@ -46,7 +46,7 @@ function buildStoredReview(overrides = {}) {
             { criterion: "SERVICE", score: 5 },
             { criterion: "VALUE_FOR_MONEY", score: 3 },
         ],
-        user: { fullName: "  Ana Maria Souza " },
+        user: { name: "  Ana Maria Souza " },
         reservationRoom: { roomTypeNameSnapshot: "Standard" },
         media: [buildMedia()],
         comments: [
