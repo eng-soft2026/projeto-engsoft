@@ -1,9 +1,9 @@
 import { ERROR_CODES, NotFoundError } from "../lib/errors.js";
+import { presentAggregateRating } from "../modules/reviews/review-rating.js";
 import { publicCatalogRepository as defaultPublicCatalogRepository } from "../repositories/public-catalog-repository.js";
+import { reviewRepository as defaultReviewRepository } from "../repositories/review-repository.js";
 import { formatDecimal } from "../utils/money.js";
 import { dateToTimeOfDay } from "../utils/time-of-day.js";
-
-export const EMPTY_RATING = Object.freeze({ average: null, count: 0 });
 
 function createHotelNotFoundError() {
     return new NotFoundError(
@@ -96,13 +96,13 @@ function presentRoomSummary({
     };
 }
 
-function presentHotel(hotel) {
+function presentHotel(hotel, rating) {
     return {
         id: hotel.id,
         name: hotel.name,
         description: hotel.description,
         category: hotel.category,
-        rating: { ...EMPTY_RATING },
+        rating,
         images: hotel.images,
         amenities: presentAmenities(hotel.amenities),
         acceptances: hotel.acceptances.map(presentAcceptance),
@@ -165,13 +165,17 @@ function presentRoom(room) {
     };
 }
 
-export function createPublicCatalogService({ publicCatalogRepository }) {
+export function createPublicCatalogService({
+    publicCatalogRepository,
+    reviewRepository,
+}) {
     async function getHotel(hotelId) {
         const hotel = await publicCatalogRepository.findPublishedHotel(hotelId);
         if (!hotel) {
             throw createHotelNotFoundError();
         }
-        return presentHotel(hotel);
+        const ratingSummary = await reviewRepository.summarizeByHotel(hotel.id);
+        return presentHotel(hotel, presentAggregateRating(ratingSummary));
     }
 
     async function getUnit(unitId) {
@@ -195,4 +199,5 @@ export function createPublicCatalogService({ publicCatalogRepository }) {
 
 export const publicCatalogService = createPublicCatalogService({
     publicCatalogRepository: defaultPublicCatalogRepository,
+    reviewRepository: defaultReviewRepository,
 });

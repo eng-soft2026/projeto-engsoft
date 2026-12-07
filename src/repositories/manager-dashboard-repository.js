@@ -2,6 +2,7 @@ import { RESERVATION_ROOM_STATUSES } from "../constants/reservation-statuses.js"
 import { ROOM_STATUSES } from "../constants/room-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 import { buildOverlapWhere } from "../modules/availability/date-range.js";
+import { VISIBLE_REVIEW_WHERE } from "./review-repository.js";
 
 export const TOP_ROOMS_LIMIT = 5;
 
@@ -101,6 +102,17 @@ export function createManagerDashboardRepository(getClient = getPrisma) {
                 _count: { roomId: true },
                 orderBy: [{ _count: { roomId: "desc" } }, { roomId: "asc" }],
                 take: TOP_ROOMS_LIMIT,
+            });
+        },
+
+        summarizeReviews(scope, client = getClient()) {
+            return client.review.aggregate({
+                where: {
+                    ...VISIBLE_REVIEW_WHERE,
+                    reservationRoom: { room: buildManagedRoomWhere(scope) },
+                },
+                _avg: { overallScore: true },
+                _count: { _all: true },
             });
         },
 

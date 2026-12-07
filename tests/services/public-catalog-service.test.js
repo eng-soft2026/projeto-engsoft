@@ -169,14 +169,25 @@ function buildRoomRow(overrides = {}) {
     };
 }
 
-function createWorld({ hotel = null, unit = null, room = null } = {}) {
+function createWorld({
+    hotel = null,
+    unit = null,
+    room = null,
+    ratingSummary = { _avg: { overallScore: null }, _count: { _all: 0 } },
+} = {}) {
     const publicCatalogRepository = {
         findPublishedHotel: vi.fn().mockResolvedValue(hotel),
         findPublishedUnit: vi.fn().mockResolvedValue(unit),
         findPublishedRoom: vi.fn().mockResolvedValue(room),
     };
-    const service = createPublicCatalogService({ publicCatalogRepository });
-    return { service, publicCatalogRepository };
+    const reviewRepository = {
+        summarizeByHotel: vi.fn().mockResolvedValue(ratingSummary),
+    };
+    const service = createPublicCatalogService({
+        publicCatalogRepository,
+        reviewRepository,
+    });
+    return { service, publicCatalogRepository, reviewRepository };
 }
 
 function collectKeys(value, keys = new Set()) {
@@ -209,6 +220,23 @@ describe("publicCatalogService.getHotel", () => {
             name: "NotFoundError",
         });
         expect(publicCatalogRepository.findPublishedHotel).toHaveBeenCalledWith(
+            HOTEL_ID,
+        );
+    });
+
+    it("returns the average of the visible reviews of the hotel", async () => {
+        const { service, reviewRepository } = createWorld({
+            hotel: buildHotelRow(),
+            ratingSummary: {
+                _avg: { overallScore: 4.25 },
+                _count: { _all: 4 },
+            },
+        });
+
+        const hotel = await service.getHotel(HOTEL_ID);
+
+        expect(hotel.rating).toEqual({ average: 4.3, count: 4 });
+        expect(reviewRepository.summarizeByHotel).toHaveBeenCalledWith(
             HOTEL_ID,
         );
     });

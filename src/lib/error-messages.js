@@ -86,6 +86,9 @@ export const ERROR_MESSAGES = Object.freeze({
         "Há reservas no período. Cancele-as antes de bloquear.",
     [ERROR_CODES.BLOCK_PAST]:
         "Bloqueios já encerrados não podem ser excluídos.",
+    [ERROR_CODES.REVIEW_NOT_ALLOWED]:
+        "Só é possível avaliar uma estadia concluída.",
+    [ERROR_CODES.REVIEW_ALREADY_EXISTS]: "Esta estadia já foi avaliada.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });
