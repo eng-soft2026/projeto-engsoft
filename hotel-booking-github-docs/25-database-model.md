@@ -818,7 +818,7 @@ REVIEW
 - created_at
 ```
 
-Uma `RESERVATION_ROOM` gera no máximo uma avaliação.
+Uma `RESERVATION_ROOM` gera no máximo uma avaliação. `overall_score` de 1 a 5 (CHECK); `comment` obrigatório, até 2000 caracteres; sem `updated_at`, pois a avaliação original não é editada (RN054).
 
 ### REVIEW_SCORE
 
@@ -839,6 +839,8 @@ SERVICE
 COMFORT
 VALUE_FOR_MONEY
 ```
+
+Uma nota por critério (`review_id`, `criterion` únicos), de 1 a 5 (CHECK).
 
 ### REVIEW_MEDIA
 

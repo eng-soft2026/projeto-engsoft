@@ -97,6 +97,14 @@ enum DiscountType {
     FIXED_AMOUNT
 }
 
+enum ReviewCriterion {
+    CLEANLINESS
+    LOCATION
+    SERVICE
+    COMFORT
+    VALUE_FOR_MONEY
+}
+
 model User {
     id           String   @id @default(uuid()) @db.Char(36)
     name         String   @db.VarChar(150)
@@ -124,6 +132,7 @@ model User {
     cancelledRooms      ReservationRoom[]
     notifications       Notification[]
     emailDeliveries     EmailDelivery[]
+    reviews             Review[]
 
     @@map("user")
 }
@@ -593,6 +602,7 @@ model ReservationRoom {
     cancelledBy User?                  @relation(fields: [cancelledByUserId], references: [id], onDelete: Restrict)
     nights      ReservationRoomNight[]
     guests      Guest[]
+    review      Review?
 
     @@index([reservationId])
     @@index([roomId])
@@ -627,6 +637,35 @@ model Guest {
 
     @@index([reservationRoomId])
     @@map("guest")
+}
+
+model Review {
+    id                String   @id @default(uuid()) @db.Char(36)
+    reservationRoomId String   @unique @map("reservation_room_id") @db.Char(36)
+    userId            String   @map("user_id") @db.Char(36)
+    overallScore      Int      @map("overall_score") @db.UnsignedTinyInt
+    comment           String   @db.VarChar(2000)
+    isHidden          Boolean  @default(false) @map("is_hidden")
+    createdAt         DateTime @default(now()) @map("created_at")
+
+    reservationRoom ReservationRoom @relation(fields: [reservationRoomId], references: [id], onDelete: Restrict)
+    user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+    scores          ReviewScore[]
+
+    @@index([userId])
+    @@map("review")
+}
+
+model ReviewScore {
+    id        String          @id @default(uuid()) @db.Char(36)
+    reviewId  String          @map("review_id") @db.Char(36)
+    criterion ReviewCriterion
+    score     Int             @db.UnsignedTinyInt
+
+    review Review @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+
+    @@unique([reviewId, criterion])
+    @@map("review_score")
 }
 
 model Amenity {

@@ -772,4 +772,61 @@ describe("prisma migrations", () => {
             );
         });
     });
+
+    describe("reviews (doc 25 §18)", () => {
+        it("stores one review per reserved room with overall score, comment and hidden flag (RN052, RN054)", () => {
+            const body = readTableBody("review");
+
+            expect(body).toContain("`reservation_room_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`user_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`overall_score` TINYINT UNSIGNED NOT NULL");
+            expect(body).toContain("`comment` VARCHAR(2000) NOT NULL");
+            expect(body).toContain(
+                "`is_hidden` BOOLEAN NOT NULL DEFAULT false",
+            );
+            expect(body).toContain(
+                "UNIQUE INDEX `review_reservation_room_id_key`(`reservation_room_id`)",
+            );
+            expect(body).toContain("INDEX `review_user_id_idx`(`user_id`)");
+            expect(body).not.toContain("`updated_at`");
+        });
+
+        it("stores one score per criterion of a review (RN053)", () => {
+            const body = readTableBody("review_score");
+
+            expect(body).toContain("`review_id` CHAR(36) NOT NULL");
+            expect(body).toContain(
+                "`criterion` ENUM('CLEANLINESS', 'LOCATION', 'SERVICE', 'COMFORT', 'VALUE_FOR_MONEY') NOT NULL",
+            );
+            expect(body).toContain("`score` TINYINT UNSIGNED NOT NULL");
+            expect(body).toContain(
+                "UNIQUE INDEX `review_score_review_id_criterion_key`(`review_id`, `criterion`)",
+            );
+        });
+
+        it("keeps the review foreign keys as RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `review` ADD CONSTRAINT `review_reservation_room_id_fkey` FOREIGN KEY (`reservation_room_id`) REFERENCES `reservation_room`(`id`) ON DELETE RESTRICT",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `review` ADD CONSTRAINT `review_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON DELETE RESTRICT",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `review_score` ADD CONSTRAINT `review_score_review_id_fkey` FOREIGN KEY (`review_id`) REFERENCES `review`(`id`) ON DELETE RESTRICT",
+            );
+        });
+
+        it("keeps the overall and criterion scores between 1 and 5 (RN052)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `review` ADD CONSTRAINT `review_overall_score_check` CHECK (`overall_score` BETWEEN 1 AND 5);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `review_score` ADD CONSTRAINT `review_score_score_check` CHECK (`score` BETWEEN 1 AND 5);",
+            );
+        });
+    });
 });
