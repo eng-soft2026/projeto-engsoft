@@ -867,7 +867,7 @@ IMAGE
 VIDEO
 ```
 
-Máximo de 4 mídias (imagens e/ou vídeos) por avaliação e por comentário do autor. `review_comment_id` fica `NULL` nas mídias da avaliação original e é preenchido nas mídias de um comentário `AUTHOR_COMMENT`. Respostas `MANAGER_REPLY` não aceitam mídia.
+Máximo de 4 mídias (imagens e/ou vídeos) por avaliação e por comentário do autor. `review_comment_id` fica `NULL` nas mídias da avaliação original e é preenchido nas mídias de um comentário `AUTHOR_COMMENT`. Respostas `MANAGER_REPLY` não aceitam mídia. `cloudinary_public_id` único; `bytes` > 0; `width`/`height` > 0 quando presentes; `duration_seconds` (DECIMAL 6,2) obrigatório e > 0 só em `VIDEO`, nulo em `IMAGE` (CHECKs). O teto de 4 e o vínculo do comentário à mesma avaliação ficam no service.
 
 ### REVIEW_COMMENT
 
@@ -881,7 +881,7 @@ REVIEW_COMMENT
 - created_at
 ```
 
-Thread livre. Comentários não podem ser excluídos.
+Thread livre. Comentários não podem ser excluídos nem editados (sem `updated_at`). `content` obrigatório, até 2000 caracteres.
 
 `type`:
 
@@ -915,7 +915,7 @@ ACCEPTED
 REJECTED
 ```
 
-Se a denúncia for aceita, a avaliação é ocultada, não apagada.
+Se a denúncia for aceita, a avaliação é ocultada, não apagada. `reason` obrigatório, até 1000 caracteres. CHECK: `reviewed_at` nulo só em `PENDING`; `reviewed_by_user_id` fica no service (o MySQL não aceita CHECK em coluna de FK com ação referencial).
 
 ## 19. Favoritos
 
