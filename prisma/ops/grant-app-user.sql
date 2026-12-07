@@ -36,6 +36,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `review_score` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `review_media` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `review_comment` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `review_report` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `payment` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `stripe_webhook_event` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_hotel_list` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_hotel_item` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_room_list` TO 'hotel_app'@'%';
