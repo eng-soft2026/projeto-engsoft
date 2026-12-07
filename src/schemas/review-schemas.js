@@ -50,3 +50,16 @@ export const createReviewMediaSchema = z.object(
     { assetId: z.uuid({ error: "Identificador de mídia inválido." }) },
     { error: "Envie os dados da mídia." },
 );
+
+export const createReviewReplySchema = z.strictObject(
+    {
+        content: z
+            .string({ error: "Informe o texto da resposta." })
+            .trim()
+            .min(1, { error: "Informe o texto da resposta." })
+            .max(REVIEW_COMMENT_MAX_LENGTH, {
+                error: `A resposta deve ter no máximo ${REVIEW_COMMENT_MAX_LENGTH} caracteres.`,
+            }),
+    },
+    { error: "A resposta aceita somente texto." },
+);

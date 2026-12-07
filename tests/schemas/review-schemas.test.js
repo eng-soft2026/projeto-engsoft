@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createReviewSchema } from "../../src/schemas/review-schemas.js";
-import { buildReviewInput } from "../helpers/factories/review-factory.js";
+import {
+    createReviewReplySchema,
+    createReviewSchema,
+} from "../../src/schemas/review-schemas.js";
+import {
+    buildReviewInput,
+    buildReviewReplyInput,
+} from "../helpers/factories/review-factory.js";
 
 describe("createReviewSchema", () => {
     it("accepts an overall score, the five criteria and a comment", () => {
@@ -80,5 +86,37 @@ describe("createReviewSchema", () => {
 
         expect(result.success).toBe(false);
         expect(result.error.issues[0].path).toEqual(["reservationRoomId"]);
+    });
+});
+
+describe("createReviewReplySchema", () => {
+    it("accepts the reply text, trimmed", () => {
+        const result = createReviewReplySchema.parse(
+            buildReviewReplyInput({ content: "  Obrigado!  " }),
+        );
+
+        expect(result).toEqual({ content: "Obrigado!" });
+    });
+
+    it.each([
+        ["an empty text", ""],
+        ["only spaces", "   "],
+        ["more than 2000 characters", "a".repeat(2001)],
+        ["a number", 10],
+    ])("refuses %s", (_, content) => {
+        const result = createReviewReplySchema.safeParse({ content });
+
+        expect(result.success).toBe(false);
+    });
+
+    it.each([
+        ["an asset id", { assetId: "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33" }],
+        ["a media list", { media: [] }],
+    ])("refuses %s, the reply is text only (RN080)", (_, extra) => {
+        const result = createReviewReplySchema.safeParse(
+            buildReviewReplyInput(extra),
+        );
+
+        expect(result.success).toBe(false);
     });
 });

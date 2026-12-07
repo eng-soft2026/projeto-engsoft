@@ -109,6 +109,7 @@ REVIEW_NOT_ALLOWED
 REVIEW_ALREADY_EXISTS
 REVIEW_NOT_FOUND
 REVIEW_MEDIA_LIMIT_REACHED
+REVIEW_REPLY_ALREADY_EXISTS
 ```
 
 - `VALIDATION_ERROR`: entrada inválida (Zod). A `message` é a do primeiro problema encontrado. CPF com formato ou dígitos verificadores inválidos usa `INVALID_CPF`, e CNPJ, `INVALID_CNPJ`.
@@ -137,6 +138,7 @@ REVIEW_MEDIA_LIMIT_REACHED
 - `REVIEW_ALREADY_EXISTS`: o quarto da reserva já tem avaliação (RN054). Responde `409`.
 - `REVIEW_NOT_FOUND`: avaliação inexistente ou de outro cliente. Responde `404`.
 - `REVIEW_MEDIA_LIMIT_REACHED`: a avaliação já tem 4 mídias (RN080). Responde `409`.
+- `REVIEW_REPLY_ALREADY_EXISTS`: a avaliação já tem a resposta pública do hotel (RN056). Responde `409`.
 
 ## Status HTTP
 
@@ -369,6 +371,7 @@ POST /api/reviews/:id/report
 
 - `POST /api/reviews` (CUSTOMER dono da reserva; outro ou inexistente `404 RESERVATION_ROOM_NOT_FOUND`): `{ reservationRoomId, overallScore, scores: { cleanliness, location, service, comfort, valueForMoney }, comment }`, notas inteiras de 1 a 5 (RN052, RN053) e comentário de 1 a 2000 caracteres. Uma avaliação por quarto da reserva (doc 25 §18), só com o item `COMPLETED` (estadia concluída pelo gestor após o checkout, RN079), senão `409 REVIEW_NOT_ALLOWED`; já avaliado `409 REVIEW_ALREADY_EXISTS`. Não há edição (RN054). `201` com `data: { review: { id, reservationRoomId, userId, overallScore, scores, comment, createdAt } }`.
 - `POST /api/reviews/:id/media` (CUSTOMER autor da avaliação; outro ou inexistente `404 REVIEW_NOT_FOUND`): `{ assetId }` do `sign-upload` com `scope: "REVIEW"`. O servidor procura o asset como imagem e depois como vídeo no Cloudinary e confere formato (JPG/JPEG; MP4, WebM, MOV), `bytes` e `duration` reais (vídeo até 10 s; duração ausente é recusada); fora disso apaga o asset e responde `400` (`INVALID_MEDIA_TYPE`, `MEDIA_TOO_LARGE`, `VIDEO_TOO_LONG`). Arquivo não enviado `404 MEDIA_NOT_FOUND`. Numa transação com a avaliação travada recusa a 5ª mídia (`409 REVIEW_MEDIA_LIMIT_REACHED`, asset apagado) e asset já registrado (`409 MEDIA_IN_USE`). Anexar mídia não é edição (RN054); não há remoção. `201` com `data: { media: { id, reviewId, type, url, format, bytes, width, height, durationSeconds, createdAt } }` (`durationSeconds` string com 2 casas ou `null`).
+- `POST /api/reviews/:id/replies` (MANAGER proprietário ou adicional do hotel do quarto avaliado; outro ou inexistente `404 REVIEW_NOT_FOUND`; ADMIN `403`): `{ content }` de 1 a 2000 caracteres, só texto (RN080): outra chave, como `assetId`, é `400`. Uma resposta pública por avaliação, de qualquer gestor do hotel (RN056): numa transação com a avaliação travada, outra já gravada responde `409 REVIEW_REPLY_ALREADY_EXISTS`. Vale com avaliação oculta e em qualquer status do hotel. Grava `REVIEW_COMMENT` `MANAGER_REPLY` e, depois do commit, publica `REVIEW_REPLIED` (`reviewId`, `replyId`, `hotelId`, `reviewAuthorUserId`, `managerUserId`); falha na publicação só vai para o log. Sem edição nem remoção. `201` com `data: { reply: { id, reviewId, authorUserId, content, createdAt } }`.
 - Média (`rating`/`reviews`): calculada na leitura sobre `overall_score` das avaliações com `is_hidden = false`, número com 1 casa decimal (arredondamento comum) ou `null` sem avaliações.
 
 ### Favorites

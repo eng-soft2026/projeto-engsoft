@@ -92,6 +92,8 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.REVIEW_NOT_FOUND]: "Avaliação não encontrada.",
     [ERROR_CODES.REVIEW_MEDIA_LIMIT_REACHED]:
         "A avaliação já tem o número máximo de mídias.",
+    [ERROR_CODES.REVIEW_REPLY_ALREADY_EXISTS]:
+        "Esta avaliação já tem uma resposta do hotel.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

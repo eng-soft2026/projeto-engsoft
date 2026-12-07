@@ -18,6 +18,7 @@ import { createPublicCatalogRepository } from "../../src/repositories/public-cat
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
 import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
+import { createReviewReplyRepository } from "../../src/repositories/review-reply-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
@@ -92,6 +93,7 @@ const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
+const reviewReplies = createReviewReplyRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -813,6 +815,18 @@ const QUERIES = [
                 width: 1280,
                 height: 720,
                 durationSeconds: "9.50",
+            }),
+    ],
+    ["reviewReplies.findReviewHotel", () => reviewReplies.findReviewHotel(ID)],
+    ["reviewReplies.lockReview", () => reviewReplies.lockReview(ID, prisma)],
+    ["reviewReplies.hasManagerReply", () => reviewReplies.hasManagerReply(ID)],
+    [
+        "reviewReplies.create",
+        () =>
+            reviewReplies.create({
+                reviewId: ID,
+                authorUserId: ID,
+                content: "Obrigado pela visita!",
             }),
     ],
     [
