@@ -13,6 +13,7 @@ import {
     getReservationStatusTone,
     isReservationActive,
     parseReservationListQuery,
+    RESERVATION_STATUS_OPTIONS,
 } from "../../../src/modules/reservations/reservation-labels.js";
 import { RESERVATION_TABS } from "../../../src/modules/reservations/reservation-tabs.js";
 import { formatPrice } from "../../../src/modules/room-types/room-type-labels.js";
@@ -141,5 +142,17 @@ describe("reservation list query and links", () => {
         expect(buildReservationHref("reservation-1")).toBe(
             "/reservations/reservation-1",
         );
+    });
+});
+
+describe("RESERVATION_STATUS_OPTIONS", () => {
+    it("lists every reservation status with its label", () => {
+        expect(RESERVATION_STATUS_OPTIONS.map(({ value }) => value)).toEqual(
+            Object.values(RESERVATION_STATUSES),
+        );
+        expect(RESERVATION_STATUS_OPTIONS).toContainEqual({
+            value: RESERVATION_STATUSES.PARTIALLY_CANCELLED,
+            label: "Parcialmente cancelada",
+        });
     });
 });
