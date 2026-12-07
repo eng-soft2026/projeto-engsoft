@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_REVIEW_MEDIA } from "../constants/media.js";
 import {
     REVIEW_COMMENT_MAX_LENGTH,
+    REVIEW_REPORT_REASON_MAX_LENGTH,
     REVIEW_SCORE_MAX,
     REVIEW_SCORE_MIN,
 } from "../constants/review.js";
@@ -87,4 +88,17 @@ export const createReviewCommentSchema = z.strictObject(
             .default([]),
     },
     { error: "Envie os dados do comentário." },
+);
+
+export const createReviewReportSchema = z.strictObject(
+    {
+        reason: z
+            .string({ error: "Informe o motivo da denúncia." })
+            .trim()
+            .min(1, { error: "Informe o motivo da denúncia." })
+            .max(REVIEW_REPORT_REASON_MAX_LENGTH, {
+                error: `O motivo deve ter no máximo ${REVIEW_REPORT_REASON_MAX_LENGTH} caracteres.`,
+            }),
+    },
+    { error: "Informe somente o motivo da denúncia." },
 );

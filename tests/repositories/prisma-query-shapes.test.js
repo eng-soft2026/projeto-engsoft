@@ -20,6 +20,7 @@ import { createReservationRepository } from "../../src/repositories/reservation-
 import { createReviewCommentRepository } from "../../src/repositories/review-comment-repository.js";
 import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
 import { createReviewReplyRepository } from "../../src/repositories/review-reply-repository.js";
+import { createReviewReportRepository } from "../../src/repositories/review-report-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
@@ -95,6 +96,7 @@ const overbooking = createOverbookingRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
+const reviewReports = createReviewReportRepository(() => prisma);
 const reviewComments = createReviewCommentRepository(() => prisma);
 
 const STAY = {
@@ -854,6 +856,16 @@ const QUERIES = [
                 reviewId: ID,
                 authorUserId: ID,
                 content: "Obrigado pela visita!",
+            }),
+    ],
+    ["reviewReports.hasReportBy", () => reviewReports.hasReportBy(ID, ID)],
+    [
+        "reviewReports.create",
+        () =>
+            reviewReports.create({
+                reviewId: ID,
+                reportedByUserId: ID,
+                reason: "Conteúdo ofensivo.",
             }),
     ],
     [

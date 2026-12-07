@@ -6,6 +6,7 @@ export {
     buildReviewCommentInput,
     buildReviewInput,
     buildReviewReplyInput,
+    buildReviewReportInput,
 } from "./review-factory.js";
 export { buildRoom } from "./room-factory.js";
 export { buildRoomType } from "./room-type-factory.js";

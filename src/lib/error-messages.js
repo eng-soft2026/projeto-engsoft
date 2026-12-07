@@ -94,6 +94,8 @@ export const ERROR_MESSAGES = Object.freeze({
         "A avaliação já tem o número máximo de mídias.",
     [ERROR_CODES.REVIEW_REPLY_ALREADY_EXISTS]:
         "Esta avaliação já tem uma resposta do hotel.",
+    [ERROR_CODES.REVIEW_REPORT_ALREADY_EXISTS]:
+        "Você já denunciou esta avaliação.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

@@ -11,6 +11,7 @@ import { reservationHoldService } from "../../src/services/reservation-hold-serv
 import { reservationService } from "../../src/services/reservation-service.js";
 import { createReviewCommentService } from "../../src/services/review-comment-service.js";
 import { reviewReplyService } from "../../src/services/review-reply-service.js";
+import { reviewReportService } from "../../src/services/review-report-service.js";
 import { reviewService } from "../../src/services/review-service.js";
 import {
     calendarDateToDate,
@@ -22,6 +23,7 @@ import {
     buildReviewCommentInput,
     buildReviewInput,
     buildReviewReplyInput,
+    buildReviewReportInput,
 } from "../helpers/factories/review-factory.js";
 import { resetDatabase, seedBaseData } from "./helpers/database.js";
 import {
@@ -291,5 +293,63 @@ describe("reviews against MySQL", () => {
                 select: { overallScore: true, comment: true },
             }),
         ).toEqual({ overallScore: 3, comment: review.comment });
+    });
+
+    it("stores one pending report per review and manager (RN057)", async () => {
+        const [first] = await bookStay(customer, [rooms[0].id], "COMPLETED");
+        const { review } = await reviewService.createReview(
+            customer,
+            buildReviewInput({ reservationRoomId: first.id }),
+        );
+        const stranger = await createManager();
+
+        await expect(
+            reviewReportService.reportReview(
+                stranger,
+                review.id,
+                buildReviewReportInput(),
+            ),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REVIEW_NOT_FOUND });
+
+        const { report } = await reviewReportService.reportReview(
+            owner,
+            review.id,
+            buildReviewReportInput({ reason: "Conteúdo ofensivo." }),
+        );
+
+        await expect(
+            reviewReportService.reportReview(
+                owner,
+                review.id,
+                buildReviewReportInput(),
+            ),
+        ).rejects.toMatchObject({
+            code: ERROR_CODES.REVIEW_REPORT_ALREADY_EXISTS,
+        });
+        expect(
+            await getPrisma().reviewReport.findMany({
+                select: {
+                    id: true,
+                    reportedByUserId: true,
+                    reason: true,
+                    status: true,
+                    reviewedAt: true,
+                },
+            }),
+        ).toEqual([
+            {
+                id: report.id,
+                reportedByUserId: owner.id,
+                reason: "Conteúdo ofensivo.",
+                status: "PENDING",
+                reviewedAt: null,
+            },
+        ]);
+        expect(
+            await getPrisma().review.findUnique({
+                where: { id: review.id },
+                select: { isHidden: true },
+            }),
+        ).toEqual({ isHidden: false });
     });
 });
