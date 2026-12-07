@@ -108,13 +108,16 @@ const HOTEL = Object.freeze({
     ],
 });
 
-const REVIEWS = Object.freeze({ items: [], page: 1, pageSize: 10, total: 0 });
+const REVIEWS = Object.freeze({
+    items: [],
+    summary: { average: null, count: 0, criteria: {} },
+    page: 1,
+    pageSize: 5,
+    total: 0,
+});
 
-function buildProps(id = HOTEL_ID, searchParams = {}) {
-    return {
-        params: Promise.resolve({ id }),
-        searchParams: Promise.resolve(searchParams),
-    };
+function buildProps(id = HOTEL_ID) {
+    return { params: Promise.resolve({ id }) };
 }
 
 function findElementByType(element, type) {
@@ -151,27 +154,14 @@ describe("PublicHotelPage", () => {
 
         expect(listHotelReviews).toHaveBeenCalledWith(
             HOTEL_ID,
-            { page: 1, pageSize: 10 },
+            { page: 1, pageSize: 5 },
             viewer,
         );
-        expect(list.props.reviews).toBe(REVIEWS);
-        expect(list.props.buildPageHref(2)).toBe(
-            `/hotels/${HOTEL_ID}?reviewsPage=2#avaliacoes`,
-        );
-    });
-
-    it.each([
-        ["3", 3],
-        ["0", 1],
-        ["abc", 1],
-    ])("reads reviewsPage=%s as page %i", async (value, expected) => {
-        await PublicHotelPage(buildProps(HOTEL_ID, { reviewsPage: value }));
-
-        expect(listHotelReviews).toHaveBeenCalledWith(
-            HOTEL_ID,
-            { page: expected, pageSize: 10 },
-            null,
-        );
+        expect(list.props).toMatchObject({
+            hotelId: HOTEL_ID,
+            hotelName: HOTEL.name,
+            initialReviews: REVIEWS,
+        });
     });
 
     it("shows the favorite button for a visitor, who is sent to login", async () => {

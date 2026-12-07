@@ -3,8 +3,9 @@ import { Decimal } from "../../src/generated/prisma/internal/prismaNamespace.ts"
 import { ERROR_CODES } from "../../src/lib/errors.js";
 import {
     createPublicReviewService,
+    formatAuthorName,
+    presentCriteriaAverages,
     presentPublicReview,
-    readFirstName,
 } from "../../src/services/public-review-service.js";
 
 const HOTEL_ID = "hotel-1";
@@ -47,7 +48,10 @@ function buildStoredReview(overrides = {}) {
             { criterion: "VALUE_FOR_MONEY", score: 3 },
         ],
         user: { name: "  Ana Maria Souza " },
-        reservationRoom: { roomTypeNameSnapshot: "Standard" },
+        reservationRoom: {
+            roomTypeNameSnapshot: "Standard",
+            reservation: { checkOut: new Date("2027-03-15T00:00:00.000Z") },
+        },
         media: [buildMedia()],
         comments: [
             {
@@ -88,6 +92,14 @@ function createWorld({
     const reviewRepository = {
         listVisibleByHotel: vi.fn().mockResolvedValue(reviews),
         countVisibleByHotel: vi.fn().mockResolvedValue(total),
+        summarizeByHotel: vi.fn().mockResolvedValue({
+            _avg: { overallScore: 4.25 },
+            _count: { _all: total },
+        }),
+        averageScoresByHotel: vi.fn().mockResolvedValue([
+            { criterion: "CLEANLINESS", _avg: { score: 4.94 } },
+            { criterion: "LOCATION", _avg: { score: 5 } },
+        ]),
     };
     const service = createPublicReviewService({
         publicCatalogRepository,
@@ -96,15 +108,33 @@ function createWorld({
     return { service, publicCatalogRepository, reviewRepository };
 }
 
-describe("readFirstName", () => {
-    it("keeps only the first name of the author", () => {
-        expect(readFirstName("  Ana Maria Souza ")).toBe("Ana");
-        expect(readFirstName("Bruno")).toBe("Bruno");
+describe("formatAuthorName", () => {
+    it("shows the first name and the initial of the last name", () => {
+        expect(formatAuthorName("  Ana Maria Souza ")).toBe("Ana S.");
+        expect(formatAuthorName("rafael tavares")).toBe("rafael T.");
+        expect(formatAuthorName("Bruno")).toBe("Bruno");
+    });
+});
+
+describe("presentCriteriaAverages", () => {
+    it("rounds each criterion average and leaves the missing ones null", () => {
+        expect(
+            presentCriteriaAverages([
+                { criterion: "CLEANLINESS", _avg: { score: 4.94 } },
+                { criterion: "SERVICE", _avg: { score: null } },
+            ]),
+        ).toEqual({
+            cleanliness: 4.9,
+            location: null,
+            service: null,
+            comfort: null,
+            valueForMoney: null,
+        });
     });
 });
 
 describe("presentPublicReview", () => {
-    it("shows scores, first name, media, author comments and the manager reply", () => {
+    it("shows scores, author name, stay date, media, author comments and the manager reply", () => {
         expect(presentPublicReview(buildStoredReview())).toEqual({
             id: "review-1",
             overallScore: 4,
@@ -117,8 +147,9 @@ describe("presentPublicReview", () => {
             },
             comment: "Quarto limpo e equipe atenciosa.",
             createdAt: CREATED_AT.toISOString(),
-            authorFirstName: "Ana",
+            authorName: "Ana S.",
             roomTypeName: "Standard",
+            stayCheckOut: "2027-03-15",
             isOwn: false,
             media: [
                 expect.objectContaining({
@@ -200,7 +231,15 @@ describe("PublicReviewService.listHotelReviews", () => {
             pageSize: 5,
             total: 6,
             items: [{ id: "review-1", isOwn: true }],
+            summary: {
+                average: 4.3,
+                count: 6,
+                criteria: { cleanliness: 4.9, location: 5, service: null },
+            },
         });
+        expect(reviewRepository.averageScoresByHotel).toHaveBeenCalledWith(
+            HOTEL_ID,
+        );
     });
 
     it("answers 404 HOTEL_NOT_FOUND when the hotel is not published", async () => {

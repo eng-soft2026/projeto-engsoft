@@ -817,6 +817,7 @@ const QUERIES = [
         () => reviews.listVisibleByHotel(ID, { skip: 0, take: 20 }),
     ],
     ["reviews.countVisibleByHotel", () => reviews.countVisibleByHotel(ID)],
+    ["reviews.averageScoresByHotel", () => reviews.averageScoresByHotel(ID)],
     ["reviews.summarizeByHotel", () => reviews.summarizeByHotel(ID)],
     ["reviews.listScoresByUnits", () => reviews.listScoresByUnits([ID])],
     ["reviewMedia.findReviewAuthor", () => reviewMedia.findReviewAuthor(ID)],

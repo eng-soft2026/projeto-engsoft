@@ -1,9 +1,10 @@
 import { RESERVATION_ROOM_STATUSES } from "../../constants/reservation-statuses.js";
-import { paginationQuerySchema } from "../../schemas/pagination.js";
 
 export const HOTEL_REVIEWS_SECTION_ID = "avaliacoes";
 
-export const HOTEL_REVIEWS_PAGE_SIZE = 10;
+export const HOTEL_REVIEWS_PAGE_SIZE = 5;
+
+export const REVIEW_SCORE_SCALE = 5;
 
 export const REVIEW_CRITERION_LABELS = Object.freeze({
     cleanliness: "Limpeza",
@@ -24,28 +25,56 @@ const REVIEW_DATE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo",
 });
 
+const STAY_MONTH_FORMAT = new Intl.DateTimeFormat("pt-BR", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+});
+
+const RATING_FORMAT = new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+});
+
 export function formatReviewDate(isoDate) {
     return REVIEW_DATE_FORMAT.format(new Date(isoDate));
+}
+
+export function formatStayMonth(calendarDate) {
+    const parts = STAY_MONTH_FORMAT.formatToParts(
+        new Date(`${calendarDate}T00:00:00.000Z`),
+    );
+    const month = parts.find(({ type }) => type === "month")?.value ?? "";
+    const year = parts.find(({ type }) => type === "year")?.value ?? "";
+    return `Hospedou-se em ${month} ${year}`;
+}
+
+export function formatRatingValue(value) {
+    return RATING_FORMAT.format(value);
 }
 
 export function formatReviewCount(total) {
     return total === 1 ? "1 avaliação" : `${total} avaliações`;
 }
 
+export function formatShowAllReviewsLabel(total) {
+    return `Ver todas as ${formatReviewCount(total)}`;
+}
+
+export function readAuthorInitial(authorName) {
+    return authorName.trim().charAt(0).toUpperCase();
+}
+
 export function buildHotelReviewsHref(hotelId) {
     return `/hotels/${hotelId}#${HOTEL_REVIEWS_SECTION_ID}`;
 }
 
-export function buildReviewsPageHref(hotelId, page) {
-    const query = new URLSearchParams({ reviewsPage: String(page) });
-    return `/hotels/${hotelId}?${query}#${HOTEL_REVIEWS_SECTION_ID}`;
-}
-
-export function readReviewsPage(searchParams) {
-    const parsed = paginationQuerySchema.safeParse({
-        page: searchParams?.reviewsPage,
+export function buildHotelReviewsApiPath(hotelId, page) {
+    const query = new URLSearchParams({
+        page: String(page),
+        pageSize: String(HOTEL_REVIEWS_PAGE_SIZE),
     });
-    return parsed.success ? parsed.data.page : 1;
+    return `/api/public/hotels/${hotelId}/reviews?${query}`;
 }
 
 export function canReviewRoom(room) {

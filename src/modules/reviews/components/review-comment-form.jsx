@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { MessageSquarePlus } from "lucide-react";
 import { Button } from "../../../components/ui/button.jsx";
 import { FormError } from "../../../components/ui/form-error.jsx";
@@ -18,10 +17,10 @@ const commentFormSchema = createReviewCommentSchema.pick({ content: true });
 export function ReviewCommentForm({
     reviewId,
     mediaLimits,
+    onPosted,
     uploader = defaultUploader,
     readDuration,
 }) {
-    const router = useRouter();
     const [isOpen, setIsOpen] = useState(false);
     const [mediaItems, setMediaItems] = useState([]);
     const { form, onSubmit, formError, isSubmitting } = useApiForm({
@@ -30,11 +29,11 @@ export function ReviewCommentForm({
         submit: ({ content }) =>
             uploader.postComment(reviewId, content, mediaItems),
         successMessage: "Comentário publicado.",
-        onSuccess: () => {
+        onSuccess: ({ comment }) => {
             form.reset();
             setMediaItems([]);
             setIsOpen(false);
-            router.refresh();
+            onPosted?.(comment);
         },
     });
 

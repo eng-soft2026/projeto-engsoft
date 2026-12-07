@@ -40,7 +40,12 @@ const ORDER_BY_CREATION = Object.freeze([{ createdAt: "asc" }, { id: "asc" }]);
 export const PUBLIC_REVIEW_FIELDS = Object.freeze({
     ...REVIEW_FIELDS,
     user: { select: { name: true } },
-    reservationRoom: { select: { roomTypeNameSnapshot: true } },
+    reservationRoom: {
+        select: {
+            roomTypeNameSnapshot: true,
+            reservation: { select: { checkOut: true } },
+        },
+    },
     media: {
         where: { reviewCommentId: null },
         select: PUBLIC_REVIEW_MEDIA_FIELDS,
@@ -114,6 +119,14 @@ export function createReviewRepository(getClient = getPrisma) {
         countVisibleByHotel(hotelId, client = getClient()) {
             return client.review.count({
                 where: buildVisibleHotelReviewWhere(hotelId),
+            });
+        },
+
+        averageScoresByHotel(hotelId, client = getClient()) {
+            return client.reviewScore.groupBy({
+                by: ["criterion"],
+                where: { review: buildVisibleHotelReviewWhere(hotelId) },
+                _avg: { score: true },
             });
         },
 

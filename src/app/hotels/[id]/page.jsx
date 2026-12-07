@@ -20,11 +20,7 @@ import {
     orderGalleryImages,
 } from "../../../modules/hotels/public-hotel-presenter.js";
 import { HotelReviewList } from "../../../modules/reviews/components/hotel-review-list.jsx";
-import {
-    HOTEL_REVIEWS_PAGE_SIZE,
-    buildReviewsPageHref,
-    readReviewsPage,
-} from "../../../modules/reviews/review-labels.js";
+import { HOTEL_REVIEWS_PAGE_SIZE } from "../../../modules/reviews/review-labels.js";
 import { hotelParamsSchema } from "../../../schemas/hotel-schemas.js";
 import { publicCatalogService } from "../../../services/public-catalog-service.js";
 import { publicReviewService } from "../../../services/public-review-service.js";
@@ -50,7 +46,7 @@ export async function generateMetadata({ params }) {
     return buildHotelMetadata(hotel);
 }
 
-export default async function PublicHotelPage({ params, searchParams }) {
+export default async function PublicHotelPage({ params }) {
     const { id } = await params;
     const hotel = await loadPublicHotel(id);
     if (!hotel) {
@@ -59,10 +55,7 @@ export default async function PublicHotelPage({ params, searchParams }) {
     const viewer = await getCurrentUser();
     const reviews = await publicReviewService.listHotelReviews(
         hotel.id,
-        {
-            page: readReviewsPage(await searchParams),
-            pageSize: HOTEL_REVIEWS_PAGE_SIZE,
-        },
+        { page: 1, pageSize: HOTEL_REVIEWS_PAGE_SIZE },
         viewer,
     );
 
@@ -90,9 +83,10 @@ export default async function PublicHotelPage({ params, searchParams }) {
             </div>
             <PublicHotelUnits units={hotel.units} />
             <HotelReviewList
-                reviews={reviews}
+                hotelId={hotel.id}
+                hotelName={hotel.name}
+                initialReviews={reviews}
                 mediaLimits={getMediaLimits()}
-                buildPageHref={(page) => buildReviewsPageHref(hotel.id, page)}
             />
         </div>
     );

@@ -1,13 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
+import { ApiError } from "../../../src/lib/api-client.js";
 import { HotelReviewList } from "../../../src/modules/reviews/components/hotel-review-list.jsx";
 import { reviewMediaUploader } from "../../../src/modules/reviews/review-media-upload.js";
 import { renderWithUser } from "../../helpers/render.jsx";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("../../../src/modules/reviews/review-media-upload.js", () => ({
     reviewMediaUploader: {
@@ -16,10 +14,23 @@ vi.mock("../../../src/modules/reviews/review-media-upload.js", () => ({
     },
 }));
 
+const HOTEL_ID = "5b0c2a9e-4f1d-4c3a-9b8e-1f2d3c4b5a69";
+const HOTEL_NAME = "Pousada Serra Azul";
 const LIMITS = Object.freeze({
     maxImageBytes: 1024 * 1024,
     maxVideoBytes: 2048 * 1024,
     maxReviewVideoSeconds: 10,
+});
+const SUMMARY = Object.freeze({
+    average: 4.9,
+    count: 12,
+    criteria: {
+        cleanliness: 4.9,
+        location: 5,
+        service: 4.8,
+        comfort: 4.9,
+        valueForMoney: null,
+    },
 });
 
 function buildMedia(id, type) {
@@ -40,7 +51,7 @@ function buildMedia(id, type) {
 function buildReview(overrides = {}) {
     return {
         id: "review-1",
-        overallScore: 4,
+        overallScore: 5,
         scores: {
             cleanliness: 5,
             location: 4,
@@ -48,14 +59,15 @@ function buildReview(overrides = {}) {
             comfort: 4,
             valueForMoney: 3,
         },
-        comment: "Quarto limpo e equipe atenciosa.",
+        comment: "Quarto impecável e café colonial excelente.",
         createdAt: "2027-03-20T12:00:00.000Z",
-        authorFirstName: "Ana",
+        authorName: "Mariana S.",
         roomTypeName: "Standard",
+        stayCheckOut: "2026-10-12",
         isOwn: false,
         media: [buildMedia("media-1", "IMAGE"), buildMedia("media-2", "VIDEO")],
         reply: {
-            content: "Obrigado pela visita!",
+            content: "Obrigado, Mariana!",
             createdAt: "2027-03-22T12:00:00.000Z",
         },
         authorComments: [
@@ -70,18 +82,21 @@ function buildReview(overrides = {}) {
     };
 }
 
-function buildPage(items, total = items.length) {
-    return { items, page: 1, pageSize: 10, total };
+function buildPage(items, { total = items.length, page = 1 } = {}) {
+    return { items, summary: SUMMARY, page, pageSize: 5, total };
 }
 
-function renderList(reviews) {
-    return renderWithUser(
+function renderList(initialReviews, fetchApi = vi.fn()) {
+    const rendered = renderWithUser(
         <HotelReviewList
-            reviews={reviews}
+            hotelId={HOTEL_ID}
+            hotelName={HOTEL_NAME}
+            initialReviews={initialReviews}
             mediaLimits={LIMITS}
-            buildPageHref={(page) => `/hotels/h?reviewsPage=${page}`}
+            fetchApi={fetchApi}
         />,
     );
+    return { ...rendered, fetchApi };
 }
 
 describe("HotelReviewList", () => {
@@ -90,36 +105,52 @@ describe("HotelReviewList", () => {
     });
 
     it("shows an empty state without reviews", () => {
-        render(
-            <HotelReviewList
-                reviews={buildPage([])}
-                mediaLimits={LIMITS}
-                buildPageHref={() => "/"}
-            />,
-        );
+        renderList({ ...buildPage([]), summary: { count: 0 } });
 
+        expect(
+            screen.getByRole("heading", { name: "Avaliações de hóspedes" }),
+        ).toBeInTheDocument();
         expect(
             screen.getByText("Este hotel ainda não tem avaliações."),
         ).toBeInTheDocument();
-        expect(screen.getByText("0 avaliações")).toBeInTheDocument();
+        expect(screen.queryByRole("button")).not.toBeInTheDocument();
     });
 
-    it("shows scores, comment, media, manager reply and author comments", () => {
+    it("summarizes the average and each criterion", () => {
+        renderList(buildPage([buildReview()]));
+
+        expect(screen.getByText("4,9", { selector: "p" })).toBeInTheDocument();
+        expect(screen.getByText("de 5 · 12 avaliações")).toBeInTheDocument();
+        const criteria = screen.getByRole("list", {
+            name: "Notas por critério",
+        });
+        const rows = within(criteria).getAllByRole("listitem");
+        expect(rows.map((row) => row.textContent)).toEqual([
+            "Limpeza4,9",
+            "Localização5,0",
+            "Atendimento4,8",
+            "Conforto4,9",
+            "Custo-benefício–",
+        ]);
+    });
+
+    it("shows author, stay month, score, comment, media, reply and author comments", () => {
         renderList(buildPage([buildReview()]));
 
         const review = screen.getByRole("article", {
-            name: "Avaliação de Ana",
+            name: "Avaliação de Mariana S.",
         });
+        expect(within(review).getByText("M")).toBeInTheDocument();
         expect(
-            within(review).getAllByRole("img", { name: "Nota 4 de 5" }),
-        ).toHaveLength(3);
+            within(review).getByText("Hospedou-se em out. 2026"),
+        ).toBeInTheDocument();
         expect(
-            within(review).getAllByRole("img", { name: "Nota 5 de 5" }),
-        ).toHaveLength(2);
-        expect(within(review).getByText("Limpeza")).toBeInTheDocument();
-        expect(within(review).getByText("Custo-benefício")).toBeInTheDocument();
+            within(review).getByRole("img", { name: "Nota 5 de 5" }),
+        ).toBeInTheDocument();
         expect(
-            within(review).getByText("Quarto limpo e equipe atenciosa."),
+            within(review).getByText(
+                "Quarto impecável e café colonial excelente.",
+            ),
         ).toBeInTheDocument();
         expect(
             within(review).getByRole("img", { name: "Foto 1 da avaliação" }),
@@ -128,10 +159,10 @@ describe("HotelReviewList", () => {
             within(review).getByLabelText("Vídeo 2 da avaliação"),
         ).toHaveAttribute("controls");
         expect(
-            within(review).getByText("Resposta do hotel"),
+            within(review).getByText(`Resposta de ${HOTEL_NAME}`),
         ).toBeInTheDocument();
         expect(
-            within(review).getByText("Obrigado pela visita!"),
+            within(review).getByText("Obrigado, Mariana!"),
         ).toBeInTheDocument();
         const comments = within(review).getByRole("list", {
             name: "Comentários do autor",
@@ -161,7 +192,7 @@ describe("HotelReviewList", () => {
                 buildReview({ id: "review-1", isOwn: true }),
                 buildReview({
                     id: "review-2",
-                    authorFirstName: "Bruno",
+                    authorName: "Rafael T.",
                     reply: null,
                     authorComments: [],
                     media: [],
@@ -169,22 +200,31 @@ describe("HotelReviewList", () => {
             ]),
         );
 
-        const own = screen.getByRole("article", { name: "Avaliação de Ana" });
+        const own = screen.getByRole("article", {
+            name: "Avaliação de Mariana S.",
+        });
         const other = screen.getByRole("article", {
-            name: "Avaliação de Bruno",
+            name: "Avaliação de Rafael T.",
         });
         expect(
             within(own).getByRole("button", { name: "Adicionar comentário" }),
         ).toBeInTheDocument();
         expect(within(other).queryByRole("button")).not.toBeInTheDocument();
         expect(
-            within(other).queryByText("Resposta do hotel"),
+            within(other).queryByText(`Resposta de ${HOTEL_NAME}`),
         ).not.toBeInTheDocument();
     });
 
-    it("publishes the author's comment", async () => {
+    it("adds the published comment below the review", async () => {
         reviewMediaUploader.postComment.mockResolvedValue({
-            comment: { id: "comment-2" },
+            comment: {
+                id: "comment-2",
+                reviewId: "review-1",
+                authorUserId: "customer-1",
+                content: "Fiquei de novo.",
+                createdAt: "2027-04-01T12:00:00.000Z",
+                media: [],
+            },
         });
         const { user } = renderList(buildPage([buildReview({ isOwn: true })]));
 
@@ -205,7 +245,12 @@ describe("HotelReviewList", () => {
             [],
         );
         expect(toast.success).toHaveBeenCalledWith("Comentário publicado.");
-        expect(refresh).toHaveBeenCalled();
+        const comments = screen.getByRole("list", {
+            name: "Comentários do autor",
+        });
+        expect(
+            await within(comments).findByText("Fiquei de novo."),
+        ).toBeInTheDocument();
     });
 
     it("refuses an empty comment", async () => {
@@ -224,12 +269,70 @@ describe("HotelReviewList", () => {
         expect(reviewMediaUploader.postComment).not.toHaveBeenCalled();
     });
 
-    it("paginates the reviews", () => {
-        renderList(buildPage([buildReview()], 25));
+    it("loads the next reviews from the public route", async () => {
+        const fetchApi = vi.fn().mockResolvedValue(
+            buildPage(
+                [
+                    buildReview({
+                        id: "review-2",
+                        authorName: "Rafael T.",
+                    }),
+                    buildReview({ id: "review-1" }),
+                ],
+                { total: 7, page: 2 },
+            ),
+        );
+        const { user } = renderList(
+            buildPage([buildReview()], { total: 7 }),
+            fetchApi,
+        );
 
-        expect(screen.getByText("25 avaliações")).toBeInTheDocument();
+        await user.click(
+            screen.getByRole("button", { name: "Ver todas as 7 avaliações" }),
+        );
+
+        expect(fetchApi).toHaveBeenCalledWith(
+            `/api/public/hotels/${HOTEL_ID}/reviews?page=2&pageSize=5`,
+        );
         expect(
-            screen.getByRole("link", { name: "Próxima página" }),
-        ).toHaveAttribute("href", "/hotels/h?reviewsPage=2");
+            await screen.findByRole("article", {
+                name: "Avaliação de Rafael T.",
+            }),
+        ).toBeInTheDocument();
+        expect(screen.getAllByRole("article")).toHaveLength(2);
+        expect(
+            screen.getByRole("button", { name: "Ver mais avaliações" }),
+        ).toBeInTheDocument();
+    });
+
+    it("hides the button once every review is shown", () => {
+        renderList(buildPage([buildReview()], { total: 1 }));
+
+        expect(
+            screen.queryByRole("button", { name: /Ver todas/ }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("shows the error when loading more fails", async () => {
+        const fetchApi = vi.fn().mockRejectedValue(
+            new ApiError({
+                code: "HOTEL_NOT_FOUND",
+                message: "Hotel não encontrado.",
+                status: 404,
+            }),
+        );
+        const { user } = renderList(
+            buildPage([buildReview()], { total: 7 }),
+            fetchApi,
+        );
+
+        await user.click(
+            screen.getByRole("button", { name: "Ver todas as 7 avaliações" }),
+        );
+
+        await waitFor(() =>
+            expect(screen.getByRole("alert")).toBeInTheDocument(),
+        );
+        expect(screen.getAllByRole("article")).toHaveLength(1);
     });
 });
