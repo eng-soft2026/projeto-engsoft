@@ -122,7 +122,6 @@ const RECOMMENDED_INDEXES = [
 const PENDING_TABLES = [
     "payment",
     "refund",
-    "review",
     "stripe_webhook_event",
     "promotion",
 ];
