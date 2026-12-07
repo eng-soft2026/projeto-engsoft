@@ -631,6 +631,10 @@ const QUERIES = [
         () => publicCatalog.findPublishedHotel(ID),
     ],
     [
+        "publicCatalog.findPublishedHotelId",
+        () => publicCatalog.findPublishedHotelId(ID),
+    ],
+    [
         "publicCatalog.findPublishedUnit",
         () => publicCatalog.findPublishedUnit(ID),
     ],
@@ -808,6 +812,11 @@ const QUERIES = [
             }),
     ],
     ["reviews.hide", () => reviews.hide(ID)],
+    [
+        "reviews.listVisibleByHotel",
+        () => reviews.listVisibleByHotel(ID, { skip: 0, take: 20 }),
+    ],
+    ["reviews.countVisibleByHotel", () => reviews.countVisibleByHotel(ID)],
     ["reviews.summarizeByHotel", () => reviews.summarizeByHotel(ID)],
     ["reviews.listScoresByUnits", () => reviews.listScoresByUnits([ID])],
     ["reviewMedia.findReviewAuthor", () => reviewMedia.findReviewAuthor(ID)],

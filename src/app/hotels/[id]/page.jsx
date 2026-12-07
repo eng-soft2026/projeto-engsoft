@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { getMediaLimits } from "../../../config/media.js";
 import { USER_ROLES } from "../../../constants/user-roles.js";
 import { NotFoundError } from "../../../lib/errors.js";
 import { getCurrentUser } from "../../../modules/auth/guards.js";
@@ -18,8 +19,15 @@ import {
     buildHotelMetadata,
     orderGalleryImages,
 } from "../../../modules/hotels/public-hotel-presenter.js";
+import { HotelReviewList } from "../../../modules/reviews/components/hotel-review-list.jsx";
+import {
+    HOTEL_REVIEWS_PAGE_SIZE,
+    buildReviewsPageHref,
+    readReviewsPage,
+} from "../../../modules/reviews/review-labels.js";
 import { hotelParamsSchema } from "../../../schemas/hotel-schemas.js";
 import { publicCatalogService } from "../../../services/public-catalog-service.js";
+import { publicReviewService } from "../../../services/public-review-service.js";
 
 const loadPublicHotel = cache(async (hotelId) => {
     const params = hotelParamsSchema.safeParse({ id: hotelId });
@@ -42,13 +50,21 @@ export async function generateMetadata({ params }) {
     return buildHotelMetadata(hotel);
 }
 
-export default async function PublicHotelPage({ params }) {
+export default async function PublicHotelPage({ params, searchParams }) {
     const { id } = await params;
     const hotel = await loadPublicHotel(id);
     if (!hotel) {
         notFound();
     }
     const viewer = await getCurrentUser();
+    const reviews = await publicReviewService.listHotelReviews(
+        hotel.id,
+        {
+            page: readReviewsPage(await searchParams),
+            pageSize: HOTEL_REVIEWS_PAGE_SIZE,
+        },
+        viewer,
+    );
 
     return (
         <div className="max-w-page px-gutter py-section mx-auto flex w-full flex-col gap-6">
@@ -73,6 +89,11 @@ export default async function PublicHotelPage({ params }) {
                 <PublicHotelPolicies policies={hotel.policies} />
             </div>
             <PublicHotelUnits units={hotel.units} />
+            <HotelReviewList
+                reviews={reviews}
+                mediaLimits={getMediaLimits()}
+                buildPageHref={(page) => buildReviewsPageHref(hotel.id, page)}
+            />
         </div>
     );
 }

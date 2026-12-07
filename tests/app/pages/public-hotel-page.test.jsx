@@ -15,21 +15,32 @@ import {
 } from "../../../src/modules/hotels/components/public-hotel-sections.jsx";
 import { USER_ROLES } from "../../../src/constants/user-roles.js";
 import { FavoriteButton } from "../../../src/modules/favorites/components/favorite-button.jsx";
+import { HotelReviewList } from "../../../src/modules/reviews/components/hotel-review-list.jsx";
 
-const { getHotel, notFound, requirePageAuth, requirePageRole, getCurrentUser } =
-    vi.hoisted(() => ({
-        getHotel: vi.fn(),
-        notFound: vi.fn(() => {
-            throw new Error("NEXT_NOT_FOUND");
-        }),
-        requirePageAuth: vi.fn(),
-        requirePageRole: vi.fn(),
-        getCurrentUser: vi.fn(),
-    }));
+const {
+    getHotel,
+    listHotelReviews,
+    notFound,
+    requirePageAuth,
+    requirePageRole,
+    getCurrentUser,
+} = vi.hoisted(() => ({
+    getHotel: vi.fn(),
+    listHotelReviews: vi.fn(),
+    notFound: vi.fn(() => {
+        throw new Error("NEXT_NOT_FOUND");
+    }),
+    requirePageAuth: vi.fn(),
+    requirePageRole: vi.fn(),
+    getCurrentUser: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ notFound }));
 vi.mock("../../../src/services/public-catalog-service.js", () => ({
     publicCatalogService: { getHotel },
+}));
+vi.mock("../../../src/services/public-review-service.js", () => ({
+    publicReviewService: { listHotelReviews },
 }));
 vi.mock("../../../src/modules/auth/guards.js", () => ({
     getCurrentUser,
@@ -97,8 +108,13 @@ const HOTEL = Object.freeze({
     ],
 });
 
-function buildProps(id = HOTEL_ID) {
-    return { params: Promise.resolve({ id }) };
+const REVIEWS = Object.freeze({ items: [], page: 1, pageSize: 10, total: 0 });
+
+function buildProps(id = HOTEL_ID, searchParams = {}) {
+    return {
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve(searchParams),
+    };
 }
 
 function findElementByType(element, type) {
@@ -123,6 +139,39 @@ describe("PublicHotelPage", () => {
         vi.clearAllMocks();
         getHotel.mockResolvedValue(HOTEL);
         getCurrentUser.mockResolvedValue(null);
+        listHotelReviews.mockResolvedValue(REVIEWS);
+    });
+
+    it("lists the first page of reviews for the viewer", async () => {
+        const viewer = { id: "customer-1", role: USER_ROLES.CUSTOMER };
+        getCurrentUser.mockResolvedValue(viewer);
+
+        const page = await PublicHotelPage(buildProps());
+        const list = findElementByType(page, HotelReviewList);
+
+        expect(listHotelReviews).toHaveBeenCalledWith(
+            HOTEL_ID,
+            { page: 1, pageSize: 10 },
+            viewer,
+        );
+        expect(list.props.reviews).toBe(REVIEWS);
+        expect(list.props.buildPageHref(2)).toBe(
+            `/hotels/${HOTEL_ID}?reviewsPage=2#avaliacoes`,
+        );
+    });
+
+    it.each([
+        ["3", 3],
+        ["0", 1],
+        ["abc", 1],
+    ])("reads reviewsPage=%s as page %i", async (value, expected) => {
+        await PublicHotelPage(buildProps(HOTEL_ID, { reviewsPage: value }));
+
+        expect(listHotelReviews).toHaveBeenCalledWith(
+            HOTEL_ID,
+            { page: expected, pageSize: 10 },
+            null,
+        );
     });
 
     it("shows the favorite button for a visitor, who is sent to login", async () => {
