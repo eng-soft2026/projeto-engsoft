@@ -149,13 +149,13 @@ function countByHotel(rows) {
     return new Map(rows.map((row) => [row.hotelId, row._count._all]));
 }
 
-function sumStaysByUnit(rooms) {
-    const stays = new Map();
+function sumRoomCountsByUnit(rooms, key) {
+    const totals = new Map();
     for (const room of rooms) {
-        const current = stays.get(room.unitId) ?? 0;
-        stays.set(room.unitId, current + room._count.reservations);
+        const current = totals.get(room.unitId) ?? 0;
+        totals.set(room.unitId, current + room._count[key]);
     }
-    return stays;
+    return totals;
 }
 
 export function createSearchService({
@@ -184,17 +184,20 @@ export function createSearchService({
     async function loadRelevanceMetrics(units) {
         const unitIds = units.map((unit) => unit.id);
         const hotelIds = [...new Set(units.map((unit) => unit.hotel.id))];
-        const [impressions, clicks, rooms, favorites] = await Promise.all([
-            searchRepository.countImpressionsByUnit(unitIds),
-            searchRepository.countClicksByUnit(unitIds),
-            searchRepository.countCompletedStaysByRoom(unitIds),
-            searchRepository.countFavoritesByHotel(hotelIds),
-        ]);
+        const [impressions, clicks, rooms, hotelFavorites, roomFavorites] =
+            await Promise.all([
+                searchRepository.countImpressionsByUnit(unitIds),
+                searchRepository.countClicksByUnit(unitIds),
+                searchRepository.countCompletedStaysByRoom(unitIds),
+                searchRepository.countFavoritesByHotel(hotelIds),
+                searchRepository.countFavoritesByRoom(unitIds),
+            ]);
         return {
             impressions: countByUnit(impressions),
             clicks: countByUnit(clicks),
-            completedStays: sumStaysByUnit(rooms),
-            favorites: countByHotel(favorites),
+            completedStays: sumRoomCountsByUnit(rooms, "reservations"),
+            hotelFavorites: countByHotel(hotelFavorites),
+            roomFavorites: sumRoomCountsByUnit(roomFavorites, "favorites"),
         };
     }
 
@@ -219,7 +222,9 @@ export function createSearchService({
                             metrics.completedStays.get(unit.id) ?? 0,
                         impressions: metrics.impressions.get(unit.id) ?? 0,
                         clicks: metrics.clicks.get(unit.id) ?? 0,
-                        favorites: metrics.favorites.get(unit.hotel.id) ?? 0,
+                        favorites:
+                            (metrics.hotelFavorites.get(unit.hotel.id) ?? 0) +
+                            (metrics.roomFavorites.get(unit.id) ?? 0),
                     },
                     { maxCompletedStays },
                 ),

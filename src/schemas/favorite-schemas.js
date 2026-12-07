@@ -28,3 +28,8 @@ export const favoriteItemParamsSchema = z.object({
     id: z.uuid({ error: "Identificador de lista inválido." }),
     itemId: z.uuid({ error: "Identificador de favorito inválido." }),
 });
+
+export const addFavoriteRoomSchema = z.strictObject(
+    { roomId: z.uuid({ error: "Identificador de quarto inválido." }) },
+    { error: "Envie o quarto a favoritar." },
+);

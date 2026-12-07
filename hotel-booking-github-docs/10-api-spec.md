@@ -408,6 +408,7 @@ DELETE /api/favorite-room-lists/:id/items/:itemId
 - `POST /api/favorite-hotel-lists`: `{ name }` de 1 a 100 caracteres (trim), outra chave `400`; nome repetido do mesmo usuário `409 FAVORITE_LIST_ALREADY_EXISTS`. `201` com `data: { list: { id, name, createdAt, items: [] } }`.
 - `POST /api/favorite-hotel-lists/:id/items`: `{ hotelId }`, outra chave `400`; hotel inexistente ou não `PUBLISHED` `404 HOTEL_NOT_FOUND`; já na lista `409 FAVORITE_ITEM_ALREADY_EXISTS`. `201` com `data: { item }`.
 - `DELETE /api/favorite-hotel-lists/:id/items/:itemId`: remove fisicamente (doc 25 §19), em qualquer status do hotel; item fora da lista `404 FAVORITE_ITEM_NOT_FOUND`. `200` com `data: { item }`.
+- Listas de quartos: mesmas regras e respostas, em tabelas separadas (lista de hotel não aceita quarto e vice-versa; o mesmo nome pode existir nos dois tipos). Item: `{ id, listId, roomId, roomNumber, roomTypeName, isRoomActive, unitId, unitName, hotelId, hotelName, hotelStatus, createdAt }`. `POST /api/favorite-room-lists/:id/items` recebe `{ roomId }`; quarto fora do catálogo público (inativo, não `AVAILABLE`, tipo ou unidade inativos, hotel não `PUBLISHED`) `404 ROOM_NOT_FOUND`; o item continua na lista se o quarto sair do catálogo depois.
 - Não há renomear nem excluir lista.
 
 ### Dashboard do gestor
