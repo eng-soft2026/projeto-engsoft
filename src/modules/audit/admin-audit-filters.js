@@ -18,7 +18,9 @@ function readFilterValue(field, value) {
     if (typeof value !== "string" || value.trim() === "") {
         return undefined;
     }
-    const result = listAuditLogsQuerySchema.shape[field].safeParse(value);
+    const result = listAuditLogsQuerySchema.shape[field].safeParse(
+        value.trim(),
+    );
     return result.success ? result.data : undefined;
 }
 
