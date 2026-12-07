@@ -47,6 +47,9 @@ import * as reviewReplies from "../../../src/app/api/reviews/[id]/replies/route.
 import * as favoriteHotelLists from "../../../src/app/api/favorite-hotel-lists/route.js";
 import * as favoriteHotelListItems from "../../../src/app/api/favorite-hotel-lists/[id]/items/route.js";
 import * as favoriteHotelListItem from "../../../src/app/api/favorite-hotel-lists/[id]/items/[itemId]/route.js";
+import * as favoriteRoomLists from "../../../src/app/api/favorite-room-lists/route.js";
+import * as favoriteRoomListItems from "../../../src/app/api/favorite-room-lists/[id]/items/route.js";
+import * as favoriteRoomListItem from "../../../src/app/api/favorite-room-lists/[id]/items/[itemId]/route.js";
 import * as reviewReport from "../../../src/app/api/reviews/[id]/report/route.js";
 import * as reviews from "../../../src/app/api/reviews/route.js";
 import * as searchRecent from "../../../src/app/api/search/recent/route.js";
@@ -106,6 +109,9 @@ vi.mock("../../../src/services/availability-block-service.js", () => ({
 }));
 vi.mock("../../../src/services/favorite-hotel-list-service.js", () => ({
     favoriteHotelListService: service,
+}));
+vi.mock("../../../src/services/favorite-room-list-service.js", () => ({
+    favoriteRoomListService: service,
 }));
 vi.mock("../../../src/services/hotel-image-service.js", () => ({
     hotelImageService: service,
@@ -213,6 +219,9 @@ const ROUTE_HANDLERS = new Map([
     ["/api/favorite-hotel-lists", favoriteHotelLists],
     ["/api/favorite-hotel-lists/:id/items", favoriteHotelListItems],
     ["/api/favorite-hotel-lists/:id/items/:itemId", favoriteHotelListItem],
+    ["/api/favorite-room-lists", favoriteRoomLists],
+    ["/api/favorite-room-lists/:id/items", favoriteRoomListItems],
+    ["/api/favorite-room-lists/:id/items/:itemId", favoriteRoomListItem],
     ["/api/room-types/:id", roomTypes],
     ["/api/room-types/:id/amenities", roomTypeAmenities],
     ["/api/room-types/:id/images", roomTypeImages],
@@ -303,7 +312,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(99);
+        expect(PROTECTED_ROUTES).toHaveLength(103);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

@@ -104,7 +104,7 @@ export const ERROR_MESSAGES = Object.freeze({
         "Você já tem uma lista de favoritos com este nome.",
     [ERROR_CODES.FAVORITE_ITEM_NOT_FOUND]: "Favorito não encontrado.",
     [ERROR_CODES.FAVORITE_ITEM_ALREADY_EXISTS]:
-        "Este hotel já está nesta lista.",
+        "Este item já está nesta lista.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

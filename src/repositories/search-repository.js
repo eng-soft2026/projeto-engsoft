@@ -189,6 +189,16 @@ export function createSearchRepository(getClient = getPrisma) {
             });
         },
 
+        countFavoritesByRoom(unitIds, client = getClient()) {
+            return client.room.findMany({
+                where: { unitId: { in: unitIds } },
+                select: {
+                    unitId: true,
+                    _count: { select: { favorites: true } },
+                },
+            });
+        },
+
         countCompletedStaysByRoom(unitIds, client = getClient()) {
             return client.room.findMany({
                 where: { unitId: { in: unitIds } },

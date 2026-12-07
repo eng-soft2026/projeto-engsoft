@@ -52,6 +52,9 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
         countFavoritesByHotel: vi
             .fn()
             .mockResolvedValue(metrics.favorites ?? []),
+        countFavoritesByRoom: vi
+            .fn()
+            .mockResolvedValue(metrics.roomFavorites ?? []),
     };
     const availabilityService = { assertBookableDates: vi.fn() };
     const searchCache = {
@@ -320,6 +323,33 @@ describe("SearchService.search", () => {
         ]);
     });
 
+    it("adds the room favorites to the unit of each room", async () => {
+        const units = ["a", "b"].map((id) => buildUnit(id));
+        const { service, searchRepository } = createService(
+            units,
+            {},
+            {
+                impressions: [
+                    { unitId: "a", _count: { _all: 4 } },
+                    { unitId: "b", _count: { _all: 4 } },
+                ],
+                roomFavorites: [
+                    { unitId: "a", _count: { favorites: 0 } },
+                    { unitId: "b", _count: { favorites: 1 } },
+                    { unitId: "b", _count: { favorites: 2 } },
+                ],
+            },
+        );
+
+        const result = await service.search(DEFAULT_QUERY);
+
+        expect(result.items.map((item) => item.unitId)).toEqual(["b", "a"]);
+        expect(searchRepository.countFavoritesByRoom).toHaveBeenCalledWith([
+            "a",
+            "b",
+        ]);
+    });
+
     it("ranks only the units that host the party and skips metrics when none do", async () => {
         const { service, searchRepository } = createService([
             buildUnit("small", buildRooms(1)),
@@ -338,6 +368,7 @@ describe("SearchService.search", () => {
             searchRepository.countCompletedStaysByRoom,
         ).not.toHaveBeenCalled();
         expect(searchRepository.countFavoritesByHotel).not.toHaveBeenCalled();
+        expect(searchRepository.countFavoritesByRoom).not.toHaveBeenCalled();
     });
 
     it("returns a null cover and location when missing", async () => {

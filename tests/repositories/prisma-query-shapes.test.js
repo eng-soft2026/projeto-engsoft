@@ -21,6 +21,7 @@ import { createReviewCommentRepository } from "../../src/repositories/review-com
 import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
 import { createReviewReplyRepository } from "../../src/repositories/review-reply-repository.js";
 import { createFavoriteHotelListRepository } from "../../src/repositories/favorite-hotel-list-repository.js";
+import { createFavoriteRoomListRepository } from "../../src/repositories/favorite-room-list-repository.js";
 import { createReviewReportRepository } from "../../src/repositories/review-report-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
@@ -100,6 +101,7 @@ const reviewReplies = createReviewReplyRepository(() => prisma);
 const reviewReports = createReviewReportRepository(() => prisma);
 const reviewComments = createReviewCommentRepository(() => prisma);
 const favoriteHotelLists = createFavoriteHotelListRepository(() => prisma);
+const favoriteRoomLists = createFavoriteRoomListRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -736,6 +738,7 @@ const QUERIES = [
     ],
     ["search.countClicksByUnit", () => search.countClicksByUnit([ID])],
     ["search.countFavoritesByHotel", () => search.countFavoritesByHotel([ID])],
+    ["search.countFavoritesByRoom", () => search.countFavoritesByRoom([ID])],
     [
         "search.countCompletedStaysByRoom",
         () => search.countCompletedStaysByRoom([ID]),
@@ -932,6 +935,31 @@ const QUERIES = [
     [
         "favoriteHotelLists.deleteItemInList",
         () => favoriteHotelLists.deleteItemInList(ID, ID),
+    ],
+    ["favoriteRoomLists.listByUser", () => favoriteRoomLists.listByUser(ID)],
+    [
+        "favoriteRoomLists.create",
+        () => favoriteRoomLists.create({ userId: ID, name: "Viagens" }),
+    ],
+    [
+        "favoriteRoomLists.findByIdForUser",
+        () => favoriteRoomLists.findByIdForUser(ID, ID),
+    ],
+    [
+        "favoriteRoomLists.findPublicRoom",
+        () => favoriteRoomLists.findPublicRoom(ID),
+    ],
+    [
+        "favoriteRoomLists.createItem",
+        () => favoriteRoomLists.createItem({ listId: ID, roomId: ID }),
+    ],
+    [
+        "favoriteRoomLists.findItemInList",
+        () => favoriteRoomLists.findItemInList(ID, ID),
+    ],
+    [
+        "favoriteRoomLists.deleteItemInList",
+        () => favoriteRoomLists.deleteItemInList(ID, ID),
     ],
     [
         "reviewMedia.findUnique by Cloudinary public id",
