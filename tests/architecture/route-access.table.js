@@ -162,6 +162,36 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only an active unit of a published hotel; anything else answers 404.",
         },
         {
+            path: "/api/favorite-hotel-lists",
+            method: "GET",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess: "Only the signed-in customer's own lists.",
+        },
+        {
+            path: "/api/favorite-hotel-lists",
+            method: "POST",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess: "Creates a list owned by the signed-in customer.",
+        },
+        {
+            path: "/api/favorite-hotel-lists/:id/items",
+            method: "POST",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Only the customer's own list; others get 404 FAVORITE_LIST_NOT_FOUND.",
+        },
+        {
+            path: "/api/favorite-hotel-lists/:id/items/:itemId",
+            method: "DELETE",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Only the customer's own list; others get 404 FAVORITE_LIST_NOT_FOUND.",
+        },
+        {
             path: "/api/health",
             method: "GET",
             access: "public",

@@ -49,6 +49,9 @@ function createService(units = [buildUnit("a")], overrides = {}, metrics = {}) {
         countCompletedStaysByRoom: vi
             .fn()
             .mockResolvedValue(metrics.rooms ?? []),
+        countFavoritesByHotel: vi
+            .fn()
+            .mockResolvedValue(metrics.favorites ?? []),
     };
     const availabilityService = { assertBookableDates: vi.fn() };
     const searchCache = {
@@ -294,6 +297,29 @@ describe("SearchService.search", () => {
         ]);
     });
 
+    it("counts the hotel favorites for every unit of the hotel", async () => {
+        const units = ["a", "b"].map((id) => buildUnit(id));
+        const { service, searchRepository } = createService(
+            units,
+            {},
+            {
+                impressions: [
+                    { unitId: "a", _count: { _all: 4 } },
+                    { unitId: "b", _count: { _all: 4 } },
+                ],
+                favorites: [{ hotelId: "hotel-b", _count: { _all: 2 } }],
+            },
+        );
+
+        const result = await service.search(DEFAULT_QUERY);
+
+        expect(result.items.map((item) => item.unitId)).toEqual(["b", "a"]);
+        expect(searchRepository.countFavoritesByHotel).toHaveBeenCalledWith([
+            "hotel-a",
+            "hotel-b",
+        ]);
+    });
+
     it("ranks only the units that host the party and skips metrics when none do", async () => {
         const { service, searchRepository } = createService([
             buildUnit("small", buildRooms(1)),
@@ -311,6 +337,7 @@ describe("SearchService.search", () => {
         expect(
             searchRepository.countCompletedStaysByRoom,
         ).not.toHaveBeenCalled();
+        expect(searchRepository.countFavoritesByHotel).not.toHaveBeenCalled();
     });
 
     it("returns a null cover and location when missing", async () => {
