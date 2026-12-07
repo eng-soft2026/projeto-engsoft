@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_REVIEW_MEDIA } from "../constants/media.js";
 import {
     REVIEW_COMMENT_MAX_LENGTH,
     REVIEW_SCORE_MAX,
@@ -62,4 +63,28 @@ export const createReviewReplySchema = z.strictObject(
             }),
     },
     { error: "A resposta aceita somente texto." },
+);
+
+export const createReviewCommentSchema = z.strictObject(
+    {
+        content: z
+            .string({ error: "Informe o texto do comentário." })
+            .trim()
+            .min(1, { error: "Informe o texto do comentário." })
+            .max(REVIEW_COMMENT_MAX_LENGTH, {
+                error: `O comentário deve ter no máximo ${REVIEW_COMMENT_MAX_LENGTH} caracteres.`,
+            }),
+        assetIds: z
+            .array(z.uuid({ error: "Identificador de mídia inválido." }), {
+                error: "Envie a lista de mídias.",
+            })
+            .max(MAX_REVIEW_MEDIA, {
+                error: `O comentário pode ter no máximo ${MAX_REVIEW_MEDIA} mídias.`,
+            })
+            .refine((ids) => new Set(ids).size === ids.length, {
+                error: "Não repita a mesma mídia.",
+            })
+            .default([]),
+    },
+    { error: "Envie os dados do comentário." },
 );

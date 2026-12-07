@@ -43,6 +43,7 @@ export function createReviewMediaRepository(getClient = getPrisma) {
                 width,
                 height,
                 durationSeconds,
+                reviewCommentId = null,
             },
             client = getClient(),
         ) {
@@ -57,6 +58,7 @@ export function createReviewMediaRepository(getClient = getPrisma) {
                     width,
                     height,
                     durationSeconds,
+                    reviewCommentId,
                 },
                 select: REVIEW_MEDIA_FIELDS,
             });

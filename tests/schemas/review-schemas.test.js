@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+    createReviewCommentSchema,
     createReviewReplySchema,
     createReviewSchema,
 } from "../../src/schemas/review-schemas.js";
 import {
+    buildReviewCommentInput,
     buildReviewInput,
     buildReviewReplyInput,
 } from "../helpers/factories/review-factory.js";
@@ -86,6 +88,51 @@ describe("createReviewSchema", () => {
 
         expect(result.success).toBe(false);
         expect(result.error.issues[0].path).toEqual(["reservationRoomId"]);
+    });
+});
+
+const ASSET_IDS = Object.freeze([
+    "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33",
+    "4a2d3b5f-9c8e-4d7b-8a32-6e1c8b2d0a44",
+    "5b3e4c6a-0d9f-4e8c-9b43-7f2d9c3e1b55",
+    "6c4f5d7b-1e0a-4f9d-8c54-8a3e0d4f2c66",
+    "7d5a6e8c-2f1b-4a0e-9d65-9b4f1e5a3d77",
+]);
+
+describe("createReviewCommentSchema", () => {
+    it("accepts the text, trimmed, with up to four media (RN080)", () => {
+        const result = createReviewCommentSchema.parse(
+            buildReviewCommentInput({
+                content: "  Voltei!  ",
+                assetIds: ASSET_IDS.slice(0, 4),
+            }),
+        );
+
+        expect(result).toEqual({
+            content: "Voltei!",
+            assetIds: ASSET_IDS.slice(0, 4),
+        });
+    });
+
+    it("defaults to no media", () => {
+        const result = createReviewCommentSchema.parse({ content: "Voltei!" });
+
+        expect(result.assetIds).toEqual([]);
+    });
+
+    it.each([
+        ["an empty text", { content: "" }],
+        ["more than 2000 characters", { content: "a".repeat(2001) }],
+        ["a fifth media (RN080)", { assetIds: ASSET_IDS }],
+        ["a repeated media", { assetIds: [ASSET_IDS[0], ASSET_IDS[0]] }],
+        ["an invalid media id", { assetIds: ["asset-1"] }],
+        ["an unknown key", { overallScore: 5 }],
+    ])("refuses %s", (_, overrides) => {
+        const result = createReviewCommentSchema.safeParse(
+            buildReviewCommentInput(overrides),
+        );
+
+        expect(result.success).toBe(false);
     });
 });
 
