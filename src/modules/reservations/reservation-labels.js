@@ -47,6 +47,12 @@ const RESERVATION_STATUS_LABELS = Object.freeze({
     [RESERVATION_STATUSES.NO_SHOW]: "Não comparecimento",
 });
 
+export const RESERVATION_STATUS_OPTIONS = Object.freeze(
+    Object.entries(RESERVATION_STATUS_LABELS).map(([value, label]) =>
+        Object.freeze({ value, label }),
+    ),
+);
+
 const RESERVATION_STATUS_TONES = Object.freeze({
     [RESERVATION_STATUSES.PENDING_PAYMENT]: "warning",
     [RESERVATION_STATUSES.CONFIRMED]: "success",

@@ -44,7 +44,7 @@
 - Calendário de disponibilidade (`/manager/hotels/[id]/availability?unit&room&month=AAAA-MM`, aba "Calendário": mês de domingo a sábado por unidade, contagem de quartos livres/reservados/bloqueados por dia ou estado de um quarto; reservado = item `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo; bloqueado = bloqueio de unidade ou quarto, quarto com status diferente de `AVAILABLE` ou tipo inativo; o dia do check-out fica livre; lista os bloqueios do mês, cria (unidade ou quarto, com motivo) e remove, só com o hotel em `DRAFT` ou `PUBLISHED`)
 - Preços
 - Promoções
-- Reservas
+- Reservas (`/manager/reservations?hotelId&unitId&status&from&to&page`: lista paginada de um hotel por vez, o primeiro por padrão; período = estadias que passam por ele; detalhe em `/manager/reservations/[id]` com estadia, quartos, hóspedes e valores/situação do pagamento)
 - Avaliações
 - Denúncias
 - Financeiro
