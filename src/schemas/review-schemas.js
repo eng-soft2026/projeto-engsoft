@@ -41,3 +41,12 @@ export const createReviewSchema = z.object(
     },
     { error: "Informe os dados da avaliação." },
 );
+
+export const reviewParamsSchema = z.object({
+    id: z.uuid({ error: "Identificador de avaliação inválido." }),
+});
+
+export const createReviewMediaSchema = z.object(
+    { assetId: z.uuid({ error: "Identificador de mídia inválido." }) },
+    { error: "Envie os dados da mídia." },
+);

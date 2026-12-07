@@ -17,6 +17,7 @@ import { createMediaReferenceRepository } from "../../src/repositories/media-ref
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
+import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
@@ -90,6 +91,7 @@ const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
+const reviewMedia = createReviewMediaRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -795,6 +797,32 @@ const QUERIES = [
     ],
     ["reviews.summarizeByHotel", () => reviews.summarizeByHotel(ID)],
     ["reviews.listScoresByUnits", () => reviews.listScoresByUnits([ID])],
+    ["reviewMedia.findReviewAuthor", () => reviewMedia.findReviewAuthor(ID)],
+    ["reviewMedia.lockReview", () => reviewMedia.lockReview(ID, prisma)],
+    ["reviewMedia.countByReview", () => reviewMedia.countByReview(ID)],
+    [
+        "reviewMedia.create a video",
+        () =>
+            reviewMedia.create({
+                reviewId: ID,
+                type: "VIDEO",
+                cloudinaryPublicId: `reviews/${ID}/${ID}`,
+                url: "https://res.cloudinary.com/demo/video/upload/a.mp4",
+                format: "mp4",
+                bytes: 2048,
+                width: 1280,
+                height: 720,
+                durationSeconds: "9.50",
+            }),
+    ],
+    [
+        "reviewMedia.findUnique by Cloudinary public id",
+        () =>
+            mediaReferences.isPublicIdReferenced(
+                "REVIEW",
+                `reviews/${ID}/${ID}`,
+            ),
+    ],
     [
         "managerDashboard.listSoldNights",
         () => managerDashboard.listSoldNights(DASHBOARD_SCOPE, STAY),

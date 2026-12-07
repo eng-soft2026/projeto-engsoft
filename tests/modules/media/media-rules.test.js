@@ -6,6 +6,7 @@ import {
     resolveFileExtension,
     validateMediaFile,
     validateStoredImage,
+    validateStoredReviewMedia,
 } from "../../../src/modules/media/media-rules.js";
 
 const LIMITS = getMediaLimits({});
@@ -172,6 +173,77 @@ describe("validateStoredImage", () => {
         expect(() =>
             validateStoredImage(
                 { ...stored, bytes: LIMITS.maxImageBytes + 1 },
+                LIMITS,
+            ),
+        ).toThrow(expect.objectContaining({ code: "MEDIA_TOO_LARGE" }));
+    });
+});
+
+describe("validateStoredReviewMedia", () => {
+    const image = { format: "JPEG", bytes: 1024, width: 10, height: 10 };
+    const video = { format: "mp4", bytes: 4096, duration: 9.8 };
+
+    it("accepts a JPG image and a video within the limits", () => {
+        expect(
+            validateStoredReviewMedia(image, MEDIA_KINDS.IMAGE, LIMITS),
+        ).toBe("jpeg");
+        expect(
+            validateStoredReviewMedia(video, MEDIA_KINDS.VIDEO, LIMITS),
+        ).toBe("mp4");
+        expect(
+            validateStoredReviewMedia(
+                { ...video, format: "mov", duration: 10 },
+                MEDIA_KINDS.VIDEO,
+                LIMITS,
+            ),
+        ).toBe("mov");
+    });
+
+    it("refuses a real video longer than 10 seconds", () => {
+        expect(() =>
+            validateStoredReviewMedia(
+                { ...video, duration: 10.01 },
+                MEDIA_KINDS.VIDEO,
+                LIMITS,
+            ),
+        ).toThrow(expect.objectContaining({ code: "VIDEO_TOO_LONG" }));
+    });
+
+    it.each([null, undefined, 0])(
+        "refuses a video whose duration is %s",
+        (duration) => {
+            expect(() =>
+                validateStoredReviewMedia(
+                    { ...video, duration },
+                    MEDIA_KINDS.VIDEO,
+                    LIMITS,
+                ),
+            ).toThrow(expect.objectContaining({ code: "INVALID_MEDIA_TYPE" }));
+        },
+    );
+
+    it("refuses a real format outside the kind", () => {
+        expect(() =>
+            validateStoredReviewMedia(
+                { ...image, format: "png" },
+                MEDIA_KINDS.IMAGE,
+                LIMITS,
+            ),
+        ).toThrow(expect.objectContaining({ code: "INVALID_MEDIA_TYPE" }));
+        expect(() =>
+            validateStoredReviewMedia(
+                { ...video, format: "avi" },
+                MEDIA_KINDS.VIDEO,
+                LIMITS,
+            ),
+        ).toThrow(expect.objectContaining({ code: "INVALID_MEDIA_TYPE" }));
+    });
+
+    it("refuses a real video above the video limit", () => {
+        expect(() =>
+            validateStoredReviewMedia(
+                { ...video, bytes: LIMITS.maxVideoBytes + 1 },
+                MEDIA_KINDS.VIDEO,
                 LIMITS,
             ),
         ).toThrow(expect.objectContaining({ code: "MEDIA_TOO_LARGE" }));

@@ -18,13 +18,16 @@ export const DELETE = withRequestLogging(
     "/api/media/[id]",
     async (request, context) => {
         try {
-            const manager = await requireRole([USER_ROLES.MANAGER]);
+            const user = await requireRole([
+                USER_ROLES.CUSTOMER,
+                USER_ROLES.MANAGER,
+            ]);
             const { id } = await parseRouteParams(context, mediaParamsSchema);
             const target = parseWithSchema(
                 mediaTargetQuerySchema,
                 readSearchParams(request),
             );
-            const result = await mediaService.deleteAsset(manager, {
+            const result = await mediaService.deleteAsset(user, {
                 assetId: id,
                 ...target,
             });

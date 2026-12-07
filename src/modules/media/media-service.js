@@ -5,9 +5,16 @@ import {
     MEDIA_SCOPE_KINDS,
     SIGNED_UPLOAD_TTL_SECONDS,
 } from "../../constants/media.js";
-import { ConflictError, ERROR_CODES, NotFoundError } from "../../lib/errors.js";
+import { USER_ROLES } from "../../constants/user-roles.js";
+import {
+    ConflictError,
+    ERROR_CODES,
+    ForbiddenError,
+    NotFoundError,
+} from "../../lib/errors.js";
 import { hotelRepository as defaultHotelRepository } from "../../repositories/hotel-repository.js";
 import { mediaReferenceRepository as defaultMediaReferenceRepository } from "../../repositories/media-reference-repository.js";
+import { reviewMediaRepository as defaultReviewMediaRepository } from "../../repositories/review-media-repository.js";
 import { roomTypeRepository as defaultRoomTypeRepository } from "../../repositories/room-type-repository.js";
 import { unitRepository as defaultUnitRepository } from "../../repositories/unit-repository.js";
 import { canManageHotel } from "../hotels/hotel-access.js";
@@ -38,11 +45,28 @@ const TARGET_NOT_FOUND_ERRORS = Object.freeze({
         ERROR_CODES.ROOM_TYPE_NOT_FOUND,
         "Tipo de acomodação não encontrado.",
     ],
+    [MEDIA_SCOPES.REVIEW]: [
+        ERROR_CODES.REVIEW_NOT_FOUND,
+        "Avaliação não encontrada.",
+    ],
+});
+
+const SCOPE_ROLES = Object.freeze({
+    [MEDIA_SCOPES.HOTEL]: USER_ROLES.MANAGER,
+    [MEDIA_SCOPES.UNIT]: USER_ROLES.MANAGER,
+    [MEDIA_SCOPES.ROOM_TYPE]: USER_ROLES.MANAGER,
+    [MEDIA_SCOPES.REVIEW]: USER_ROLES.CUSTOMER,
 });
 
 function createTargetNotFoundError(scope) {
     const [code, message] = TARGET_NOT_FOUND_ERRORS[scope];
     return new NotFoundError(code, message);
+}
+
+function createScopeForbiddenError() {
+    return new ForbiddenError(
+        "Você não tem permissão para enviar mídia neste cadastro.",
+    );
 }
 
 function createMediaNotFoundError() {
@@ -55,7 +79,7 @@ function createMediaNotFoundError() {
 function createMediaInUseError() {
     return new ConflictError(
         ERROR_CODES.MEDIA_IN_USE,
-        "A mídia está em uso. Remova a imagem pelo cadastro correspondente.",
+        "A mídia está em uso. Remova-a pelo cadastro correspondente.",
     );
 }
 
@@ -63,9 +87,8 @@ function toUnixSeconds(date) {
     return Math.floor(date.getTime() / 1000);
 }
 
-function resolveScopeResourceType(scope) {
-    const [kind] = MEDIA_SCOPE_KINDS[scope];
-    return MEDIA_RESOURCE_TYPES[kind];
+function listScopeResourceTypes(scope) {
+    return MEDIA_SCOPE_KINDS[scope].map((kind) => MEDIA_RESOURCE_TYPES[kind]);
 }
 
 export function createMediaService({
@@ -73,6 +96,7 @@ export function createMediaService({
     hotelRepository,
     unitRepository,
     roomTypeRepository,
+    reviewMediaRepository,
     mediaReferenceRepository,
     getLimits = getMediaLimits,
     clock = () => new Date(),
@@ -86,6 +110,13 @@ export function createMediaService({
             (await roomTypeRepository.findByIdWithHotel(id))?.hotel,
     });
 
+    async function assertOwnReview(customer, reviewId) {
+        const review = await reviewMediaRepository.findReviewAuthor(reviewId);
+        if (!review || review.userId !== customer.id) {
+            throw createTargetNotFoundError(MEDIA_SCOPES.REVIEW);
+        }
+    }
+
     async function findManagedTargetHotelOrThrow(manager, scope, targetId) {
         const hotel = await targetHotelLoaders[scope](targetId);
         if (!hotel || !canManageHotel(manager, hotel)) {
@@ -94,20 +125,31 @@ export function createMediaService({
         return hotel;
     }
 
-    async function signUpload(manager, input) {
+    async function assertTargetAccess(user, scope, targetId, { isUpload }) {
+        if (user.role !== SCOPE_ROLES[scope]) {
+            throw createScopeForbiddenError();
+        }
+        if (scope === MEDIA_SCOPES.REVIEW) {
+            await assertOwnReview(user, targetId);
+            return;
+        }
+        const hotel = await findManagedTargetHotelOrThrow(
+            user,
+            scope,
+            targetId,
+        );
+        if (isUpload && !canEditHotel(hotel.status)) {
+            throw createInvalidHotelStatusError();
+        }
+    }
+
+    async function signUpload(user, input) {
         const { scope, targetId } = input;
         const file = validateMediaFile(input, {
             allowedKinds: MEDIA_SCOPE_KINDS[scope],
             limits: getLimits(),
         });
-        const hotel = await findManagedTargetHotelOrThrow(
-            manager,
-            scope,
-            targetId,
-        );
-        if (!canEditHotel(hotel.status)) {
-            throw createInvalidHotelStatusError();
-        }
+        await assertTargetAccess(user, scope, targetId, { isUpload: true });
 
         const assetId = generateId();
         const publicId = buildMediaPublicId(scope, targetId, assetId);
@@ -136,8 +178,26 @@ export function createMediaService({
         };
     }
 
-    async function deleteAsset(manager, { assetId, scope, targetId }) {
-        await findManagedTargetHotelOrThrow(manager, scope, targetId);
+    async function destroyAnyResourceType(scope, publicId) {
+        for (const resourceType of listScopeResourceTypes(scope)) {
+            const result = await cloudinaryGateway.destroy({
+                publicId,
+                resourceType,
+            });
+            if (result === CLOUDINARY_DESTROY_RESULTS.OK) {
+                return;
+            }
+            if (result !== CLOUDINARY_DESTROY_RESULTS.NOT_FOUND) {
+                throw new Error(
+                    `Unexpected Cloudinary destroy result: ${result}`,
+                );
+            }
+        }
+        throw createMediaNotFoundError();
+    }
+
+    async function deleteAsset(user, { assetId, scope, targetId }) {
+        await assertTargetAccess(user, scope, targetId, { isUpload: false });
         const publicId = buildMediaPublicId(scope, targetId, assetId);
         const isReferenced =
             await mediaReferenceRepository.isPublicIdReferenced(
@@ -148,16 +208,7 @@ export function createMediaService({
             throw createMediaInUseError();
         }
 
-        const result = await cloudinaryGateway.destroy({
-            publicId,
-            resourceType: resolveScopeResourceType(scope),
-        });
-        if (result === CLOUDINARY_DESTROY_RESULTS.NOT_FOUND) {
-            throw createMediaNotFoundError();
-        }
-        if (result !== CLOUDINARY_DESTROY_RESULTS.OK) {
-            throw new Error(`Unexpected Cloudinary destroy result: ${result}`);
-        }
+        await destroyAnyResourceType(scope, publicId);
         return { assetId, publicId };
     }
 
@@ -169,5 +220,6 @@ export const mediaService = createMediaService({
     hotelRepository: defaultHotelRepository,
     unitRepository: defaultUnitRepository,
     roomTypeRepository: defaultRoomTypeRepository,
+    reviewMediaRepository: defaultReviewMediaRepository,
     mediaReferenceRepository: defaultMediaReferenceRepository,
 });

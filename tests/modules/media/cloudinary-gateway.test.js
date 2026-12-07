@@ -98,6 +98,8 @@ describe("cloudinaryGateway", () => {
             bytes: 2048,
             width: 1600,
             height: 900,
+            resourceType: "image",
+            duration: null,
             secureUrl:
                 "https://res.cloudinary.com/demo-cloud/image/upload/hotels/h1/a1.jpg",
         });

@@ -107,6 +107,8 @@ BLOCK_CONFLICTS_WITH_RESERVATION
 BLOCK_PAST
 REVIEW_NOT_ALLOWED
 REVIEW_ALREADY_EXISTS
+REVIEW_NOT_FOUND
+REVIEW_MEDIA_LIMIT_REACHED
 ```
 
 - `VALIDATION_ERROR`: entrada inválida (Zod). A `message` é a do primeiro problema encontrado. CPF com formato ou dígitos verificadores inválidos usa `INVALID_CPF`, e CNPJ, `INVALID_CNPJ`.
@@ -133,6 +135,8 @@ REVIEW_ALREADY_EXISTS
 - `BLOCK_PAST`: o bloqueio já terminou e não pode ser excluído. Responde `409`.
 - `REVIEW_NOT_ALLOWED`: o quarto da reserva não está `COMPLETED` (estadia não concluída, cancelada ou no-show). Responde `409`.
 - `REVIEW_ALREADY_EXISTS`: o quarto da reserva já tem avaliação (RN054). Responde `409`.
+- `REVIEW_NOT_FOUND`: avaliação inexistente ou de outro cliente. Responde `404`.
+- `REVIEW_MEDIA_LIMIT_REACHED`: a avaliação já tem 4 mídias (RN080). Responde `409`.
 
 ## Status HTTP
 
@@ -355,6 +359,7 @@ POST /api/reservations/:id/complete
 
 ```text
 POST /api/reviews
+POST /api/reviews/:id/media
 POST /api/reviews/:id/comments
 POST /api/reviews/:id/replies
 POST /api/reviews/:id/report
@@ -363,6 +368,7 @@ POST /api/reviews/:id/report
 `comments` é usado pelo autor da avaliação e aceita mídia. `replies` é usado pelo gestor do hotel e aceita somente texto.
 
 - `POST /api/reviews` (CUSTOMER dono da reserva; outro ou inexistente `404 RESERVATION_ROOM_NOT_FOUND`): `{ reservationRoomId, overallScore, scores: { cleanliness, location, service, comfort, valueForMoney }, comment }`, notas inteiras de 1 a 5 (RN052, RN053) e comentário de 1 a 2000 caracteres. Uma avaliação por quarto da reserva (doc 25 §18), só com o item `COMPLETED` (estadia concluída pelo gestor após o checkout, RN079), senão `409 REVIEW_NOT_ALLOWED`; já avaliado `409 REVIEW_ALREADY_EXISTS`. Não há edição (RN054). `201` com `data: { review: { id, reservationRoomId, userId, overallScore, scores, comment, createdAt } }`.
+- `POST /api/reviews/:id/media` (CUSTOMER autor da avaliação; outro ou inexistente `404 REVIEW_NOT_FOUND`): `{ assetId }` do `sign-upload` com `scope: "REVIEW"`. O servidor procura o asset como imagem e depois como vídeo no Cloudinary e confere formato (JPG/JPEG; MP4, WebM, MOV), `bytes` e `duration` reais (vídeo até 10 s; duração ausente é recusada); fora disso apaga o asset e responde `400` (`INVALID_MEDIA_TYPE`, `MEDIA_TOO_LARGE`, `VIDEO_TOO_LONG`). Arquivo não enviado `404 MEDIA_NOT_FOUND`. Numa transação com a avaliação travada recusa a 5ª mídia (`409 REVIEW_MEDIA_LIMIT_REACHED`, asset apagado) e asset já registrado (`409 MEDIA_IN_USE`). Anexar mídia não é edição (RN054); não há remoção. `201` com `data: { media: { id, reviewId, type, url, format, bytes, width, height, durationSeconds, createdAt } }` (`durationSeconds` string com 2 casas ou `null`).
 - Média (`rating`/`reviews`): calculada na leitura sobre `overall_score` das avaliações com `is_hidden = false`, número com 1 casa decimal (arredondamento comum) ou `null` sem avaliações.
 
 ### Favorites
@@ -450,9 +456,9 @@ POST /api/media/sign-upload
 DELETE /api/media/:id
 ```
 
-- Só o `MANAGER` proprietário ou adicional do hotel do alvo (RN110). Alvo de outro hotel ou inexistente responde `404` (`HOTEL_NOT_FOUND`, `UNIT_NOT_FOUND` ou `ROOM_TYPE_NOT_FOUND`); outro papel, `403`. Nenhum binário passa pela API (RNF029): o cliente envia o arquivo direto ao Cloudinary.
-- `sign-upload`: corpo `scope` (`HOTEL`, `UNIT` ou `ROOM_TYPE`; `REVIEW` entra na BE-61), `targetId`, `fileName`, `mimeType`, `bytes` e `durationSeconds` (só vídeo). Exige o hotel em `DRAFT` (`409 INVALID_HOTEL_STATUS`). Valida MIME, extensão e tamanho declarados (doc 22) e responde `200` com `assetId`, `publicId` (`{pasta}/{targetId}/{assetId}`, gerado pela aplicação), `folder`, `resourceType`, `allowedFormats`, `maxBytes`, `uploadUrl`, `cloudName`, `apiKey`, `timestamp`, `signature` e `expiresAt` (`timestamp` + 1 h, validade da assinatura no Cloudinary). Nunca devolve o `CLOUDINARY_API_SECRET`.
-- `DELETE /api/media/:id?scope=...&targetId=...`: `:id` é o `assetId` devolvido pelo `sign-upload`; a rota remonta o `publicId` e apaga o asset do Cloudinary só se ele ainda não estiver numa tabela de imagem (senão `409 MEDIA_IN_USE`). Serve para limpar um upload cujo cadastro falhou. Responde `200` com `assetId` e `publicId`, ou `404 MEDIA_NOT_FOUND`.
+- Escopos de galeria: só o `MANAGER` proprietário ou adicional do hotel do alvo (RN110); alvo de outro hotel ou inexistente responde `404` (`HOTEL_NOT_FOUND`, `UNIT_NOT_FOUND` ou `ROOM_TYPE_NOT_FOUND`). Escopo `REVIEW`: só o `CUSTOMER` autor da avaliação (`targetId` = id da avaliação), sem exigência de status do hotel; outra avaliação `404 REVIEW_NOT_FOUND`. Papel errado para o escopo (ou `ADMIN`), `403`. Nenhum binário passa pela API (RNF029): o cliente envia o arquivo direto ao Cloudinary.
+- `sign-upload`: corpo `scope` (`HOTEL`, `UNIT`, `ROOM_TYPE` ou `REVIEW`), `targetId`, `fileName`, `mimeType`, `bytes` e `durationSeconds` (só vídeo, e vídeo só em `REVIEW`). Nas galerias exige o hotel em `DRAFT` (`409 INVALID_HOTEL_STATUS`). Valida MIME, extensão e tamanho declarados (doc 22) e responde `200` com `assetId`, `publicId` (`{pasta}/{targetId}/{assetId}`, gerado pela aplicação), `folder`, `resourceType`, `allowedFormats`, `maxBytes`, `uploadUrl`, `cloudName`, `apiKey`, `timestamp`, `signature` e `expiresAt` (`timestamp` + 1 h, validade da assinatura no Cloudinary). Nunca devolve o `CLOUDINARY_API_SECRET`.
+- `DELETE /api/media/:id?scope=...&targetId=...`: `:id` é o `assetId` devolvido pelo `sign-upload`; a rota remonta o `publicId` e apaga o asset do Cloudinary só se ele ainda não estiver numa tabela de imagem ou em `REVIEW_MEDIA` (senão `409 MEDIA_IN_USE`); no escopo `REVIEW` tenta como imagem e depois como vídeo. Serve para limpar um upload cujo cadastro falhou. Responde `200` com `assetId` e `publicId`, ou `404 MEDIA_NOT_FOUND`.
 
 ## Promotions
 

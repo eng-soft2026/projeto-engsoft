@@ -89,6 +89,9 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.REVIEW_NOT_ALLOWED]:
         "Só é possível avaliar uma estadia concluída.",
     [ERROR_CODES.REVIEW_ALREADY_EXISTS]: "Esta estadia já foi avaliada.",
+    [ERROR_CODES.REVIEW_NOT_FOUND]: "Avaliação não encontrada.",
+    [ERROR_CODES.REVIEW_MEDIA_LIMIT_REACHED]:
+        "A avaliação já tem o número máximo de mídias.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

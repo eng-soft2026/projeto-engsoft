@@ -52,7 +52,7 @@ describe("/api/media", () => {
         expect((await response.json()).data).toEqual({
             signature: "assinatura-fake",
         });
-        expect(requireRole).toHaveBeenCalledWith(["MANAGER"]);
+        expect(requireRole).toHaveBeenCalledWith(["CUSTOMER", "MANAGER"]);
         expect(signUpload).toHaveBeenCalledWith(MANAGER, {
             ...buildSignBody(),
             mimeType: "image/jpeg",
@@ -60,7 +60,7 @@ describe("/api/media", () => {
     });
 
     it.each([
-        ["an unknown scope", { scope: "REVIEW" }],
+        ["an unknown scope", { scope: "COMMENT" }],
         ["a target that is not a UUID", { targetId: "hotel-1" }],
         ["a fractional size", { bytes: 10.5 }],
         ["a size of zero", { bytes: 0 }],
@@ -94,7 +94,7 @@ describe("/api/media", () => {
         );
 
         expect(response.status).toBe(200);
-        expect(requireRole).toHaveBeenCalledWith(["MANAGER"]);
+        expect(requireRole).toHaveBeenCalledWith(["CUSTOMER", "MANAGER"]);
         expect(deleteAsset).toHaveBeenCalledWith(MANAGER, {
             assetId: ASSET_ID,
             scope: "HOTEL",

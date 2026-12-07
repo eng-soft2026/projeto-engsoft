@@ -65,10 +65,12 @@ export function createCloudinaryGateway({
             });
             return Object.freeze({
                 publicId: resource.public_id,
+                resourceType: resource.resource_type,
                 format: resource.format,
                 bytes: resource.bytes,
                 width: resource.width,
                 height: resource.height,
+                duration: resource.duration ?? null,
                 secureUrl: resource.secure_url,
             });
         } catch (reason) {

@@ -3,6 +3,9 @@ import {
     MEDIA_KINDS,
     MEDIA_RESOURCE_TYPES,
     MEDIA_SCOPE_FOLDERS,
+    MEDIA_SCOPE_KINDS,
+    MEDIA_SCOPES,
+    MIN_VIDEO_DURATION_SECONDS,
 } from "../../constants/media.js";
 import { ERROR_CODES, ValidationError } from "../../lib/errors.js";
 
@@ -92,5 +95,32 @@ export function validateStoredImage(resource, limits) {
         throw createInvalidMediaTypeError([MEDIA_KINDS.IMAGE]);
     }
     assertSize(MEDIA_KINDS.IMAGE, resource.bytes, limits);
+    return format;
+}
+
+function assertStoredVideoDuration(durationSeconds, limits) {
+    const isKnown =
+        typeof durationSeconds === "number" &&
+        durationSeconds >= MIN_VIDEO_DURATION_SECONDS;
+    if (!isKnown) {
+        throw new ValidationError(
+            "Não foi possível confirmar a duração do vídeo.",
+            ERROR_CODES.INVALID_MEDIA_TYPE,
+        );
+    }
+    assertVideoDuration(durationSeconds, limits);
+}
+
+export function validateStoredReviewMedia(resource, kind, limits) {
+    const format = resource.format?.toLowerCase();
+    if (!listAllowedFormats(kind).includes(format)) {
+        throw createInvalidMediaTypeError(
+            MEDIA_SCOPE_KINDS[MEDIA_SCOPES.REVIEW],
+        );
+    }
+    assertSize(kind, resource.bytes, limits);
+    if (kind === MEDIA_KINDS.VIDEO) {
+        assertStoredVideoDuration(resource.duration, limits);
+    }
     return format;
 }

@@ -8,7 +8,7 @@ Agent notes, terse. History of what was done lives in git, issues and PRs; rules
 
 ## Open items
 
-- Media: BE-61 rechecks real `bytes`/`duration` of review media (as `validateStoredImage` does) and adds the `REVIEW` scope and videos. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
+- Media: review media duration read from the Admin API `resource` response, whose docs show no video example: confirm with a real Cloudinary video upload (missing `duration` refuses the video). Author comment media (`reviews/{id}/comments/{commentId}`) → BE-63. Orphans (signed never registered, failed destroy) → BE-88. No photo cap on unit/room type galleries; add abuse cap if Cloudinary quota suffers. Public room page shows room type photos via BE-15 (#76).
 - Error reporter (QA-21): workers (doc 24) must call `errorReporter.capture` on job failure; no external provider yet (needs approval, PII filter, env toggle).
 - Schema part 3: doc 25 §15 onwards (§21-23 done in DB-14, DB-15, DB-16).
 - DB-13 must add the FK `reservation_room.promotion_id → promotion(id)` `RESTRICT` (column and index exist since DB-06).

@@ -71,6 +71,8 @@ const SPEC_CODES = [
     "BLOCK_PAST",
     "REVIEW_NOT_ALLOWED",
     "REVIEW_ALREADY_EXISTS",
+    "REVIEW_NOT_FOUND",
+    "REVIEW_MEDIA_LIMIT_REACHED",
 ];
 
 describe("ERROR_CODES", () => {

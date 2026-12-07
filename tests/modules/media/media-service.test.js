@@ -10,6 +10,9 @@ const HOTEL_ID = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
 const UNIT_ID = "7a1c9f33-8b7d-4c6a-9e21-3f1c2a4e5d0b";
 const ROOM_TYPE_ID = "9e213f1c-2a4e-4c6a-8b7d-5d0b7a1c9f33";
 const ASSET_ID = "5d0b7a1c-9f33-4c6a-8b7d-3f1c2a4e9e21";
+const REVIEW_ID = "2a4e9e21-5d0b-4c6a-8b7d-7a1c9f333f1c";
+const AUTHOR = Object.freeze({ id: "customer-1", role: "CUSTOMER" });
+const OTHER_CUSTOMER = Object.freeze({ id: "customer-2", role: "CUSTOMER" });
 const CLOCK_START = new Date("2026-11-11T12:00:00.000Z");
 
 function buildHotel(overrides = {}) {
@@ -66,6 +69,11 @@ describe("mediaService", () => {
             roomTypeRepository: {
                 findByIdWithHotel: vi.fn(async (id) =>
                     id === ROOM_TYPE_ID ? { id, hotel } : null,
+                ),
+            },
+            reviewMediaRepository: {
+                findReviewAuthor: vi.fn(async (id) =>
+                    id === REVIEW_ID ? { id, userId: AUTHOR.id } : null,
                 ),
             },
             mediaReferenceRepository,
@@ -234,6 +242,121 @@ describe("mediaService", () => {
             await expect(service.deleteAsset(OWNER, TARGET)).rejects.toThrow(
                 "Unexpected Cloudinary destroy result",
             );
+        });
+    });
+
+    describe("REVIEW scope", () => {
+        function buildReviewInput(overrides = {}) {
+            return buildSignInput({
+                scope: "REVIEW",
+                targetId: REVIEW_ID,
+                fileName: "quarto.mp4",
+                mimeType: "video/mp4",
+                bytes: 4096,
+                durationSeconds: 9.5,
+                ...overrides,
+            });
+        }
+
+        it("signs a video upload for the review author", async () => {
+            const result = await service.signUpload(AUTHOR, buildReviewInput());
+
+            expect(result).toMatchObject({
+                publicId: `reviews/${REVIEW_ID}/${ASSET_ID}`,
+                folder: `reviews/${REVIEW_ID}`,
+                resourceType: "video",
+                allowedFormats: ["mp4", "webm", "mov"],
+            });
+        });
+
+        it("signs a JPG upload for the review author", async () => {
+            const result = await service.signUpload(
+                AUTHOR,
+                buildReviewInput({
+                    fileName: "vista.jpeg",
+                    mimeType: "image/jpeg",
+                    durationSeconds: undefined,
+                }),
+            );
+
+            expect(result.resourceType).toBe("image");
+        });
+
+        it.each([
+            [
+                "a video longer than 10 seconds",
+                { durationSeconds: 10.5 },
+                "VIDEO_TOO_LONG",
+            ],
+            [
+                "an invalid format",
+                { fileName: "foto.png", mimeType: "image/png" },
+                "INVALID_MEDIA_TYPE",
+            ],
+            [
+                "a video above 50 MB",
+                { bytes: 50 * 1024 * 1024 + 1 },
+                "MEDIA_TOO_LARGE",
+            ],
+        ])("refuses %s before signing", async (_, overrides, code) => {
+            await expect(
+                service.signUpload(AUTHOR, buildReviewInput(overrides)),
+            ).rejects.toMatchObject({ code });
+            expect(gateway.signUpload).not.toHaveBeenCalled();
+        });
+
+        it("answers 404 REVIEW_NOT_FOUND for a review of another customer", async () => {
+            await expect(
+                service.signUpload(OTHER_CUSTOMER, buildReviewInput()),
+            ).rejects.toMatchObject({ code: "REVIEW_NOT_FOUND" });
+            expect(gateway.signUpload).not.toHaveBeenCalled();
+        });
+
+        it("answers 403 to a manager signing review media", async () => {
+            await expect(
+                service.signUpload(OWNER, buildReviewInput()),
+            ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        });
+
+        it("answers 403 to a customer signing gallery media", async () => {
+            await expect(
+                service.signUpload(AUTHOR, buildSignInput()),
+            ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        });
+
+        it("deletes an unregistered video after missing it as an image", async () => {
+            gateway.destroy
+                .mockResolvedValueOnce("not found")
+                .mockResolvedValueOnce("ok");
+
+            const result = await service.deleteAsset(AUTHOR, {
+                assetId: ASSET_ID,
+                scope: "REVIEW",
+                targetId: REVIEW_ID,
+            });
+
+            const publicId = `reviews/${REVIEW_ID}/${ASSET_ID}`;
+            expect(result).toEqual({ assetId: ASSET_ID, publicId });
+            expect(
+                mediaReferenceRepository.isPublicIdReferenced,
+            ).toHaveBeenCalledWith("REVIEW", publicId);
+            expect(gateway.destroy).toHaveBeenNthCalledWith(2, {
+                publicId,
+                resourceType: "video",
+            });
+        });
+
+        it("answers 404 MEDIA_NOT_FOUND when no resource type has the asset", async () => {
+            gateway.destroy.mockResolvedValue("not found");
+
+            await expect(
+                service.deleteAsset(AUTHOR, {
+                    assetId: ASSET_ID,
+                    scope: "REVIEW",
+                    targetId: REVIEW_ID,
+                }),
+            ).rejects.toMatchObject({ code: "MEDIA_NOT_FOUND" });
+            expect(gateway.destroy).toHaveBeenCalledTimes(2);
         });
     });
 });

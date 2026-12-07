@@ -348,17 +348,17 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             path: "/api/media/:id",
             method: "DELETE",
             access: "roles",
-            roles: ["MANAGER"],
+            roles: ["CUSTOMER", "MANAGER"],
             resourceAccess:
-                "Only an authorized manager of the target's hotel may delete an unregistered asset.",
+                "Gallery scopes: only an authorized manager of the target's hotel; REVIEW scope: only the customer who wrote the review. Wrong role for the scope gets 403.",
         },
         {
             path: "/api/media/sign-upload",
             method: "POST",
             access: "roles",
-            roles: ["MANAGER"],
+            roles: ["CUSTOMER", "MANAGER"],
             resourceAccess:
-                "Only an authorized manager of the target's hotel, in DRAFT, may sign an upload.",
+                "Gallery scopes: only an authorized manager of the target's hotel, in DRAFT; REVIEW scope: only the customer who wrote the review. Wrong role for the scope gets 403.",
         },
         {
             path: "/api/policies/:id",
@@ -476,6 +476,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             roles: ["CUSTOMER"],
             resourceAccess:
                 "Only the customer who owns the reservation may review its completed room; others get 404 RESERVATION_ROOM_NOT_FOUND.",
+        },
+        {
+            path: "/api/reviews/:id/media",
+            method: "POST",
+            access: "roles",
+            roles: ["CUSTOMER"],
+            resourceAccess:
+                "Only the customer who wrote the review may attach media; others get 404 REVIEW_NOT_FOUND.",
         },
         {
             path: "/api/reservations/:id",
