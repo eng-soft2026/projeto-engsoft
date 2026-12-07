@@ -179,3 +179,17 @@ jobs:
                   docker run --rm -v "$GITHUB_WORKSPACE:/repo"
                   ghcr.io/gitleaks/gitleaks:v8.30.1
                   git /repo --log-opts="--all" --redact --no-banner --exit-code 1
+
+    docker:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Build app image
+              run: docker build --target runner --tag hotel-booking:ci .
+
+            - name: Build migrate image
+              run: docker build --target migrate --tag hotel-booking-migrate:ci .
