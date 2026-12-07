@@ -1,8 +1,4 @@
 import { HOTEL_STATUSES } from "../../constants/hotel-statuses.js";
-import {
-    buildHotelHref,
-    buildRoomHref,
-} from "../units/public-unit-presenter.js";
 
 export const FAVORITE_KINDS = Object.freeze({
     HOTEL: "hotel",
@@ -15,6 +11,14 @@ export const FAVORITE_TABS = Object.freeze({
 });
 
 export const FAVORITES_PATH = "/favorites";
+
+function buildHotelHref(hotelId) {
+    return `/hotels/${encodeURIComponent(hotelId)}`;
+}
+
+function buildRoomHref(roomId) {
+    return `/rooms/${encodeURIComponent(roomId)}`;
+}
 
 const FAVORITE_KIND_CONFIG = Object.freeze({
     [FAVORITE_KINDS.HOTEL]: Object.freeze({
@@ -155,7 +159,7 @@ export function describeFavoriteItem(kind, item) {
         return {
             title: `Quarto ${item.roomNumber} · ${item.roomTypeName}`,
             subtitle: `${item.hotelName} · ${item.unitName}`,
-            href: buildRoomHref(item.roomId, {}),
+            href: buildRoomHref(item.roomId),
         };
     }
     return {
