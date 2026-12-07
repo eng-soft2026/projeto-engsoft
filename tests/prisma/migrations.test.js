@@ -926,5 +926,52 @@ describe("prisma migrations", () => {
                 "ALTER TABLE `review_report` ADD CONSTRAINT `review_report_review_state_check` CHECK ((`status` = 'PENDING' AND `reviewed_at` IS NULL) OR (`status` <> 'PENDING' AND `reviewed_at` IS NOT NULL));",
             );
         });
+
+        it("keeps favorite list names unique per user and list kind (RN059)", () => {
+            for (const table of ["favorite_hotel_list", "favorite_room_list"]) {
+                const body = readTableBody(table);
+
+                expect(body).toContain("`user_id` CHAR(36) NOT NULL");
+                expect(body).toContain("`name` VARCHAR(100) NOT NULL");
+                expect(body).toContain(
+                    `UNIQUE INDEX \`${table}_user_id_name_key\`(\`user_id\`, \`name\`)`,
+                );
+            }
+        });
+
+        it("keeps each hotel or room at most once per favorite list (RN058)", () => {
+            for (const [table, column] of [
+                ["favorite_hotel_item", "hotel_id"],
+                ["favorite_room_item", "room_id"],
+            ]) {
+                const body = readTableBody(table);
+
+                expect(body).toContain("`list_id` CHAR(36) NOT NULL");
+                expect(body).toContain(`\`${column}\` CHAR(36) NOT NULL`);
+                expect(body).toContain(
+                    `UNIQUE INDEX \`${table}_list_id_${column}_key\`(\`list_id\`, \`${column}\`)`,
+                );
+                expect(body).toContain(
+                    `INDEX \`${table}_${column}_idx\`(\`${column}\`)`,
+                );
+            }
+        });
+
+        it("keeps the favorites foreign keys as RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            for (const [table, column, target] of [
+                ["favorite_hotel_list", "user_id", "user"],
+                ["favorite_hotel_item", "list_id", "favorite_hotel_list"],
+                ["favorite_hotel_item", "hotel_id", "hotel"],
+                ["favorite_room_list", "user_id", "user"],
+                ["favorite_room_item", "list_id", "favorite_room_list"],
+                ["favorite_room_item", "room_id", "room"],
+            ]) {
+                expect(sql).toContain(
+                    `ALTER TABLE \`${table}\` ADD CONSTRAINT \`${table}_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
+                );
+            }
+        });
     });
 });
