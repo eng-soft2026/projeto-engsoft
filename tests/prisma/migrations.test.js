@@ -1022,7 +1022,7 @@ describe("prisma migrations", () => {
             );
         });
 
-        it("keeps the CHECKs for non-negative amounts, a 0-100 occupancy and a scope under a hotel", () => {
+        it("keeps the CHECKs for non-negative amounts and a 0-100 occupancy", () => {
             const sql = readAllMigrationsSql();
 
             expect(sql).toContain(
@@ -1030,9 +1030,6 @@ describe("prisma migrations", () => {
             );
             expect(sql).toContain(
                 "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_occupancy_rate_check` CHECK (`occupancy_rate` BETWEEN 0 AND 100);",
-            );
-            expect(sql).toContain(
-                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_scope_check` CHECK (`hotel_id` IS NOT NULL OR (`unit_id` IS NULL AND `room_type_id` IS NULL));",
             );
         });
 

@@ -1175,7 +1175,7 @@ DAILY_METRIC
 Regras:
 - uma linha por dia e escopo: `UNIQUE(date, scope_key)`, para o `analytics.aggregate` regravar o dia com upsert idempotente (FKs nulas não garantem unicidade no MySQL);
 - `scope_key` (`VARCHAR(120)`) é preenchido pelo service a partir das FKs: `platform` (todas nulas), `hotel:<id>`, `hotel:<id>|unit:<id>`, `hotel:<id>|type:<id>` ou `hotel:<id>|unit:<id>|type:<id>`;
-- unidade ou tipo de acomodação exigem hotel (`CHECK`);
+- unidade ou tipo de acomodação exigem hotel, validado no service que monta o `scope_key` (MySQL não aceita `CHECK` em coluna de FK com `ON UPDATE CASCADE`);
 - valores `DECIMAL(12,2)` e contadores `INT UNSIGNED`, todos com default 0 e nunca negativos (`CHECK`);
 - `occupancy_rate` `DECIMAL(5,2)` em percentual de 0 a 100 (`CHECK`);
 - índice `(hotel_id, date)` para o dashboard do gestor por período.

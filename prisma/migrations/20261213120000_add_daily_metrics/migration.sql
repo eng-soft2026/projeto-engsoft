@@ -38,4 +38,3 @@ ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_room_type_id_fkey` FOREI
 -- CHECK constraints (Prisma cannot express them)
 ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_amounts_check` CHECK (`gross_revenue` >= 0 AND `net_revenue` >= 0 AND `platform_commission` >= 0 AND `service_fee_revenue` >= 0 AND `refunds_amount` >= 0);
 ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_occupancy_rate_check` CHECK (`occupancy_rate` BETWEEN 0 AND 100);
-ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_scope_check` CHECK (`hotel_id` IS NOT NULL OR (`unit_id` IS NULL AND `room_type_id` IS NULL));
