@@ -41,6 +41,7 @@ Nunca retornar:
 - Uma linha `info` por requisição: `method`, `route` (o padrão do arquivo, como `/api/hotels/[id]`, nunca o caminho com ids nem a query string), `status` e `durationMs`. Corpo e cabeçalhos da requisição nunca entram no log. Exceção que escapa do handler é registrada com status 500 e relançada.
 - O `requestId` vai para `AUDIT_LOG.request_id` (por `getRequestContext`) e é o `correlationId` dos jobs publicados durante a requisição (`getCurrentRequestId()`).
 - Erro inesperado num Route Handler é registrado com o `requestId` da requisição; fora de uma requisição e sem o cabeçalho, um UUID é gerado só para o log.
+- Erro inesperado num Route Handler também vai para `errorReporter.capture(error, context)` (`src/lib/error-reporter.js`); `DomainError` não vai. O erro passa por `serializeError` e o contexto (`requestId`, `route`, `userId`) pela mesma redação do log. Desligado por padrão (provedor no-op); um provedor externo (por exemplo Sentry) só entra com aprovação, ligado por variável de ambiente. Falha do provedor vira só `warn`. Os workers (doc 24) devem chamar o mesmo `capture`.
 
 ## Variáveis de ambiente
 

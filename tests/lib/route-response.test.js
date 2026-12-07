@@ -10,6 +10,7 @@ import {
     UnauthorizedError,
     ValidationError,
 } from "../../src/lib/errors.js";
+import { errorReporter } from "../../src/lib/error-reporter.js";
 import { logger } from "../../src/lib/logger.js";
 import { runWithRequestStore } from "../../src/lib/request-store.js";
 import {
@@ -118,6 +119,41 @@ describe("jsonError", () => {
             requestId: "req-123",
             error: { name: "Error", code: "P2002" },
         });
+    });
+
+    it("reports unexpected errors with the request id", () => {
+        vi.spyOn(logger, "error").mockImplementation(() => {});
+        const capture = vi
+            .spyOn(errorReporter, "capture")
+            .mockImplementation(() => {});
+        const error = new Error("boom");
+        const request = new Request("http://localhost/api/hotels", {
+            headers: { "x-request-id": "req-123" },
+        });
+
+        jsonError(error, request);
+
+        expect(capture).toHaveBeenCalledWith(error, { requestId: "req-123" });
+    });
+
+    it.each([
+        ["ValidationError", new ValidationError("Inválido.")],
+        [
+            "NotFoundError",
+            new NotFoundError(ERROR_CODES.USER_NOT_FOUND, "Não encontrado."),
+        ],
+        [
+            "ConflictError",
+            new ConflictError(ERROR_CODES.USER_ALREADY_EXISTS, "Já existe."),
+        ],
+    ])("does not report a %s", (_name, error) => {
+        const capture = vi
+            .spyOn(errorReporter, "capture")
+            .mockImplementation(() => {});
+
+        jsonError(error);
+
+        expect(capture).not.toHaveBeenCalled();
     });
 
     it("generates a request id for the log when the header is missing", () => {
