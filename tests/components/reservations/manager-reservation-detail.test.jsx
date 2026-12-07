@@ -138,7 +138,7 @@ describe("ManagerReservationDetail", () => {
 
         const payment = screen
             .getByRole("heading", { name: "Pagamento" })
-            .closest("div");
+            .closest("section");
         expect(
             within(payment).getByText("Parcialmente cancelada"),
         ).toBeInTheDocument();
