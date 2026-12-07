@@ -11,10 +11,13 @@ export const POST = withRequestLogging(
     "/api/media/sign-upload",
     async (request) => {
         try {
-            const manager = await requireRole([USER_ROLES.MANAGER]);
+            const user = await requireRole([
+                USER_ROLES.CUSTOMER,
+                USER_ROLES.MANAGER,
+            ]);
             const body = await readJsonBody(request);
             const input = parseWithSchema(signUploadSchema, body);
-            const signedUpload = await mediaService.signUpload(manager, input);
+            const signedUpload = await mediaService.signUpload(user, input);
             return jsonSuccess(signedUpload);
         } catch (error) {
             return jsonError(error, request);

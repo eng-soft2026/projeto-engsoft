@@ -5,6 +5,7 @@ const IMAGE_MODELS_BY_SCOPE = Object.freeze({
     [MEDIA_SCOPES.HOTEL]: "hotelImage",
     [MEDIA_SCOPES.UNIT]: "unitImage",
     [MEDIA_SCOPES.ROOM_TYPE]: "roomTypeImage",
+    [MEDIA_SCOPES.REVIEW]: "reviewMedia",
 });
 
 export function createMediaReferenceRepository(getClient = getPrisma) {

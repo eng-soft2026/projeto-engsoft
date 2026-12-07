@@ -88,7 +88,7 @@ Implementado em `src/modules/media/` (`media-service.js`, `media-rules.js`, `clo
 - A assinatura cobre `public_id`, `timestamp` e `allowed_formats`; o Cloudinary recusa outro formato e qualquer troca desses campos. Ela vale 1 hora a partir do `timestamp` ([Cloudinary, Authentication signatures](https://cloudinary.com/documentation/authentication_signatures)), e a resposta traz esse prazo em `expiresAt`.
 - O upload direto assinado não aceita um limite de tamanho (a referência do upload não tem esse parâmetro: [Upload API](https://cloudinary.com/documentation/image_upload_api_reference_upload)). Por isso o tamanho e a duração são validados pelo valor declarado no pedido de assinatura, e o valor real (`bytes`, `duration`) é conferido de novo quando a mídia é gravada na tabela de imagem ou em `REVIEW_MEDIA`.
 - 1 MB = 1.048.576 bytes. As variáveis `MAX_IMAGE_UPLOAD_MB`, `MAX_VIDEO_UPLOAD_MB` e `MAX_REVIEW_VIDEO_SECONDS` só reduzem os tetos do domínio (50 MB, 50 MB e 10 s); valor inválido usa o padrão.
-- Galerias de hotel, unidade e tipo aceitam só imagens JPG/JPEG; vídeo só em avaliação (a partir da BE-61). A assinatura exige o hotel em `DRAFT`, como a edição da galeria.
+- Galerias de hotel, unidade e tipo aceitam só imagens JPG/JPEG; vídeo só em avaliação. A assinatura das galerias exige o hotel em `DRAFT`, como a edição da galeria; a de avaliação exige o cliente autor.
 - O `DELETE` apaga do Cloudinary apenas asset ainda não gravado em tabela de imagem, depois de autorizar pelo hotel do alvo. Imagem já gravada sai pela rota da galeria.
 
 ## Galerias do hotel, da unidade e do tipo de acomodação
@@ -109,5 +109,13 @@ room-types/{roomTypeId}
 reviews/{reviewId}
 reviews/{reviewId}/comments/{commentId}
 ```
+
+## Mídia da avaliação
+
+Implementada em `src/services/review-media-service.js` (`POST /api/reviews/:id/media`, doc 10), depois de criada a avaliação (a pasta usa o id dela).
+
+- O cliente registra só o `assetId`; o servidor procura o asset como imagem e depois como vídeo pela Admin API e confere formato, `bytes` e `duration` reais. Vídeo sem `duration` na resposta é recusado, porque a duração não pode ser confirmada. Mídia inválida é apagada do Cloudinary.
+- O teto de 4 (RN080) é conferido numa transação que trava a linha da avaliação (`SELECT ... FOR UPDATE`); a 5ª mídia é recusada e o asset apagado.
+- Anexar mídia não altera a avaliação original (RN054); não há remoção de mídia pela API. Mídia de comentário do autor entra com os comentários (BE-63).
 
 Quartos físicos não possuem galeria própria; as fotos exibidas vêm do tipo de acomodação.
