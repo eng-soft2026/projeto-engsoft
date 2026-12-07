@@ -47,11 +47,13 @@ export function createAdminDashboardService({
             START_OF_DAY,
             BUSINESS_TIME_ZONE,
         );
-        const [userGroups, hotelGroups, alerts] = await Promise.all([
-            adminDashboardRepository.groupNewUsersByRole(since),
-            adminDashboardRepository.groupHotelsByStatus(),
-            loadOverbookingAlerts(windows.overbooking),
-        ]);
+        const [userGroups, hotelGroups, pendingReports, alerts] =
+            await Promise.all([
+                adminDashboardRepository.groupNewUsersByRole(since),
+                adminDashboardRepository.groupHotelsByStatus(),
+                adminDashboardRepository.countPendingReviewReports(),
+                loadOverbookingAlerts(windows.overbooking),
+            ]);
         return {
             users: {
                 period: windows.newUsers,
@@ -79,7 +81,7 @@ export function createAdminDashboardService({
                     HOTEL_STATUSES.BLOCKED,
                 ),
             },
-            reviewReports: { pending: 0 },
+            reviewReports: { pending: pendingReports },
             overbooking: { period: windows.overbooking, alerts },
         };
     }

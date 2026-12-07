@@ -3,9 +3,11 @@ import { MAX_REVIEW_MEDIA } from "../constants/media.js";
 import {
     REVIEW_COMMENT_MAX_LENGTH,
     REVIEW_REPORT_REASON_MAX_LENGTH,
+    REVIEW_REPORT_STATUSES,
     REVIEW_SCORE_MAX,
     REVIEW_SCORE_MIN,
 } from "../constants/review.js";
+import { reasonSchema } from "./common-schemas.js";
 
 function createScoreSchema(label) {
     const message = `A nota de ${label} deve ser um número inteiro de ${REVIEW_SCORE_MIN} a ${REVIEW_SCORE_MAX}.`;
@@ -101,4 +103,25 @@ export const createReviewReportSchema = z.strictObject(
             }),
     },
     { error: "Informe somente o motivo da denúncia." },
+);
+
+export const listAdminReviewReportsQuerySchema = z.object(
+    {
+        status: z
+            .enum(Object.values(REVIEW_REPORT_STATUSES), {
+                error: "Status de denúncia inválido.",
+            })
+            .default(REVIEW_REPORT_STATUSES.PENDING),
+    },
+    { error: "Parâmetros de consulta inválidos." },
+);
+
+export const reviewReportParamsSchema = z.object(
+    { id: z.uuid({ error: "Identificador de denúncia inválido." }) },
+    { error: "Identificador de denúncia inválido." },
+);
+
+export const adminReviewReportActionSchema = z.object(
+    { reason: reasonSchema },
+    { error: "Envie o motivo da ação." },
 );

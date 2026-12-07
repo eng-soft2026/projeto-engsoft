@@ -1207,6 +1207,7 @@ AVAILABILITY_CHANGE
 REQUEST_CHANGES
 UNBLOCK
 HIDE_REVIEW
+REJECT_REPORT
 RELOCATE
 DEACTIVATE
 REACTIVATE
@@ -1220,7 +1221,7 @@ Definições da implementação:
 id            CHAR(36) UUID
 user_id       CHAR(36) nullable, FK -> USER.id ON DELETE RESTRICT
 action        VARCHAR(50), uma das ações acima (lista aberta, constantes em src/constants/audit.js)
-entity_type   VARCHAR(50), HOTEL, USER ou RESERVATION
+entity_type   VARCHAR(50), HOTEL, USER, RESERVATION ou REVIEW_REPORT
 entity_id     CHAR(36)
 before_data   JSON nullable
 after_data    JSON nullable

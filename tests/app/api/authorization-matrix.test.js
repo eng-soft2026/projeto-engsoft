@@ -7,6 +7,9 @@ import * as adminHotelActionsRequestChanges from "../../../src/app/api/admin/hot
 import * as adminHotelActionsUnblock from "../../../src/app/api/admin/hotels/[id]/unblock/route.js";
 import * as adminHotels from "../../../src/app/api/admin/hotels/route.js";
 import * as adminReservation from "../../../src/app/api/admin/reservations/[id]/route.js";
+import * as adminReviewReports from "../../../src/app/api/admin/review-reports/route.js";
+import * as adminReviewReportAccept from "../../../src/app/api/admin/review-reports/[id]/accept/route.js";
+import * as adminReviewReportReject from "../../../src/app/api/admin/review-reports/[id]/reject/route.js";
 import * as adminUsers from "../../../src/app/api/admin/users/route.js";
 import * as adminUserDeactivate from "../../../src/app/api/admin/users/[id]/deactivate/route.js";
 import * as adminUserReactivate from "../../../src/app/api/admin/users/[id]/reactivate/route.js";
@@ -86,6 +89,9 @@ vi.mock("../../../src/services/amenity-association-service.js", () => ({
 vi.mock("../../../src/services/admin-audit-log-service.js", () => ({
     adminAuditLogService: service,
 }));
+vi.mock("../../../src/services/admin-review-report-service.js", () => ({
+    adminReviewReportService: service,
+}));
 vi.mock("../../../src/services/admin-user-service.js", () => ({
     adminUserService: service,
 }));
@@ -159,6 +165,9 @@ const ROUTE_HANDLERS = new Map([
     ["/api/admin/hotels/:id/unblock", adminHotelActionsUnblock],
     ["/api/admin/audit-logs", adminAuditLogs],
     ["/api/admin/reservations/:id", adminReservation],
+    ["/api/admin/review-reports", adminReviewReports],
+    ["/api/admin/review-reports/:id/accept", adminReviewReportAccept],
+    ["/api/admin/review-reports/:id/reject", adminReviewReportReject],
     ["/api/admin/users", adminUsers],
     ["/api/admin/users/:id/deactivate", adminUserDeactivate],
     ["/api/admin/users/:id/reactivate", adminUserReactivate],
@@ -285,7 +294,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(92);
+        expect(PROTECTED_ROUTES).toHaveLength(95);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

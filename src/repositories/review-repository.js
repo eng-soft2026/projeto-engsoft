@@ -47,6 +47,14 @@ export function createReviewRepository(getClient = getPrisma) {
             });
         },
 
+        hide(id, client = getClient()) {
+            return client.review.update({
+                where: { id },
+                data: { isHidden: true },
+                select: { id: true },
+            });
+        },
+
         summarizeByHotel(hotelId, client = getClient()) {
             return client.review.aggregate({
                 where: {

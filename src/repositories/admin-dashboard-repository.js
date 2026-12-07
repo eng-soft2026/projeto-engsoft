@@ -1,3 +1,4 @@
+import { REVIEW_REPORT_STATUSES } from "../constants/review.js";
 import { ROOM_STATUSES } from "../constants/room-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 import { buildOverlapWhere } from "../modules/availability/date-range.js";
@@ -19,6 +20,12 @@ export function createAdminDashboardRepository(getClient = getPrisma) {
             return client.hotel.groupBy({
                 by: ["status"],
                 _count: { _all: true },
+            });
+        },
+
+        countPendingReviewReports(client = getClient()) {
+            return client.reviewReport.count({
+                where: { status: REVIEW_REPORT_STATUSES.PENDING },
             });
         },
 
