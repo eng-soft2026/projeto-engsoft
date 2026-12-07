@@ -145,6 +145,10 @@ function countByUnit(rows) {
     return new Map(rows.map((row) => [row.unitId, row._count._all]));
 }
 
+function countByHotel(rows) {
+    return new Map(rows.map((row) => [row.hotelId, row._count._all]));
+}
+
 function sumStaysByUnit(rooms) {
     const stays = new Map();
     for (const room of rooms) {
@@ -177,16 +181,20 @@ export function createSearchService({
         };
     }
 
-    async function loadRelevanceMetrics(unitIds) {
-        const [impressions, clicks, rooms] = await Promise.all([
+    async function loadRelevanceMetrics(units) {
+        const unitIds = units.map((unit) => unit.id);
+        const hotelIds = [...new Set(units.map((unit) => unit.hotel.id))];
+        const [impressions, clicks, rooms, favorites] = await Promise.all([
             searchRepository.countImpressionsByUnit(unitIds),
             searchRepository.countClicksByUnit(unitIds),
             searchRepository.countCompletedStaysByRoom(unitIds),
+            searchRepository.countFavoritesByHotel(hotelIds),
         ]);
         return {
             impressions: countByUnit(impressions),
             clicks: countByUnit(clicks),
             completedStays: sumStaysByUnit(rooms),
+            favorites: countByHotel(favorites),
         };
     }
 
@@ -195,7 +203,7 @@ export function createSearchService({
             return entries;
         }
         const metrics = await loadRelevanceMetrics(
-            entries.map(({ unit }) => unit.id),
+            entries.map(({ unit }) => unit),
         );
         const maxCompletedStays = Math.max(
             0,
@@ -211,7 +219,7 @@ export function createSearchService({
                             metrics.completedStays.get(unit.id) ?? 0,
                         impressions: metrics.impressions.get(unit.id) ?? 0,
                         clicks: metrics.clicks.get(unit.id) ?? 0,
-                        favorites: 0,
+                        favorites: metrics.favorites.get(unit.hotel.id) ?? 0,
                     },
                     { maxCompletedStays },
                 ),

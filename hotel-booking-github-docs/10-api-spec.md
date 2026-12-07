@@ -113,6 +113,10 @@ REVIEW_REPLY_ALREADY_EXISTS
 REVIEW_REPORT_ALREADY_EXISTS
 REVIEW_REPORT_NOT_FOUND
 REVIEW_REPORT_ALREADY_RESOLVED
+FAVORITE_LIST_NOT_FOUND
+FAVORITE_LIST_ALREADY_EXISTS
+FAVORITE_ITEM_NOT_FOUND
+FAVORITE_ITEM_ALREADY_EXISTS
 ```
 
 - `VALIDATION_ERROR`: entrada inválida (Zod). A `message` é a do primeiro problema encontrado. CPF com formato ou dígitos verificadores inválidos usa `INVALID_CPF`, e CNPJ, `INVALID_CNPJ`.
@@ -145,6 +149,10 @@ REVIEW_REPORT_ALREADY_RESOLVED
 - `REVIEW_REPORT_ALREADY_EXISTS`: o gestor já denunciou esta avaliação. Responde `409`.
 - `REVIEW_REPORT_NOT_FOUND`: denúncia inexistente. Responde `404`.
 - `REVIEW_REPORT_ALREADY_RESOLVED`: a denúncia não está mais `PENDING`. Responde `409`.
+- `FAVORITE_LIST_NOT_FOUND`: lista de favoritos inexistente ou de outro usuário. Responde `404`.
+- `FAVORITE_LIST_ALREADY_EXISTS`: o usuário já tem uma lista desse tipo com o mesmo nome. Responde `409`.
+- `FAVORITE_ITEM_NOT_FOUND`: o item não existe na lista. Responde `404`.
+- `FAVORITE_ITEM_ALREADY_EXISTS`: o hotel ou quarto já está na lista. Responde `409`.
 
 ## Status HTTP
 
@@ -394,6 +402,13 @@ POST /api/favorite-room-lists
 POST /api/favorite-room-lists/:id/items
 DELETE /api/favorite-room-lists/:id/items/:itemId
 ```
+
+- Listas de hotéis (RN058, RN059): só `CUSTOMER` (MANAGER/ADMIN `403`), sempre listas do próprio usuário; de outro ou inexistente `404 FAVORITE_LIST_NOT_FOUND`.
+- `GET /api/favorite-hotel-lists`: todas as listas, sem paginação, por criação. `data: { lists: [{ id, name, createdAt, items: [{ id, listId, hotelId, hotelName, hotelStatus, createdAt }] }] }`. Item de hotel que deixou de ser `PUBLISHED` continua na lista, com `hotelStatus`.
+- `POST /api/favorite-hotel-lists`: `{ name }` de 1 a 100 caracteres (trim), outra chave `400`; nome repetido do mesmo usuário `409 FAVORITE_LIST_ALREADY_EXISTS`. `201` com `data: { list: { id, name, createdAt, items: [] } }`.
+- `POST /api/favorite-hotel-lists/:id/items`: `{ hotelId }`, outra chave `400`; hotel inexistente ou não `PUBLISHED` `404 HOTEL_NOT_FOUND`; já na lista `409 FAVORITE_ITEM_ALREADY_EXISTS`. `201` com `data: { item }`.
+- `DELETE /api/favorite-hotel-lists/:id/items/:itemId`: remove fisicamente (doc 25 §19), em qualquer status do hotel; item fora da lista `404 FAVORITE_ITEM_NOT_FOUND`. `200` com `data: { item }`.
+- Não há renomear nem excluir lista.
 
 ### Dashboard do gestor
 

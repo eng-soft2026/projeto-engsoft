@@ -99,6 +99,12 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.REVIEW_REPORT_NOT_FOUND]: "Denúncia não encontrada.",
     [ERROR_CODES.REVIEW_REPORT_ALREADY_RESOLVED]:
         "Esta denúncia já foi resolvida.",
+    [ERROR_CODES.FAVORITE_LIST_NOT_FOUND]: "Lista de favoritos não encontrada.",
+    [ERROR_CODES.FAVORITE_LIST_ALREADY_EXISTS]:
+        "Você já tem uma lista de favoritos com este nome.",
+    [ERROR_CODES.FAVORITE_ITEM_NOT_FOUND]: "Favorito não encontrado.",
+    [ERROR_CODES.FAVORITE_ITEM_ALREADY_EXISTS]:
+        "Este hotel já está nesta lista.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

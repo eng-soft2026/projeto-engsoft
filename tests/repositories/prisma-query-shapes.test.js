@@ -20,6 +20,7 @@ import { createReservationRepository } from "../../src/repositories/reservation-
 import { createReviewCommentRepository } from "../../src/repositories/review-comment-repository.js";
 import { createReviewMediaRepository } from "../../src/repositories/review-media-repository.js";
 import { createReviewReplyRepository } from "../../src/repositories/review-reply-repository.js";
+import { createFavoriteHotelListRepository } from "../../src/repositories/favorite-hotel-list-repository.js";
 import { createReviewReportRepository } from "../../src/repositories/review-report-repository.js";
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
@@ -98,6 +99,7 @@ const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
 const reviewReports = createReviewReportRepository(() => prisma);
 const reviewComments = createReviewCommentRepository(() => prisma);
+const favoriteHotelLists = createFavoriteHotelListRepository(() => prisma);
 
 const STAY = {
     checkIn: new Date("2026-12-10T00:00:00.000Z"),
@@ -733,6 +735,7 @@ const QUERIES = [
         () => search.countImpressionsByUnit([ID]),
     ],
     ["search.countClicksByUnit", () => search.countClicksByUnit([ID])],
+    ["search.countFavoritesByHotel", () => search.countFavoritesByHotel([ID])],
     [
         "search.countCompletedStaysByRoom",
         () => search.countCompletedStaysByRoom([ID]),
@@ -904,6 +907,31 @@ const QUERIES = [
                 reviewedByUserId: ID,
                 reviewedAt: STAY.checkIn,
             }),
+    ],
+    ["favoriteHotelLists.listByUser", () => favoriteHotelLists.listByUser(ID)],
+    [
+        "favoriteHotelLists.create",
+        () => favoriteHotelLists.create({ userId: ID, name: "Viagens" }),
+    ],
+    [
+        "favoriteHotelLists.findByIdForUser",
+        () => favoriteHotelLists.findByIdForUser(ID, ID),
+    ],
+    [
+        "favoriteHotelLists.findPublishedHotel",
+        () => favoriteHotelLists.findPublishedHotel(ID),
+    ],
+    [
+        "favoriteHotelLists.createItem",
+        () => favoriteHotelLists.createItem({ listId: ID, hotelId: ID }),
+    ],
+    [
+        "favoriteHotelLists.findItemInList",
+        () => favoriteHotelLists.findItemInList(ID, ID),
+    ],
+    [
+        "favoriteHotelLists.deleteItemInList",
+        () => favoriteHotelLists.deleteItemInList(ID, ID),
     ],
     [
         "reviewMedia.findUnique by Cloudinary public id",

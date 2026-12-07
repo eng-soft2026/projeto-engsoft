@@ -1,4 +1,5 @@
 export { DEFAULT_CLOCK_START, createFakeClock } from "./fake-clock.js";
+export { buildFavoriteListInput } from "./favorite-factory.js";
 export { buildGuest } from "./guest-factory.js";
 export { VALID_CNPJ, buildHotel } from "./hotel-factory.js";
 export { buildReservationInput } from "./reservation-factory.js";

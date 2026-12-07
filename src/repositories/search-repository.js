@@ -181,6 +181,14 @@ export function createSearchRepository(getClient = getPrisma) {
             });
         },
 
+        countFavoritesByHotel(hotelIds, client = getClient()) {
+            return client.favoriteHotelItem.groupBy({
+                by: ["hotelId"],
+                where: { hotelId: { in: hotelIds } },
+                _count: { _all: true },
+            });
+        },
+
         countCompletedStaysByRoom(unitIds, client = getClient()) {
             return client.room.findMany({
                 where: { unitId: { in: unitIds } },
