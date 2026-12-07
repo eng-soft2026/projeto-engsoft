@@ -45,8 +45,7 @@
 - Preços
 - Promoções
 - Reservas (`/manager/reservations?hotelId&unitId&status&from&to&page`: lista paginada de um hotel por vez, o primeiro por padrão; período = estadias que passam por ele; detalhe em `/manager/reservations/[id]` com estadia, quartos, hóspedes e valores/situação do pagamento; ações com confirmação: cancelar quarto com motivo, habilitado só até 48 h antes do check-in, no-show a partir do check-in e concluir a partir do check-out; erro do servidor recarrega o estado)
-- Avaliações
-- Denúncias
+- Avaliações e denúncias (`/manager/reviews?hotelId&page`, sem board no Penpot, segue a tela de reservas: um hotel por vez, o primeiro por padrão, 10 por página, mais novas primeiro, inclusive as ocultas; card igual ao da página do hotel com "Oculta na página do hotel" e o status da própria denúncia (em análise, aceita: avaliação oculta, rejeitada: avaliação mantida); "Responder" só sem resposta, só texto, uma por avaliação; "Denunciar" só sem denúncia do gestor, com confirmação e motivo obrigatório; conflito do servidor mostra a mensagem e recarrega)
 - Financeiro
 - Analytics
 - Notificações

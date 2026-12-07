@@ -66,12 +66,27 @@ export const PUBLIC_REVIEW_FIELDS = Object.freeze({
     },
 });
 
+function buildHotelReviewWhere(hotelId) {
+    return { reservationRoom: { room: { unit: { hotelId } } } };
+}
+
 function buildVisibleHotelReviewWhere(hotelId) {
+    return { ...VISIBLE_REVIEW_WHERE, ...buildHotelReviewWhere(hotelId) };
+}
+
+export function buildManagerReviewFields(managerId) {
     return {
-        ...VISIBLE_REVIEW_WHERE,
-        reservationRoom: { room: { unit: { hotelId } } },
+        ...PUBLIC_REVIEW_FIELDS,
+        isHidden: true,
+        reports: {
+            where: { reportedByUserId: managerId },
+            select: { status: true, reason: true, createdAt: true },
+            take: 1,
+        },
     };
 }
+
+const NEWEST_FIRST = Object.freeze([{ createdAt: "desc" }, { id: "desc" }]);
 
 export function createReviewRepository(getClient = getPrisma) {
     return Object.freeze({
@@ -110,9 +125,30 @@ export function createReviewRepository(getClient = getPrisma) {
             return client.review.findMany({
                 where: buildVisibleHotelReviewWhere(hotelId),
                 select: PUBLIC_REVIEW_FIELDS,
-                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                orderBy: NEWEST_FIRST,
                 skip,
                 take,
+            });
+        },
+
+        listByHotelForManager(
+            hotelId,
+            managerId,
+            { skip, take },
+            client = getClient(),
+        ) {
+            return client.review.findMany({
+                where: buildHotelReviewWhere(hotelId),
+                select: buildManagerReviewFields(managerId),
+                orderBy: NEWEST_FIRST,
+                skip,
+                take,
+            });
+        },
+
+        countByHotel(hotelId, client = getClient()) {
+            return client.review.count({
+                where: buildHotelReviewWhere(hotelId),
             });
         },
 

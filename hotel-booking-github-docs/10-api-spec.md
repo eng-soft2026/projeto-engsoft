@@ -376,6 +376,7 @@ POST /api/reservations/:id/complete
 ### Reviews
 
 ```text
+GET /api/hotels/:id/reviews
 POST /api/reviews
 POST /api/reviews/:id/media
 POST /api/reviews/:id/comments
@@ -384,6 +385,8 @@ POST /api/reviews/:id/report
 ```
 
 `comments` é usado pelo autor da avaliação e aceita mídia. `replies` é usado pelo gestor do hotel e aceita somente texto.
+
+- `GET /api/hotels/:id/reviews?page&pageSize` (MANAGER proprietário ou adicional; outro ou inexistente `404 HOTEL_NOT_FOUND`; ADMIN `403`): todas as avaliações dos quartos do hotel, inclusive as ocultas, mais novas primeiro; `data: { items, page, pageSize, total }`. Item como em `GET /api/public/hotels/:id/reviews` (sem `isOwn`) mais `isHidden` e `myReport` (a denúncia do próprio gestor: `{ status, reason, createdAt }` ou `null`).
 
 - `POST /api/reviews` (CUSTOMER dono da reserva; outro ou inexistente `404 RESERVATION_ROOM_NOT_FOUND`): `{ reservationRoomId, overallScore, scores: { cleanliness, location, service, comfort, valueForMoney }, comment }`, notas inteiras de 1 a 5 (RN052, RN053) e comentário de 1 a 2000 caracteres. Uma avaliação por quarto da reserva (doc 25 §18), só com o item `COMPLETED` (estadia concluída pelo gestor após o checkout, RN079), senão `409 REVIEW_NOT_ALLOWED`; já avaliado `409 REVIEW_ALREADY_EXISTS`. Não há edição (RN054). `201` com `data: { review: { id, reservationRoomId, userId, overallScore, scores, comment, createdAt } }`.
 - `POST /api/reviews/:id/media` (CUSTOMER autor da avaliação; outro ou inexistente `404 REVIEW_NOT_FOUND`): `{ assetId }` do `sign-upload` com `scope: "REVIEW"`. O servidor procura o asset como imagem e depois como vídeo no Cloudinary e confere formato (JPG/JPEG; MP4, WebM, MOV), `bytes` e `duration` reais (vídeo até 10 s; duração ausente é recusada); fora disso apaga o asset e responde `400` (`INVALID_MEDIA_TYPE`, `MEDIA_TOO_LARGE`, `VIDEO_TOO_LONG`). Arquivo não enviado `404 MEDIA_NOT_FOUND`. Numa transação com a avaliação travada recusa a 5ª mídia (`409 REVIEW_MEDIA_LIMIT_REACHED`, asset apagado) e asset já registrado (`409 MEDIA_IN_USE`). Anexar mídia não é edição (RN054); não há remoção. `201` com `data: { media: { id, reviewId, type, url, format, bytes, width, height, durationSeconds, createdAt } }` (`durationSeconds` string com 2 casas ou `null`).

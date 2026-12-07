@@ -387,6 +387,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only the hotel owner or an additional manager; others get 404.",
         },
         {
+            path: "/api/hotels/:id/reviews",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only the hotel owner or an additional manager; others get 404. Lists hidden reviews too, with the caller's own report.",
+        },
+        {
             path: "/api/hotels/:id/units",
             method: "GET",
             access: "roles",
