@@ -26,6 +26,7 @@ import * as hotelPolicies from "../../../src/app/api/hotels/[id]/policies/route.
 import * as hotelRoomTypes from "../../../src/app/api/hotels/[id]/room-types/route.js";
 import * as hotelSubmitReview from "../../../src/app/api/hotels/[id]/submit-review/route.js";
 import * as hotelReservations from "../../../src/app/api/hotels/[id]/reservations/route.js";
+import * as hotelReviews from "../../../src/app/api/hotels/[id]/reviews/route.js";
 import * as hotelUnits from "../../../src/app/api/hotels/[id]/units/route.js";
 import * as blocks from "../../../src/app/api/blocks/[id]/route.js";
 import * as roomBlocks from "../../../src/app/api/rooms/[id]/blocks/route.js";
@@ -137,6 +138,9 @@ vi.mock("../../../src/services/policy-service.js", () => ({
 vi.mock("../../../src/services/reservation-hold-service.js", () => ({
     reservationHoldService: service,
 }));
+vi.mock("../../../src/services/manager-review-service.js", () => ({
+    managerReviewService: service,
+}));
 vi.mock("../../../src/services/review-media-service.js", () => ({
     reviewMediaService: service,
 }));
@@ -195,6 +199,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/hotels/:id/managers/:userId", hotelManager],
     ["/api/hotels/:id/policies", hotelPolicies],
     ["/api/hotels/:id/reservations", hotelReservations],
+    ["/api/hotels/:id/reviews", hotelReviews],
     ["/api/hotels/:id/room-types", hotelRoomTypes],
     ["/api/hotels/:id/submit-review", hotelSubmitReview],
     ["/api/hotels/:id/units", hotelUnits],
@@ -312,7 +317,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(103);
+        expect(PROTECTED_ROUTES).toHaveLength(104);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
