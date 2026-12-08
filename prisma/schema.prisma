@@ -1036,6 +1036,8 @@ model DailyMetric {
     @@index([unitId])
     @@index([roomTypeId])
     @@map("daily_metric")
+}
+
 model Payment {
     id                    String        @id @default(uuid()) @db.Char(36)
     reservationId         String        @map("reservation_id") @db.Char(36)
