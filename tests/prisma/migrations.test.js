@@ -1045,6 +1045,9 @@ describe("prisma migrations", () => {
                     `ALTER TABLE \`daily_metric\` ADD CONSTRAINT \`daily_metric_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
                 );
             }
+        });
+    });
+
     describe("payments (doc 25 §16, doc 12)", () => {
         it("creates payment with Decimal money and the doc enums", () => {
             const sql = readAllMigrationsSql();
