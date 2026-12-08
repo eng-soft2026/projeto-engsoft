@@ -22,6 +22,57 @@ export const REVIEW_FIELDS = Object.freeze({
     },
 });
 
+const PUBLIC_REVIEW_MEDIA_FIELDS = Object.freeze({
+    id: true,
+    reviewId: true,
+    type: true,
+    url: true,
+    format: true,
+    bytes: true,
+    width: true,
+    height: true,
+    durationSeconds: true,
+    createdAt: true,
+});
+
+const ORDER_BY_CREATION = Object.freeze([{ createdAt: "asc" }, { id: "asc" }]);
+
+export const PUBLIC_REVIEW_FIELDS = Object.freeze({
+    ...REVIEW_FIELDS,
+    user: { select: { name: true } },
+    reservationRoom: {
+        select: {
+            roomTypeNameSnapshot: true,
+            reservation: { select: { checkOut: true } },
+        },
+    },
+    media: {
+        where: { reviewCommentId: null },
+        select: PUBLIC_REVIEW_MEDIA_FIELDS,
+        orderBy: ORDER_BY_CREATION,
+    },
+    comments: {
+        select: {
+            id: true,
+            type: true,
+            content: true,
+            createdAt: true,
+            media: {
+                select: PUBLIC_REVIEW_MEDIA_FIELDS,
+                orderBy: ORDER_BY_CREATION,
+            },
+        },
+        orderBy: ORDER_BY_CREATION,
+    },
+});
+
+function buildVisibleHotelReviewWhere(hotelId) {
+    return {
+        ...VISIBLE_REVIEW_WHERE,
+        reservationRoom: { room: { unit: { hotelId } } },
+    };
+}
+
 export function createReviewRepository(getClient = getPrisma) {
     return Object.freeze({
         findReservationRoomForReview(id, client = getClient()) {
@@ -55,12 +106,33 @@ export function createReviewRepository(getClient = getPrisma) {
             });
         },
 
+        listVisibleByHotel(hotelId, { skip, take }, client = getClient()) {
+            return client.review.findMany({
+                where: buildVisibleHotelReviewWhere(hotelId),
+                select: PUBLIC_REVIEW_FIELDS,
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                skip,
+                take,
+            });
+        },
+
+        countVisibleByHotel(hotelId, client = getClient()) {
+            return client.review.count({
+                where: buildVisibleHotelReviewWhere(hotelId),
+            });
+        },
+
+        averageScoresByHotel(hotelId, client = getClient()) {
+            return client.reviewScore.groupBy({
+                by: ["criterion"],
+                where: { review: buildVisibleHotelReviewWhere(hotelId) },
+                _avg: { score: true },
+            });
+        },
+
         summarizeByHotel(hotelId, client = getClient()) {
             return client.review.aggregate({
-                where: {
-                    ...VISIBLE_REVIEW_WHERE,
-                    reservationRoom: { room: { unit: { hotelId } } },
-                },
+                where: buildVisibleHotelReviewWhere(hotelId),
                 _avg: { overallScore: true },
                 _count: { _all: true },
             });

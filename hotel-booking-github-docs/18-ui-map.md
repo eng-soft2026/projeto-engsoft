@@ -8,7 +8,7 @@
 - Pesquisa
 - Resultados (`/search`: painel de filtros RF034-041 ao lado no desktop e em drawer no mobile, aplicado por botão e voltando à página 1; chips dos filtros ativos e "Limpar filtros", que mantém destino, datas e hóspedes; comodidades do painel = globais ativas; distância pela localização do navegador, arredondada a 3 casas, com raio de 5 a 100 km; preço só com datas; nova pesquisa mantém os filtros; seletor "Ordenar por" RF042-046, padrão relevância, ordenações por preço desabilitadas sem datas, distância pela origem da URL ou pela localização do navegador, com mensagem se negada)
 - Mapa (em `/search`, alternância Lista/Mapa em estado local, padrão lista; marcadores só dos resultados da página atual com coordenadas, os demais ficam só na lista com aviso; clique no marcador abre mini-card com foto, nome, nota, preço por noite e link; tiles e atribuição OpenStreetMap, RF047-048)
-- Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida e cards das unidades com link para `/units/[id]`)
+- Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida, cards das unidades com link para `/units/[id]` e seção "Avaliações de hóspedes" (`#avaliacoes`, layout do Penpot): média geral e barras por critério; cards com inicial, "Mariana S.", "Hospedou-se em <mês> <ano>", estrela com a nota, comentário, fotos e vídeos, "Resposta de <hotel>" e comentários do autor; 5 por vez e "Ver todas as N avaliações" carrega as próximas na página; sem botão de editar; o autor logado vê "Adicionar comentário" com até 4 mídias)
 - Página da unidade (`/units/[id]`, sem login, só unidade ativa de hotel publicado: endereço, mapa, telefones, horários, comodidades e quartos; com datas na URL mostra só os quartos livres no período, sem filtrar por hóspedes; links para o hotel e para `/rooms/[id]` mantendo as datas da busca)
 - Página do quarto (`/rooms/[id]`, sem login: fotos do tipo, camas, capacidade, área, andar, comodidades do tipo e do quarto, horários da unidade, preço por noite; com datas na URL mostra o resumo calculado no servidor (noites × preço, taxa, total) e a disponibilidade; "Reservar" adiciona ao carrinho do navegador e mostra "No carrinho"; o carrinho guarda uma estadia de uma unidade, até 20 quartos, e pede confirmação antes de trocar de estadia)
 - Login
@@ -25,7 +25,7 @@
 - Cancelar quarto (no detalhe, por quarto ativo: confirmação com motivo e resumo do reembolso, integral até 24 h antes e nenhum depois ou sem pagamento)
 - Favoritos
 - Listas de favoritos
-- Avaliações
+- Avaliações (no detalhe da reserva, por quarto `COMPLETED` sem avaliação: "Avaliar estadia" abre estrelas 1-5 da nota geral e dos 5 critérios, comentário e até 4 mídias (JPG; MP4, WebM ou MOV de até 10 s, conferidos no navegador); a avaliação é criada antes das mídias, e mídia recusada só gera aviso; quarto avaliado mostra "Avaliada" e link para as avaliações do hotel)
 - Notificações
 - Perfil
 
