@@ -42,6 +42,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_hotel_list` TO 'hotel_app'@'%'
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_hotel_item` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_room_list` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `favorite_room_item` TO 'hotel_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `daily_metric` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `amenity` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `hotel_amenity` TO 'hotel_app'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `unit_amenity` TO 'hotel_app'@'%';
