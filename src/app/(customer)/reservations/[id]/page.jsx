@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { getMediaLimits } from "../../../../config/media.js";
 import { USER_ROLES } from "../../../../constants/user-roles.js";
 import { NotFoundError } from "../../../../lib/errors.js";
 import { requirePageRole } from "../../../../modules/auth/guards.js";
@@ -36,6 +37,7 @@ export default async function CustomerReservationPage({ params }) {
             <CustomerReservationDetail
                 reservation={reservation}
                 now={new Date()}
+                mediaLimits={getMediaLimits()}
             />
         </section>
     );

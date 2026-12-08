@@ -268,4 +268,62 @@ describe("CustomerReservationDetail", () => {
             screen.queryByRole("heading", { name: "Alterar reserva" }),
         ).not.toBeInTheDocument();
     });
+
+    it("offers the review form only on completed rooms not yet reviewed (RN079)", () => {
+        const reservation = buildDetail({
+            status: RESERVATION_STATUSES.COMPLETED,
+        });
+        reservation.rooms = [
+            { ...reservation.rooms[0], status: "COMPLETED", review: null },
+            {
+                ...reservation.rooms[0],
+                id: "reservation-room-2",
+                roomNumber: "102",
+                status: "COMPLETED",
+                review: { id: "review-1" },
+            },
+            {
+                ...reservation.rooms[0],
+                id: "reservation-room-3",
+                roomNumber: "103",
+                status: "CANCELLED",
+                review: null,
+            },
+        ];
+
+        render(
+            <CustomerReservationDetail
+                reservation={reservation}
+                now={NOW}
+                mediaLimits={{
+                    maxImageBytes: 1024,
+                    maxVideoBytes: 2048,
+                    maxReviewVideoSeconds: 10,
+                }}
+            />,
+        );
+
+        const findRoom = (number) =>
+            screen
+                .getByRole("heading", { name: `Quarto ${number} · Standard` })
+                .closest("li");
+        expect(
+            within(findRoom("101")).getByRole("button", {
+                name: "Avaliar estadia",
+            }),
+        ).toBeInTheDocument();
+        expect(
+            within(findRoom("102")).getByText("Avaliada"),
+        ).toBeInTheDocument();
+        expect(
+            within(findRoom("102")).queryByRole("button", {
+                name: "Avaliar estadia",
+            }),
+        ).not.toBeInTheDocument();
+        expect(
+            within(findRoom("103")).queryByRole("button", {
+                name: "Avaliar estadia",
+            }),
+        ).not.toBeInTheDocument();
+    });
 });
