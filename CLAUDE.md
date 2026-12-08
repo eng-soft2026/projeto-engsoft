@@ -105,6 +105,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Logging: `logger.{level}(message, context)`, redacted; `serializeError`. Request id from `src/proxy.js`; read with `getCurrentRequestId()`; never generate another.
 - Geocoding (`src/modules/maps/`): only the backend calls Nominatim (`nominatim-gateway.js`, injected fake in tests); `geocodingService.geocodeAddress(address)` (Redis cache, global 1 req/s slot) for internal use, `resolveAddress(user, address)` adds the per-user limit. Not found 404 `GEOCODING_NOT_FOUND`, unavailable 503 `ServiceUnavailableError`.
 - Health: `/api/health` and `/api/health/ready` (MySQL + Redis probes in `readinessProbes`).
+- Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
 - Pages: customer `src/app/(customer)/`, manager `src/app/(manager)/manager/`, admin `src/app/(admin)/admin/` (layouts authorize). New top-level screen → `navigation-links.js` and doc 18 route map. Redirect targets via `resolveCallbackUrl`.
 

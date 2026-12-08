@@ -158,10 +158,18 @@ function toReservationUnit(unit) {
     };
 }
 
+function toReservationDetailRoom(room) {
+    return {
+        ...toPublicRoom(room),
+        review: room.review ? { id: room.review.id } : null,
+    };
+}
+
 function toReservationDetail(reservation) {
     const unit = findReservationUnit(reservation);
     return {
         ...toPublicReservation(reservation),
+        rooms: reservation.rooms.map(toReservationDetailRoom),
         unit: unit ? toReservationUnit(unit) : null,
         hotel: unit ? { id: unit.hotel.id, name: unit.hotel.name } : null,
     };

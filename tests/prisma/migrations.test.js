@@ -1045,6 +1045,65 @@ describe("prisma migrations", () => {
                     `ALTER TABLE \`daily_metric\` ADD CONSTRAINT \`daily_metric_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
                 );
             }
+    describe("payments (doc 25 §16, doc 12)", () => {
+        it("creates payment with Decimal money and the doc enums", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toMatch(
+                /CREATE TABLE `payment`[\s\S]*?`amount` DECIMAL\(12, 2\) NOT NULL/,
+            );
+            expect(sql).toContain(
+                "`method` ENUM('CREDIT_CARD', 'DEBIT_CARD', 'PIX') NOT NULL",
+            );
+            expect(sql).toContain(
+                "`status` ENUM('PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED') NOT NULL DEFAULT 'PENDING'",
+            );
+            expect(sql).toContain(
+                "`installments` TINYINT UNSIGNED NOT NULL DEFAULT 1",
+            );
+        });
+
+        it("keeps the Stripe payment intent unique and optional", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "`stripe_payment_intent_id` VARCHAR(255) NULL",
+            );
+            expect(sql).toContain(
+                "UNIQUE INDEX `payment_stripe_payment_intent_id_key`(`stripe_payment_intent_id`)",
+            );
+        });
+
+        it("keeps installments between 1 and 12 and the amount positive", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_installments_check` CHECK (`installments` BETWEEN 1 AND 12);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_amount_check` CHECK (`amount` > 0);",
+            );
+        });
+
+        it("keeps one row per Stripe event for idempotent webhooks (RNF015, RNF016)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain("`stripe_event_id` VARCHAR(255) NOT NULL");
+            expect(sql).toContain(
+                "UNIQUE INDEX `stripe_webhook_event_stripe_event_id_key`(`stripe_event_id`)",
+            );
+            expect(sql).toContain(
+                "`status` ENUM('RECEIVED', 'PROCESSED', 'FAILED') NOT NULL DEFAULT 'RECEIVED'",
+            );
+            expect(sql).toMatch(
+                /CREATE TABLE `stripe_webhook_event`[\s\S]*?`payload` JSON NOT NULL/,
+            );
+        });
+
+        it("keeps the payment foreign key as RESTRICT", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_reservation_id_fkey` FOREIGN KEY (`reservation_id`) REFERENCES `reservation`(`id`) ON DELETE RESTRICT",
+            );
         });
     });
 });

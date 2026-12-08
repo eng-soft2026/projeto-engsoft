@@ -21,6 +21,7 @@ import {
     toChangeRooms,
 } from "../reservation-actions.js";
 import { DEFAULT_RESERVATION_TAB } from "../reservation-tabs.js";
+import { ReviewRoomAction } from "../../reviews/components/review-room-action.jsx";
 import { CancelRoomButton } from "./cancel-room-button.jsx";
 import { ChangeReservationPanel } from "./change-reservation-panel.jsx";
 import {
@@ -48,7 +49,7 @@ function RoomCancelAction({ reservation, room, now }) {
     );
 }
 
-function ReservationRoomItem({ reservation, room, now }) {
+function ReservationRoomItem({ reservation, room, now, mediaLimits }) {
     return (
         <li className="border-border flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -75,6 +76,11 @@ function ReservationRoomItem({ reservation, room, now }) {
                 total={room.totalPrice}
             />
             <RoomCancelAction reservation={reservation} room={room} now={now} />
+            <ReviewRoomAction
+                room={room}
+                hotelId={reservation.hotel?.id}
+                mediaLimits={mediaLimits}
+            />
         </li>
     );
 }
@@ -97,7 +103,7 @@ function CancellationPolicyCard({ reservation, now }) {
     );
 }
 
-export function CustomerReservationDetail({ reservation, now }) {
+export function CustomerReservationDetail({ reservation, now, mediaLimits }) {
     return (
         <div className="flex flex-col gap-6">
             <Link
@@ -131,6 +137,7 @@ export function CustomerReservationDetail({ reservation, now }) {
                             reservation={reservation}
                             room={room}
                             now={now}
+                            mediaLimits={mediaLimits}
                         />
                     ))}
                 </ul>
