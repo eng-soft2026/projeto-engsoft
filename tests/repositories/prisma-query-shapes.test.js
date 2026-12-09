@@ -27,6 +27,7 @@ import { createReviewReportRepository } from "../../src/repositories/review-repo
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
+import { createEmailDeliveryRepository } from "../../src/repositories/email-delivery-repository.js";
 import { createJobExecutionRepository } from "../../src/repositories/job-execution-repository.js";
 import { createNotificationRepository } from "../../src/repositories/notification-repository.js";
 import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
@@ -92,6 +93,7 @@ const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
 const notifications = createNotificationRepository(() => prisma);
 const jobExecutions = createJobExecutionRepository(() => prisma);
+const emailDeliveries = createEmailDeliveryRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
@@ -924,6 +926,32 @@ const QUERIES = [
         () => payments.markCancelledIfPending(ID),
     ],
     ["payments.markFailedIfPending", () => payments.markFailedIfPending(ID)],
+    ["emailDeliveries.findState", () => emailDeliveries.findState(ID)],
+    [
+        "emailDeliveries.startAttempt",
+        () =>
+            emailDeliveries.startAttempt({
+                id: ID,
+                userId: ID,
+                notificationId: ID,
+                recipient: "ana@example.com",
+                subject: "Assunto",
+                attemptCount: 1,
+            }),
+    ],
+    [
+        "emailDeliveries.markSent",
+        () =>
+            emailDeliveries.markSent(ID, new Date("2026-12-09T12:00:00.000Z")),
+    ],
+    [
+        "emailDeliveries.recordFailure",
+        () =>
+            emailDeliveries.recordFailure(ID, {
+                status: "FAILED",
+                lastError: "Error: SMTP down",
+            }),
+    ],
     ["jobExecutions.findState", () => jobExecutions.findState(ID)],
     [
         "jobExecutions.createProcessing",

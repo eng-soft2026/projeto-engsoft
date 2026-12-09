@@ -133,4 +133,4 @@ falha
 → Dead Letter Queue
 ```
 
-Falhas permanentes conhecidas, como endereço inválido, poderão ir diretamente para estado de erro sem repetir indefinidamente.
+Falhas permanentes conhecidas, como endereço inválido, poderão ir diretamente para estado de erro sem repetir indefinidamente. Regras do envio em `24-jobs-email.md` (E-mail).

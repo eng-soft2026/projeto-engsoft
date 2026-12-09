@@ -22,7 +22,7 @@ npm test                      # vitest (projects unit=node, dom=jsdom)
 npx vitest run <file>         # single file
 npm run test:coverage | test:integration | test:e2e
 npm run lint | format | format:check | build
-npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 (.env from .env.example)
+npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 + Mailpit (.env from .env.example)
 npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | audit:check
 npm run prisma:generate | prisma:validate | prisma:migrate:dev | prisma:migrate:deploy
 ```
@@ -107,6 +107,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Health: `/api/health` and `/api/health/ready` (MySQL, Redis and RabbitMQ probes in `readinessProbes`).
 - Jobs (doc 24): publish only through `jobPublisher.publish(type, payload)` (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
 - Worker (`src/workers/`, `npm run worker`): a new job adds `{ type, payloadSchema, handle, sensitiveFields? }` to `job-handlers.js`; `handle` must be idempotent, throws `PermanentJobError` to skip the retries and any other error to retry; only `job-processor.js` writes `JOB_EXECUTION`. Periodic jobs go in `job-schedules.js`.
+- E-mail: send only with `emailQueue.enqueue({ userId, template, data })` (`src/modules/notifications/email-queue.js`); a new template goes in `templates/` with its `dataSchema` and returns plain text (`email-layout.js` escapes); only the worker uses `email-service.js` and Nodemailer; secrets in `data` go in `EMAIL_SENSITIVE_FIELDS`.
 - Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
 - Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook confirms.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
