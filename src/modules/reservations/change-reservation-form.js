@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIT_REASON_MAX_LENGTH } from "../../constants/audit.js";
 import { isValidCalendarDate } from "../../utils/calendar-date.js";
 import {
     createCheckoutGuestsFormSchema,
@@ -27,6 +28,16 @@ const stayDatesSchema = z
         path: ["checkOut"],
     });
 
+const changeReasonSchema = z.object({
+    reason: z
+        .string()
+        .trim()
+        .min(1, { error: "Informe o motivo da alteração." })
+        .max(AUDIT_REASON_MAX_LENGTH, {
+            error: `O motivo deve ter no máximo ${AUDIT_REASON_MAX_LENGTH} caracteres.`,
+        }),
+});
+
 function toGuestDefaults(guest) {
     return {
         ...EMPTY_GUEST,
@@ -35,8 +46,14 @@ function toGuestDefaults(guest) {
     };
 }
 
-export function buildChangeDefaultValues({ rooms, checkIn, checkOut }) {
+export function buildChangeDefaultValues({
+    rooms,
+    checkIn,
+    checkOut,
+    isReasonRequired = false,
+}) {
     return {
+        ...(isReasonRequired ? { reason: "" } : {}),
         checkIn,
         checkOut,
         rooms: rooms.map((room) => ({
@@ -49,7 +66,7 @@ export function buildChangeDefaultValues({ rooms, checkIn, checkOut }) {
     };
 }
 
-export function createChangeFormSchema(mode, rooms) {
+function createModeSchema(mode, rooms) {
     const guestsSchema = createCheckoutGuestsFormSchema(rooms);
     if (mode === RESERVATION_CHANGE_MODES.STAY) {
         return z.intersection(guestsSchema, stayDatesSchema);
@@ -57,7 +74,19 @@ export function createChangeFormSchema(mode, rooms) {
     return guestsSchema;
 }
 
-export function toChangePayload(mode, values) {
+export function createChangeFormSchema(
+    mode,
+    rooms,
+    { isReasonRequired = false } = {},
+) {
+    const schema = createModeSchema(mode, rooms);
+    if (!isReasonRequired) {
+        return schema;
+    }
+    return z.intersection(schema, changeReasonSchema);
+}
+
+function buildModePayload(mode, values) {
     const guests = toReservationGuests(values);
     if (mode !== RESERVATION_CHANGE_MODES.STAY) {
         return { guests };
@@ -68,4 +97,16 @@ export function toChangePayload(mode, values) {
         roomIds: values.rooms.map((room) => room.roomId),
         guests,
     };
+}
+
+export function toChangePayload(
+    mode,
+    values,
+    { isReasonRequired = false } = {},
+) {
+    const payload = buildModePayload(mode, values);
+    if (!isReasonRequired) {
+        return payload;
+    }
+    return { ...payload, reason: values.reason.trim() };
 }

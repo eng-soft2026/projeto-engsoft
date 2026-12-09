@@ -172,6 +172,53 @@ const CASES = [
         path: "/admin/hotels",
         texts: ["A unidade atingiu o limite.", "Centro"],
     },
+    {
+        template: "HOTEL_CHANGES_REQUESTED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            reason: "Fotos desatualizadas",
+        },
+        subject: "Hotel Mar precisa de correções",
+        path: `/manager/hotels/${ID}`,
+        texts: ["devolveu o hotel para rascunho", "Fotos desatualizadas"],
+    },
+    {
+        template: "HOTEL_UNBLOCKED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            status: "PUBLISHED",
+            reason: "Documentos regularizados",
+        },
+        subject: "Hotel Mar foi desbloqueado",
+        path: `/manager/hotels/${ID}`,
+        texts: ["voltou a aparecer nas buscas", "Publicado"],
+    },
+    {
+        template: "HOTEL_UNBLOCKED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            status: "DRAFT",
+            reason: "Ajustar cadastro",
+        },
+        subject: "Hotel Mar foi desbloqueado",
+        path: `/manager/hotels/${ID}`,
+        texts: ["devolveu para rascunho", "Rascunho", "Ajustar cadastro"],
+    },
+    {
+        template: "MANAGER_ALERT",
+        data: {
+            title: "Nova reserva",
+            message: "Nova reserva RSV-ABC123 no Hotel Mar.",
+            details: [{ label: "Reserva", value: "RSV-ABC123" }],
+            path: `/manager/reservations/${ID}`,
+        },
+        subject: "Nova reserva",
+        path: `/manager/reservations/${ID}`,
+        texts: ["Nova reserva RSV-ABC123 no Hotel Mar.", "RSV-ABC123"],
+    },
 ];
 
 function render(template, data, recipientName = "Ana Souza") {
@@ -228,6 +275,10 @@ describe("e-mail templates", () => {
         ["REVIEW_REPLIED", { ...CASES[12].data, reply: UNSAFE_TEXT }],
         ["HOTEL_BLOCKED", { ...CASES[14].data, reason: UNSAFE_TEXT }],
         ["ADMIN_ALERT", { title: UNSAFE_TEXT, message: UNSAFE_TEXT }],
+        [
+            "HOTEL_UNBLOCKED",
+            { ...CASES[17].data, hotelName: UNSAFE_TEXT, reason: UNSAFE_TEXT },
+        ],
         ["WELCOME", {}],
     ])("escapes the data in the HTML of %s", (template, data) => {
         const email = render(template, data, UNSAFE_TEXT);
@@ -271,6 +322,20 @@ describe("e-mail templates", () => {
 
         expect(render("ADMIN_ALERT", alert).text).toContain(`${APP_URL}/admin`);
         for (const path of ["//example.com", "/administrator", "/login"]) {
+            expect(dataSchema.safeParse({ ...alert, path }).success).toBe(
+                false,
+            );
+        }
+    });
+
+    it("opens the manager home by default and refuses a path outside it", () => {
+        const alert = { title: "Alerta", message: "Mensagem" };
+        const { dataSchema } = emailTemplates.MANAGER_ALERT;
+
+        expect(render("MANAGER_ALERT", alert).text).toContain(
+            `${APP_URL}/manager`,
+        );
+        for (const path of ["//example.com", "/managers", "/admin"]) {
             expect(dataSchema.safeParse({ ...alert, path }).success).toBe(
                 false,
             );

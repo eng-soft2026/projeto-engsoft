@@ -2,7 +2,7 @@ import { HOTEL_STATUSES } from "../constants/hotel-statuses.js";
 import { ROOM_STATUSES } from "../constants/room-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
 
-const PUBLISHED_HOTEL_WHERE = Object.freeze({
+export const PUBLISHED_HOTEL_WHERE = Object.freeze({
     status: HOTEL_STATUSES.PUBLISHED,
     isActive: true,
 });

@@ -95,7 +95,14 @@ function buildContext({ payment = {}, reservation = {} } = {}) {
                 return true;
             }),
         },
-        refundRepository: { createRequested: vi.fn(async () => {}) },
+        refundRepository: {
+            createRequested: vi.fn(async (refunds) =>
+                refunds.map(
+                    ({ reservationRoomId }) => `refund-${reservationRoomId}`,
+                ),
+            ),
+        },
+        refunds: { dispatchRefunds: vi.fn(async () => {}) },
         reservationRepository: {
             lockForUpdate: vi.fn(async () => steps.push("reservation")),
             findForSettlement: vi.fn(async () => storedReservation),
@@ -137,6 +144,7 @@ describe("payment_intent.succeeded", () => {
 
         expect(context.steps).toEqual(["unit", "reservation", "event"]);
         expect(context.payment.status).toBe("PAID");
+        expect(context.refunds.dispatchRefunds).not.toHaveBeenCalled();
         expect(
             context.stripeWebhookEventRepository.createProcessed,
         ).toHaveBeenCalledWith(
@@ -235,6 +243,10 @@ describe("payment_intent.succeeded", () => {
             ],
             CLIENT,
         );
+        expect(context.refunds.dispatchRefunds).toHaveBeenCalledWith([
+            "refund-a",
+            "refund-b",
+        ]);
         expect(context.paymentEvents.publish).not.toHaveBeenCalled();
     });
 

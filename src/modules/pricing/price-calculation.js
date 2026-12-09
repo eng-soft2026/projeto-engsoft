@@ -1,10 +1,7 @@
 import { Decimal } from "../../generated/prisma/internal/prismaNamespace.ts";
-import {
-    PLATFORM_COMMISSION_RATE,
-    PRICE_SOURCES,
-    SERVICE_FEE_RATE,
-} from "../../constants/pricing.js";
+import { PRICE_SOURCES } from "../../constants/pricing.js";
 import { ERROR_CODES, ValidationError } from "../../lib/errors.js";
+import { calculatePlatformFees } from "../payments/payment-rules.js";
 import {
     calendarDateToDate,
     dateToCalendarDate,
@@ -79,10 +76,7 @@ export function sumAmounts(values) {
 function calculateItemAmounts(subtotal, discountAmount) {
     const discount = clampDiscount(discountAmount, subtotal);
     const gross = subtotal.minus(discount);
-    const serviceFee = floorToCents(gross.times(SERVICE_FEE_RATE));
-    const platformCommission = floorToCents(
-        gross.times(PLATFORM_COMMISSION_RATE),
-    );
+    const { serviceFee, platformCommission } = calculatePlatformFees(gross);
     return {
         subtotal,
         discount,
@@ -91,6 +85,11 @@ function calculateItemAmounts(subtotal, discountAmount) {
         platformCommission,
         total: gross.plus(serviceFee),
     };
+}
+
+export function calculateUndiscountedTotal(subtotalAmount) {
+    const subtotal = floorToCents(subtotalAmount);
+    return toDecimalString(calculateItemAmounts(subtotal, ZERO).total);
 }
 
 export function calculateRoomQuote(
@@ -103,19 +102,26 @@ export function calculateRoomQuote(
         return { stayDate, price: floorToCents(price), source };
     });
     const subtotal = sumAmounts(nights.map((night) => night.price));
-    const { promotion, discountAmount } = applyPromotion({
+    const {
+        promotion,
+        discountAmount,
+        nightDiscounts = [],
+    } = applyPromotion({
+        room,
         roomId: room.roomId,
         stayDates,
         subtotalAmount: subtotal,
+        nights,
     });
     const amounts = calculateItemAmounts(subtotal, discountAmount);
     return {
         roomId: room.roomId,
         basePrice: toDecimalString(resolveBasePrice(room).price),
-        nights: nights.map((night) => ({
+        nights: nights.map((night, index) => ({
             stayDate: night.stayDate,
             appliedPrice: toDecimalString(night.price),
             priceSource: night.source,
+            discountAmount: toDecimalString(nightDiscounts[index] ?? ZERO),
         })),
         promotion,
         subtotalAmount: toDecimalString(amounts.subtotal),

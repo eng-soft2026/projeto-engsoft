@@ -27,6 +27,7 @@ const SPEC_ACTIONS = [
     "RELOCATE",
     "DEACTIVATE",
     "REACTIVATE",
+    "REQUEUE",
 ];
 
 describe("AUDIT_ACTIONS", () => {

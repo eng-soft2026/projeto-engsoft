@@ -4,6 +4,10 @@ import {
 } from "../constants/reservation-statuses.js";
 import { ConflictError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    RESERVATION_METRIC_EVENTS,
+} from "../lib/metrics.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
 import {
@@ -24,6 +28,7 @@ import { refundRepository as defaultRefundRepository } from "../repositories/ref
 import { reservationRepository as defaultReservationRepository } from "../repositories/reservation-repository.js";
 import { stripeWebhookEventRepository as defaultStripeWebhookEventRepository } from "../repositories/stripe-webhook-event-repository.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
+import { noopRefundService, refundService } from "./refund-service.js";
 import { overbookingService as defaultOverbookingService } from "./overbooking-service.js";
 
 export const WEBHOOK_OUTCOMES = Object.freeze({
@@ -47,8 +52,10 @@ export function createPaymentWebhookService({
     overbookingService = defaultOverbookingService,
     transactionRunner = defaultTransactionRunner,
     paymentEvents = noopPaymentEventPublisher,
+    refunds = noopRefundService,
     clock = () => new Date(),
     logger = defaultLogger,
+    metrics = defaultMetrics,
 } = {}) {
     async function recordEvent(event, client) {
         try {
@@ -120,7 +127,7 @@ export function createPaymentWebhookService({
                 client,
             );
             if (!isNewlyPaid) {
-                return WEBHOOK_OUTCOMES.UNCHANGED;
+                return { outcome: WEBHOOK_OUTCOMES.UNCHANGED };
             }
             const reservation = await reservationRepository.findForSettlement(
                 reservationId,
@@ -131,13 +138,13 @@ export function createPaymentWebhookService({
                 (await areRoomsStillAvailable(reservation, client));
             if (isConfirmable) {
                 await confirmReservation(reservationId, client);
-                return WEBHOOK_OUTCOMES.CONFIRMED;
+                return { outcome: WEBHOOK_OUTCOMES.CONFIRMED };
             }
-            await refundRepository.createRequested(
+            const refundIds = await refundRepository.createRequested(
                 listFullRefunds(payment, reservation.rooms),
                 client,
             );
-            return WEBHOOK_OUTCOMES.REFUND_REQUESTED;
+            return { outcome: WEBHOOK_OUTCOMES.REFUND_REQUESTED, refundIds };
         });
     }
 
@@ -187,8 +194,12 @@ export function createPaymentWebhookService({
     }
 
     async function handleSucceeded(event, payment) {
-        const outcome = await settlePayment(event, payment);
+        const { outcome, refundIds } = await settlePayment(event, payment);
+        if (outcome === WEBHOOK_OUTCOMES.REFUND_REQUESTED) {
+            await refunds.dispatchRefunds(refundIds);
+        }
         if (outcome === WEBHOOK_OUTCOMES.CONFIRMED) {
+            metrics.recordReservations(RESERVATION_METRIC_EVENTS.CONFIRMED);
             await publishEvent(
                 buildPaymentConfirmedEvent(buildEventData(payment)),
             );
@@ -249,4 +260,6 @@ export function createPaymentWebhookService({
     });
 }
 
-export const paymentWebhookService = createPaymentWebhookService();
+export const paymentWebhookService = createPaymentWebhookService({
+    refunds: refundService,
+});

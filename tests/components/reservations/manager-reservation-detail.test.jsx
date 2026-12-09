@@ -259,6 +259,17 @@ describe("ManagerReservationDetail", () => {
         ).not.toBeInTheDocument();
     });
 
+    it("falls back when the hotel and unit are missing", () => {
+        render(
+            <ManagerReservationDetail
+                reservation={buildDetail({ hotel: null, unit: null })}
+                now={NOW}
+            />,
+        );
+
+        expect(screen.getByText("Hotel indisponível")).toBeInTheDocument();
+    });
+
     it("describes the refund of the manager cancellation", () => {
         expect(describeManagerCancellation(buildRoom())).toBe(
             "O cliente receberá o reembolso integral de R$ 1.320,00.",

@@ -7,6 +7,19 @@ import {
 import { CheckoutReservationResult } from "../../../src/modules/checkout/components/checkout-reservation-result.jsx";
 import { renderWithUser } from "../../helpers/render.jsx";
 
+const { apiFetch, loadStripeClient } = vi.hoisted(() => ({
+    apiFetch: vi.fn(),
+    loadStripeClient: vi.fn(),
+}));
+
+vi.mock("../../../src/lib/api-client.js", async (importOriginal) => ({
+    ...(await importOriginal()),
+    apiFetch,
+}));
+vi.mock("../../../src/modules/payments/stripe-client.js", () => ({
+    loadStripeClient,
+}));
+
 const NOW = new Date("2027-03-10T15:00:00.000Z");
 const FIFTEEN_MINUTES_MS = 15 * 60_000;
 
@@ -110,5 +123,44 @@ describe("CheckoutReservationResult", () => {
 
         expect(screen.queryByRole("timer")).not.toBeInTheDocument();
         expect(screen.getByText("Total a pagar")).toBeInTheDocument();
+    });
+
+    it("keeps the countdown when the card is declined", async () => {
+        vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(NOW);
+        const declined = "Seu cartão foi recusado.";
+        const paymentElement = { mount: vi.fn(), destroy: vi.fn() };
+        const stripe = {
+            elements: vi.fn(() => ({ create: () => paymentElement })),
+            confirmPayment: vi.fn().mockResolvedValue({
+                error: { type: "card_error", message: declined },
+            }),
+        };
+        loadStripeClient.mockResolvedValue(stripe);
+        apiFetch.mockResolvedValue({ clientSecret: "pi_fake_secret_fake" });
+        const { user } = renderWithUser(
+            <CheckoutReservationResult reservation={buildReservation()} />,
+        );
+
+        await user.click(
+            screen.getByRole("button", { name: "Continuar para o pagamento" }),
+        );
+        await user.click(
+            await screen.findByRole("button", { name: "Pagar R$ 550,00" }),
+        );
+
+        expect(await screen.findByText(declined)).toBeInTheDocument();
+        expect(screen.getByRole("timer")).toHaveTextContent("15:00");
+        expect(screen.getByText("Total a pagar")).toBeInTheDocument();
+        expect(apiFetch).toHaveBeenCalledTimes(1);
+        expect(apiFetch).toHaveBeenCalledWith("/api/payments/create-intent", {
+            method: "POST",
+            body: {
+                reservationId: "reservation-1",
+                method: "CREDIT_CARD",
+                installments: 1,
+            },
+        });
     });
 });

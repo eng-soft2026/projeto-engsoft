@@ -8,6 +8,10 @@ import {
     ValidationError,
 } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    HOLD_METRIC_EVENTS,
+} from "../lib/metrics.js";
 import { redisHoldStore } from "../modules/reservations/hold-store.js";
 import { availabilityRepository as defaultAvailabilityRepository } from "../repositories/availability-repository.js";
 import { availabilityService as defaultAvailabilityService } from "./availability-service.js";
@@ -49,6 +53,7 @@ export function createReservationHoldService({
     generateId = randomUUID,
     ttlSeconds = RESERVATION_HOLD.ttlSeconds,
     logger = defaultLogger,
+    metrics = defaultMetrics,
 } = {}) {
     async function useStore(operation) {
         try {
@@ -118,6 +123,7 @@ export function createReservationHoldService({
         if (!isAcquired) {
             throw createRoomNotAvailableError();
         }
+        metrics.recordHolds(HOLD_METRIC_EVENTS.CREATED);
         return toPublicHold(hold);
     }
 

@@ -125,6 +125,7 @@ is_active
 - desconto fixo é aplicado por diária e não pode reduzir a diária abaixo de R$ 1,00;
 - promoções não acumulam;
 - a promoção é avaliada por quarto da reserva: aplica-se automaticamente a elegível que gerar o menor preço final do item;
+- o desconto é calculado por diária (percentual arredondado para baixo, fixo por diária), com diária final mínima de R$ 1,00 nos dois tipos; o desconto do item é a soma das diárias; empate no preço final escolhe a promoção de menor `id`;
 - elegibilidade exige promoção ativa, data atual dentro de `valid_from` e `valid_until`, todas as noites dentro de `stay_from` e `stay_until`, número de noites maior ou igual a `minimum_nights`, subtotal do quarto maior ou igual a `minimum_subtotal_amount` quando definido e `usage_count` menor que `usage_limit` quando definido;
 - agendar uma promoção significa definir `valid_from` futuro; ativar e desativar usa `is_active`;
 - desconto ocorre antes da comissão e taxa de serviço;

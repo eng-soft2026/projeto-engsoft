@@ -40,7 +40,24 @@ describe("presentSearchResult", () => {
         expect(result.price).toEqual({
             total: "100.00",
             perNight: "33.33",
+            originalTotal: null,
+            originalPerNight: null,
             nights: 3,
+        });
+    });
+
+    it("keeps the price without the promotion to strike through", () => {
+        const result = presentSearchResult(
+            buildCard({ price: "176.00", originalPrice: "220.00" }),
+            { checkIn: "2027-01-05", checkOut: "2027-01-07" },
+        );
+
+        expect(result.price).toEqual({
+            total: "176.00",
+            perNight: "88.00",
+            originalTotal: "220.00",
+            originalPerNight: "110.00",
+            nights: 2,
         });
     });
 

@@ -8,6 +8,7 @@ import { toCents } from "../../utils/money.js";
 const CURRENCY = "brl";
 const REQUEST_TIMEOUT_MS = 10 * 1000;
 const MAX_NETWORK_RETRIES = 2;
+const MS_PER_SECOND = 1000;
 
 const REFUSED_ERROR_TYPES = ["StripeInvalidRequestError", "StripeCardError"];
 
@@ -22,6 +23,16 @@ export const PAYMENT_INTENT_STATUSES = Object.freeze({
     PROCESSING: "processing",
     SUCCEEDED: "succeeded",
 });
+
+export const STRIPE_REFUND_STATUSES = Object.freeze({
+    SUCCEEDED: "succeeded",
+    PENDING: "pending",
+    REQUIRES_ACTION: "requires_action",
+    FAILED: "failed",
+    CANCELED: "canceled",
+});
+
+const REFUND_LIST_LIMIT = 100;
 
 export const PAYMENT_WEBHOOK_TYPES = Object.freeze({
     SUCCEEDED: "payment_intent.succeeded",
@@ -50,6 +61,14 @@ function toIntent(intent) {
     });
 }
 
+function toRefund(refund) {
+    return Object.freeze({ id: refund.id, status: refund.status });
+}
+
+function buildRefundIdempotencyKey(refundId) {
+    return `refund-${refundId}`;
+}
+
 function toWebhookEvent({ id, type, created, livemode, data }) {
     const { object } = data;
     return Object.freeze({
@@ -71,6 +90,21 @@ function toWebhookEvent({ id, type, created, livemode, data }) {
             },
         },
     });
+}
+
+function toUnixSeconds(date) {
+    return Math.floor(date.getTime() / MS_PER_SECOND);
+}
+
+function buildMethodOptions(method, expiresAt) {
+    if (method !== PAYMENT_METHODS.PIX || !expiresAt) {
+        return {};
+    }
+    return {
+        payment_method_options: {
+            pix: { expires_at: toUnixSeconds(expiresAt) },
+        },
+    };
 }
 
 function createUnavailableError() {
@@ -96,10 +130,10 @@ export function createStripeGateway({
         return client;
     }
 
-    async function callStripe(operation, request) {
+    async function requestStripe(operation, request) {
         const stripe = requireClient();
         try {
-            return toIntent(await request(stripe.paymentIntents));
+            return await request(stripe);
         } catch (error) {
             logger.error("Payment provider request failed", {
                 operation,
@@ -110,6 +144,22 @@ export function createStripeGateway({
                 ? new PaymentRefusedError()
                 : createUnavailableError();
         }
+    }
+
+    async function callStripe(operation, request) {
+        return toIntent(
+            await requestStripe(operation, (stripe) =>
+                request(stripe.paymentIntents),
+            ),
+        );
+    }
+
+    async function findRefund(refunds, intentId, refundId) {
+        const { data } = await refunds.list({
+            payment_intent: intentId,
+            limit: REFUND_LIST_LIMIT,
+        });
+        return data.find(({ metadata }) => metadata?.refundId === refundId);
     }
 
     function retrieveIntent(intentId) {
@@ -142,13 +192,20 @@ export function createStripeGateway({
             return toWebhookEvent(constructEvent(rawBody, signature));
         },
 
-        createIntent({ paymentId, reservationId, method, amount }) {
+        createIntent({
+            paymentId,
+            reservationId,
+            method,
+            amount,
+            expiresAt = null,
+        }) {
             return callStripe("create", (intents) =>
                 intents.create(
                     {
                         amount: toCents(amount),
                         currency: CURRENCY,
                         payment_method_types: [PAYMENT_METHOD_TYPES[method]],
+                        ...buildMethodOptions(method, expiresAt),
                         metadata: { paymentId, reservationId },
                     },
                     { idempotencyKey: paymentId },
@@ -157,6 +214,34 @@ export function createStripeGateway({
         },
 
         retrieveIntent,
+
+        async refundPayment({ refundId, intentId, amount }) {
+            const refund = await requestStripe(
+                "refund",
+                async ({ refunds }) => {
+                    const existing = await findRefund(
+                        refunds,
+                        intentId,
+                        refundId,
+                    );
+                    return (
+                        existing ??
+                        refunds.create(
+                            {
+                                payment_intent: intentId,
+                                amount: toCents(amount),
+                                metadata: { refundId },
+                            },
+                            {
+                                idempotencyKey:
+                                    buildRefundIdempotencyKey(refundId),
+                            },
+                        )
+                    );
+                },
+            );
+            return toRefund(refund);
+        },
 
         async cancelIntent(intentId) {
             try {

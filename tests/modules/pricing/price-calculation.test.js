@@ -5,6 +5,7 @@ import {
     applyNoPromotion,
     calculateReservationTotals,
     calculateRoomQuote,
+    calculateUndiscountedTotal,
     listStayDates,
     resolveBasePrice,
     resolveNightPrice,
@@ -142,16 +143,19 @@ describe("calculateRoomQuote", () => {
                 stayDate: "2026-12-10",
                 appliedPrice: "300.00",
                 priceSource: PRICE_SOURCES.ROOM,
+                discountAmount: "0.00",
             },
             {
                 stayDate: "2026-12-11",
                 appliedPrice: "450.00",
                 priceSource: PRICE_SOURCES.PERIOD,
+                discountAmount: "0.00",
             },
             {
                 stayDate: "2026-12-12",
                 appliedPrice: "300.00",
                 priceSource: PRICE_SOURCES.ROOM,
+                discountAmount: "0.00",
             },
         ]);
         expect(quote).toMatchObject({
@@ -256,6 +260,30 @@ describe("calculateRoomQuote", () => {
         expect(quote.grossAmount).toBe("100.00");
     });
 
+    it("passes the room and its night prices to the promotion and keeps the night discounts", () => {
+        const room = buildRoom({ roomTypePrice: "100.00" });
+        const applyPromotion = ({ room: pricedRoom, nights }) => ({
+            promotion: { id: pricedRoom.roomId },
+            discountAmount: "15.00",
+            nightDiscounts: nights.map((night, index) =>
+                night.price.times(index === 0 ? "0.10" : "0.05"),
+            ),
+        });
+
+        const quote = calculateRoomQuote(
+            room,
+            ["2026-12-10", "2026-12-11"],
+            applyPromotion,
+        );
+
+        expect(quote.promotion).toEqual({ id: ROOM_ID });
+        expect(quote.nights.map((night) => night.discountAmount)).toEqual([
+            "10.00",
+            "5.00",
+        ]);
+        expect(quote.discountAmount).toBe("15.00");
+    });
+
     it("has no promotion by default", () => {
         expect(applyNoPromotion()).toMatchObject({ promotion: null });
     });
@@ -290,5 +318,28 @@ describe("calculateReservationTotals", () => {
 
     it("returns zeros for no items", () => {
         expect(calculateReservationTotals([]).totalAmount).toBe("0.00");
+    });
+});
+
+describe("calculateUndiscountedTotal", () => {
+    it("adds the service fee to the subtotal without the discount", () => {
+        expect(calculateUndiscountedTotal("446.88")).toBe("491.56");
+    });
+
+    it("matches the total of the same quote without a promotion", () => {
+        const stayDates = listStayDates("2026-12-10", "2026-12-12");
+        const quote = calculateRoomQuote(
+            buildRoom({ roomTypePrice: "123.45" }),
+            stayDates,
+            () => ({ promotion: null, discountAmount: "20.00" }),
+        );
+        const withoutPromotion = calculateRoomQuote(
+            buildRoom({ roomTypePrice: "123.45" }),
+            stayDates,
+        );
+
+        expect(calculateUndiscountedTotal(quote.subtotalAmount)).toBe(
+            withoutPromotion.totalPrice,
+        );
     });
 });

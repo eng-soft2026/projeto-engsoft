@@ -4,6 +4,7 @@ import { jobHandlers } from "./job-handlers.js";
 import { createJobProcessor } from "./job-processor.js";
 import { createJobScheduler } from "./job-scheduler.js";
 import { jobSchedules } from "./job-schedules.js";
+import { createWorkerMetricsServer } from "./worker-metrics-server.js";
 import { createWorkerRunner } from "./worker-runner.js";
 
 const SHUTDOWN_SIGNALS = ["SIGINT", "SIGTERM"];
@@ -19,6 +20,7 @@ function createDefaultRunner() {
 export async function runWorker({
     runner = createDefaultRunner(),
     scheduler = createJobScheduler({ schedules: jobSchedules }),
+    metricsServer = createWorkerMetricsServer(),
     processRef = process,
     logger = defaultLogger,
 } = {}) {
@@ -26,12 +28,14 @@ export async function runWorker({
         logger.info("Worker stopping", { signal });
         scheduler.stop();
         const isDrained = await runner.stop();
+        await metricsServer.stop();
         processRef.exit(isDrained ? 0 : 1);
     }
 
     for (const signal of SHUTDOWN_SIGNALS) {
         processRef.once(signal, () => shutDown(signal));
     }
+    await metricsServer.start();
     await runner.start();
     await scheduler.start();
 }

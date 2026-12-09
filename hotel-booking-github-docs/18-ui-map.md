@@ -17,8 +17,8 @@
 ### Autenticadas
 
 - Checkout / reserva (`/checkout`: lê o carrinho do navegador; resumo por quarto e total calculados no servidor; quartos que deixaram de estar disponíveis aparecem marcados e precisam ser removidos; hóspedes por quarto com CPF e capacidade; ao confirmar cria o hold e a reserva, e `ROOM_NOT_AVAILABLE` volta ao carrinho com aviso; depois mostra a contagem do hold pelo `holdExpiresAt` do servidor (aviso aos 2 min; expirado esconde o total e leva de volta à busca); link "Carrinho" no menu do cliente)
-- Pagamento
-- Confirmação
+- Pagamento (no `/checkout`, abaixo da contagem do hold, depois de criada a reserva: forma de pagamento (crédito, débito, PIX) e parcelas só no crédito até o `maxInstallments` da reserva; `POST /api/payments/create-intent` e Stripe Payment Element (`@stripe/stripe-js`, chave `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` só `pk_test_`), dados do cartão só no Stripe; recusa mostra a mensagem e mantém a contagem; "Pagamento confirmado" só quando `GET /api/reservations/:id` responde `CONFIRMED` (webhook))
+- Confirmação (`/reservations/[id]/confirmation`, `return_url` do Stripe e link do pagamento: estado pelo `GET /api/reservations/:id`; confirmada só com status confirmado no servidor; pendente faz polling curto (2 s, até 30 tentativas) e depois manda ver em Minhas reservas; recusada com hold expirado, reserva cancelada ou `redirect_status=failed` do Stripe com a reserva ainda pendente)
 - Minhas reservas
 - Detalhe da reserva
 - Alterar reserva (no detalhe da reserva, até 24 h antes do check-in: hóspedes ou datas; datas mantêm os quartos ativos; CPF informado de novo; confirmação mostra o reembolso por quarto pago e o novo pagamento)
@@ -44,7 +44,7 @@
 - Quartos
 - Calendário de disponibilidade (`/manager/hotels/[id]/availability?unit&room&month=AAAA-MM`, aba "Calendário": mês de domingo a sábado por unidade, contagem de quartos livres/reservados/bloqueados por dia ou estado de um quarto; reservado = item `CONFIRMED` ou `PENDING_PAYMENT` com hold ativo; bloqueado = bloqueio de unidade ou quarto, quarto com status diferente de `AVAILABLE` ou tipo inativo; o dia do check-out fica livre; lista os bloqueios do mês, cria (unidade ou quarto, com motivo) e remove, só com o hotel em `DRAFT` ou `PUBLISHED`)
 - Preços
-- Promoções
+- Promoções (`/manager/promotions?hotelId&page`: um hotel por vez, o primeiro por padrão, 10 por página; card com nome, desconto por diária, status (ativa, agendada, inativa, expirada), validade, período de hospedagem, mínimo de noites, subtotal mínimo, usos e alvos; criar e editar no próprio card (percentual 1–70% ou valor fixo ≥ R$ 1,00 por diária, alvos hotel/unidade/tipo/quarto do hotel), ativar e desativar sem confirmação; criar, editar e ativar só com o hotel em `DRAFT` ou `PUBLISHED`, desativar sempre; promoção expirada não é ativada; o checkout mostra o desconto separado por quarto com o nome da promoção)
 - Reservas (`/manager/reservations?hotelId&unitId&status&from&to&page`: lista paginada de um hotel por vez, o primeiro por padrão; período = estadias que passam por ele; detalhe em `/manager/reservations/[id]` com estadia, quartos, hóspedes e valores/situação do pagamento; ações com confirmação: cancelar quarto com motivo, habilitado só até 48 h antes do check-in, no-show a partir do check-in e concluir a partir do check-out; erro do servidor recarrega o estado)
 - Avaliações e denúncias (`/manager/reviews?hotelId&page`, sem board no Penpot, segue a tela de reservas: um hotel por vez, o primeiro por padrão, 10 por página, mais novas primeiro, inclusive as ocultas; card igual ao da página do hotel com "Oculta na página do hotel" e o status da própria denúncia (em análise, aceita: avaliação oculta, rejeitada: avaliação mantida); "Responder" só sem resposta, só texto, uma por avaliação; "Denunciar" só sem denúncia do gestor, com confirmação e motivo obrigatório; conflito do servidor mostra a mensagem e recarrega)
 - Financeiro
@@ -59,9 +59,9 @@
 - Hotéis bloqueados
 - Usuários
 - Gestores
-- Reservas
-- Pagamentos
-- Reembolsos
+- Reservas (`/admin/reservations?status&code&page`: todas as reservas, mais recentes primeiro, com cliente, hotel, período, status e total; detalhe em `/admin/reservations/[id]` somente leitura com cliente, estadia, quartos, hóspedes, pagamentos e reembolsos de cada pagamento; ação "Alterar reserva" do `PATCH /api/admin/reservations/:id` com motivo obrigatório e confirmação, só quando a alteração é permitida)
+- Pagamentos (`/admin/payments?status&page`: somente leitura, todas as tentativas, mais recentes primeiro, com reserva, método, parcelas, valor e status)
+- Reembolsos (`/admin/refunds?status&page`: somente leitura, mais recentes primeiro, com reserva, hotel, unidade, quarto, valor e status; `FAILED` destaca a falha e aponta para Jobs com erro)
 - Denúncias (`/admin/reports?status&page`: lista paginada por status `PENDING` (padrão), `ACCEPTED` ou `REJECTED`, mais antigas primeiro; cada item mostra hotel, gestor que denunciou, motivo, nota e comentário da avaliação e link para a página pública do hotel; denúncia pendente tem "Ocultar avaliação" (aceita) e "Manter avaliação" (rejeita), com confirmação e motivo obrigatório)
 - Auditoria
 - Analytics global

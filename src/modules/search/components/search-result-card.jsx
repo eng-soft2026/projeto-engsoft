@@ -61,6 +61,12 @@ function PriceSummary({ price }) {
 
     return (
         <div className="flex flex-col items-end gap-0.5 text-right">
+            {price.originalPerNight && (
+                <p className="text-muted-foreground text-sm">
+                    <span className="sr-only">Preço sem promoção: </span>
+                    <s>{formatPrice(price.originalPerNight)}</s>
+                </p>
+            )}
             <p className="text-foreground text-lg font-semibold">
                 {formatPrice(price.perNight)}
                 <span className="text-muted-foreground text-sm font-normal">

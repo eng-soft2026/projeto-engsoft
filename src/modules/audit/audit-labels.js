@@ -22,6 +22,7 @@ const AUDIT_ACTION_LABELS = Object.freeze({
     [AUDIT_ACTIONS.RELOCATE]: "Realocação",
     [AUDIT_ACTIONS.DEACTIVATE]: "Desativação",
     [AUDIT_ACTIONS.REACTIVATE]: "Reativação",
+    [AUDIT_ACTIONS.REQUEUE]: "Reenfileiramento",
 });
 
 const AUDIT_ENTITY_LABELS = Object.freeze({
@@ -30,6 +31,7 @@ const AUDIT_ENTITY_LABELS = Object.freeze({
     [AUDIT_ENTITY_TYPES.RESERVATION]: "Reserva",
     [AUDIT_ENTITY_TYPES.REVIEW_REPORT]: "Denúncia de avaliação",
     [AUDIT_ENTITY_TYPES.PROMOTION]: "Promoção",
+    [AUDIT_ENTITY_TYPES.JOB_EXECUTION]: "Job",
 });
 
 const AUDIT_RESULT_LABELS = Object.freeze({

@@ -20,7 +20,24 @@ describe("createEmailQueue", () => {
 
         await emailQueue.enqueue(email);
 
-        expect(jobPublisher.publish).toHaveBeenCalledWith("email.send", email);
+        expect(jobPublisher.publish).toHaveBeenCalledWith("email.send", email, {
+            jobId: undefined,
+        });
+    });
+
+    it("publishes with the given job id", async () => {
+        const { jobPublisher, emailQueue } = buildContext();
+
+        await emailQueue.enqueue(
+            { userId: USER_ID, template: "WELCOME", data: {} },
+            { jobId: USER_ID },
+        );
+
+        expect(jobPublisher.publish).toHaveBeenCalledWith(
+            "email.send",
+            { userId: USER_ID, template: "WELCOME", data: {} },
+            { jobId: USER_ID },
+        );
     });
 
     it.each([

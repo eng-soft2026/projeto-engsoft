@@ -33,8 +33,54 @@ const REVIEW_HOTEL_FIELDS = Object.freeze({
     },
 });
 
+const REPLY_NOTIFICATION_FIELDS = Object.freeze({
+    id: true,
+    content: true,
+    review: {
+        select: {
+            id: true,
+            userId: true,
+            reservationRoom: {
+                select: {
+                    reservationId: true,
+                    room: {
+                        select: {
+                            unit: {
+                                select: {
+                                    hotel: {
+                                        select: { id: true, name: true },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+});
+
 export function createReviewReplyRepository(getClient = getPrisma) {
     return Object.freeze({
+        async findReplyForNotification(id, client = getClient()) {
+            const reply = await client.reviewComment.findUnique({
+                where: { id },
+                select: REPLY_NOTIFICATION_FIELDS,
+            });
+            if (!reply) {
+                return null;
+            }
+            const { reservationRoom } = reply.review;
+            return {
+                id: reply.id,
+                content: reply.content,
+                reviewId: reply.review.id,
+                reviewAuthorUserId: reply.review.userId,
+                reservationId: reservationRoom.reservationId,
+                hotel: reservationRoom.room.unit.hotel,
+            };
+        },
+
         async findReviewHotel(id, client = getClient()) {
             const review = await client.review.findUnique({
                 where: { id },

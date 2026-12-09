@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLogger } from "../../src/lib/logger.js";
 import {
     REQUEST_LOG_MESSAGE,
@@ -123,6 +123,39 @@ describe("withRequestLogging", () => {
             status: 201,
             durationMs: 42,
         });
+    });
+
+    it("records the request metric with the route label, never the concrete path", async () => {
+        const metrics = { recordHttpRequest: vi.fn() };
+        const { wrapped } = wrap(
+            async () => Response.json({ success: true }, { status: 409 }),
+            { metrics, now: createSteppingClock(1000, 1250) },
+        );
+
+        await wrapped(createRequest({}, { method: "PATCH" }));
+
+        expect(metrics.recordHttpRequest).toHaveBeenCalledWith({
+            route: ROUTE,
+            method: "PATCH",
+            status: 409,
+            durationSeconds: 0.25,
+        });
+    });
+
+    it("records an unhandled error as status 500", async () => {
+        const metrics = { recordHttpRequest: vi.fn() };
+        const { wrapped } = wrap(
+            async () => {
+                throw new Error("boom");
+            },
+            { metrics, now: createSteppingClock(1000, 1010) },
+        );
+
+        await expect(wrapped(createRequest())).rejects.toThrow("boom");
+
+        expect(metrics.recordHttpRequest).toHaveBeenCalledWith(
+            expect.objectContaining({ route: ROUTE, status: 500 }),
+        );
     });
 
     it("keeps dynamic ids, the query string, the body and the headers out of the line", async () => {

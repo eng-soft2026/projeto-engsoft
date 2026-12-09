@@ -111,6 +111,11 @@ export const ERROR_MESSAGES = Object.freeze({
     [ERROR_CODES.FAVORITE_ITEM_NOT_FOUND]: "Favorito não encontrado.",
     [ERROR_CODES.FAVORITE_ITEM_ALREADY_EXISTS]:
         "Este item já está nesta lista.",
+    [ERROR_CODES.JOB_NOT_FOUND]: "Job não encontrado.",
+    [ERROR_CODES.JOB_NOT_DEAD_LETTERED]:
+        "Somente jobs com falha definitiva podem ser reenfileirados.",
+    [ERROR_CODES.JOB_NOT_REQUEUEABLE]:
+        "Este job tem dados mascarados e não pode ser reenfileirado.",
     [CLIENT_ERROR_CODES.NETWORK_ERROR]:
         "Não foi possível conectar ao servidor. Verifique sua conexão.",
 });

@@ -576,6 +576,11 @@ const QUERIES = [
     ],
     ["user.listForAdmin without filters", () => users.listForAdmin({})],
     [
+        "user.listActiveIds by role",
+        () => users.listActiveIds({ role: "ADMIN" }),
+    ],
+    ["user.listActiveIds by ids", () => users.listActiveIds({ ids: [ID] })],
+    [
         "user.countForAdmin with role and search",
         () => users.countForAdmin({ role: "CUSTOMER", q: "silva" }),
     ],
@@ -599,6 +604,13 @@ const QUERIES = [
                 "ROOM_TYPE",
                 `room-types/${ID}/${ID}`,
             ),
+    ],
+    [
+        "reviewMedia.findMany by Cloudinary public ids",
+        () =>
+            mediaReferences.listReferencedPublicIds("REVIEW", [
+                `reviews/${ID}/${ID}`,
+            ]),
     ],
     ["hotel.lockForUpdate", () => hotels.lockForUpdate(ID, prisma)],
     ["hotelImage.listByOwner", () => hotelImages.listByOwner(ID)],
@@ -893,6 +905,10 @@ const QUERIES = [
             }),
     ],
     ["reviewReplies.findReviewHotel", () => reviewReplies.findReviewHotel(ID)],
+    [
+        "reviewReplies.findReplyForNotification",
+        () => reviewReplies.findReplyForNotification(ID),
+    ],
     ["reviewReplies.lockReview", () => reviewReplies.lockReview(ID, prisma)],
     ["reviewReplies.hasManagerReply", () => reviewReplies.hasManagerReply(ID)],
     [
@@ -917,6 +933,24 @@ const QUERIES = [
     ["notifications.findForUser", () => notifications.findForUser(ID, ID)],
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
+    [
+        "notifications.listExistingIds",
+        () => notifications.listExistingIds([ID]),
+    ],
+    [
+        "notifications.createManyIfAbsent",
+        () =>
+            notifications.createManyIfAbsent([
+                {
+                    id: ID,
+                    userId: ID,
+                    type: "HOTEL_APPROVED",
+                    title: "Hotel aprovado",
+                    message: "O hotel Hotel Mar foi aprovado e publicado.",
+                    metadata: { hotelId: ID },
+                },
+            ]),
+    ],
     ["reservations.findForPayment", () => reservations.findForPayment(ID)],
     [
         "promotions.create",
@@ -966,6 +1000,22 @@ const QUERIES = [
                 { paymentId: ID, reservationRoomId: ID, amount: "1100.00" },
             ]),
     ],
+    ["refunds.findForProcessing", () => refunds.findForProcessing(ID)],
+    ["refunds.markProcessingIfOpen", () => refunds.markProcessingIfOpen(ID)],
+    [
+        "refunds.markCompletedIfOpen",
+        () => refunds.markCompletedIfOpen(ID, "re_test"),
+    ],
+    ["refunds.markFailedIfOpen", () => refunds.markFailedIfOpen(ID)],
+    [
+        "refunds.listRequestedIds",
+        () =>
+            refunds.listRequestedIds({
+                createdBefore: STAY.checkIn,
+                take: 100,
+            }),
+    ],
+    ["payments.listPaidWithRefunds", () => payments.listPaidWithRefunds(ID)],
     [
         "stripeWebhookEvents.createProcessed",
         () =>
@@ -1058,6 +1108,33 @@ const QUERIES = [
             jobExecutions.markDeadLettered(ID, 1, {
                 lastError: "Error: SMTP down",
             }),
+    ],
+    [
+        "jobExecutions.listForAdmin",
+        () =>
+            jobExecutions.listForAdmin({
+                status: "DEAD_LETTERED",
+                type: "email.send",
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    [
+        "jobExecutions.countForAdmin",
+        () => jobExecutions.countForAdmin({ status: "RETRY_SCHEDULED" }),
+    ],
+    ["jobExecutions.findForAdmin", () => jobExecutions.findForAdmin(ID)],
+    [
+        "jobExecutions.requeueIfDeadLettered",
+        () =>
+            jobExecutions.requeueIfDeadLettered(
+                ID,
+                new Date("2026-12-09T12:00:00.000Z"),
+            ),
+    ],
+    [
+        "jobExecutions.restoreDeadLettered",
+        () => jobExecutions.restoreDeadLettered(ID, 3),
     ],
     ["reviewReports.hasReportBy", () => reviewReports.hasReportBy(ID, ID)],
     [
@@ -1401,6 +1478,14 @@ const QUERIES = [
         () => reservations.listOverdueIds(STAY.checkIn, 100),
     ],
     [
+        "reservations.listForCheckInReminder",
+        () =>
+            reservations.listForCheckInReminder({
+                from: STAY.checkIn,
+                to: STAY.checkOut,
+            }),
+    ],
+    [
         "reservations.findForExpiration",
         () => reservations.findForExpiration(ID),
     ],
@@ -1649,6 +1734,57 @@ const QUERIES = [
                 client.hotel.findUnique({ where: { id: ID } }),
             ),
     ],
+    [
+        "promotions.listApplicable",
+        () =>
+            promotions.listApplicable({
+                targetIds: {
+                    hotelIds: [ID],
+                    unitIds: [ID],
+                    roomTypeIds: [ID],
+                    roomIds: [ID],
+                },
+                today: STAY.checkIn,
+                firstNight: STAY.checkIn,
+                lastNight: STAY.checkOut,
+            }),
+    ],
+    [
+        "jobExecutions.groupByTypeAndStatus",
+        () => jobExecutions.groupByTypeAndStatus(),
+    ],
+    ["payments.groupByStatus", () => payments.groupByStatus()],
+    [
+        "promotions.listPublicOffers",
+        () => promotions.listPublicOffers({ today: STAY.checkIn, take: 8 }),
+    ],
+    [
+        "reservations.listForAdmin with status and code",
+        () =>
+            reservations.listForAdmin(
+                { status: "CONFIRMED", code: "ABCD" },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    [
+        "reservations.countForAdmin without filters",
+        () => reservations.countForAdmin({}),
+    ],
+    ["reservations.findCustomer", () => reservations.findCustomer(ID)],
+    [
+        "payments.listForAdmin with status",
+        () => payments.listForAdmin({ status: "PAID" }, { skip: 0, take: 20 }),
+    ],
+    ["payments.countForAdmin without status", () => payments.countForAdmin({})],
+    [
+        "payments.listByReservationForAdmin",
+        () => payments.listByReservationForAdmin(ID),
+    ],
+    [
+        "refunds.listForAdmin with status",
+        () => refunds.listForAdmin({ status: "FAILED" }, { skip: 0, take: 20 }),
+    ],
+    ["refunds.countForAdmin without status", () => refunds.countForAdmin({})],
 ];
 
 describe("repository queries are valid Prisma queries (no database needed)", () => {

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../../../components/ui/confirm-dialog.jsx";
 import { FormError } from "../../../components/ui/form-error.jsx";
 import { FormField } from "../../../components/ui/form-field.jsx";
 import { Input } from "../../../components/ui/input.jsx";
+import { Textarea } from "../../../components/ui/textarea.jsx";
 import { useApiForm } from "../../../hooks/use-api-form.js";
 import { apiFetch } from "../../../lib/api-client.js";
 import { RoomGuestFields } from "../../checkout/components/checkout-guests-form.jsx";
@@ -87,23 +88,43 @@ function StayDateFields({ form }) {
     );
 }
 
+function ChangeReasonField({ form }) {
+    return (
+        <FormField
+            label="Motivo da alteração"
+            hint="Obrigatório. Fica registrado no log de auditoria."
+            error={form.formState.errors.reason?.message}
+            isRequired
+        >
+            <Textarea {...form.register("reason")} />
+        </FormField>
+    );
+}
+
 function ChangeReservationForm({
     mode,
-    reservationId,
+    endpoint,
     rooms,
     checkIn,
     checkOut,
     refunds,
+    isReasonRequired,
 }) {
     const router = useRouter();
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const options = { isReasonRequired };
     const { form, onSubmit, formError, isSubmitting } = useApiForm({
-        schema: createChangeFormSchema(mode, rooms),
-        defaultValues: buildChangeDefaultValues({ rooms, checkIn, checkOut }),
+        schema: createChangeFormSchema(mode, rooms, options),
+        defaultValues: buildChangeDefaultValues({
+            rooms,
+            checkIn,
+            checkOut,
+            isReasonRequired,
+        }),
         submit: (values) =>
-            apiFetch(`/api/reservations/${reservationId}`, {
+            apiFetch(endpoint, {
                 method: "PATCH",
-                body: toChangePayload(mode, values),
+                body: toChangePayload(mode, values, options),
             }),
         successMessage: SUCCESS_MESSAGES[mode],
         onSuccess: () => router.refresh(),
@@ -140,6 +161,7 @@ function ChangeReservationForm({
                     roomIndex={roomIndex}
                 />
             ))}
+            {isReasonRequired && <ChangeReasonField form={form} />}
             <Button type="submit" className="self-start">
                 Revisar alteração
             </Button>
@@ -165,6 +187,8 @@ export function ChangeReservationPanel({
     checkIn,
     checkOut,
     refunds,
+    endpoint = `/api/reservations/${reservationId}`,
+    isReasonRequired = false,
 }) {
     const [mode, setMode] = useState(null);
 
@@ -193,11 +217,12 @@ export function ChangeReservationPanel({
                 <ChangeReservationForm
                     key={mode}
                     mode={mode}
-                    reservationId={reservationId}
+                    endpoint={endpoint}
                     rooms={rooms}
                     checkIn={checkIn}
                     checkOut={checkOut}
                     refunds={refunds}
+                    isReasonRequired={isReasonRequired}
                 />
             )}
         </Card>

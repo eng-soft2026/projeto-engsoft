@@ -85,10 +85,48 @@ export function createCloudinaryGateway({
         }
     }
 
-    return Object.freeze({ signUpload, destroy, getResource });
+    async function listResources({
+        resourceType,
+        prefix,
+        nextCursor = null,
+        maxResults,
+    }) {
+        const config = requireConfig();
+        try {
+            const response = await sdk.api.resources({
+                resource_type: resourceType,
+                type: UPLOAD_DELIVERY_TYPE,
+                prefix,
+                max_results: maxResults,
+                ...(nextCursor ? { next_cursor: nextCursor } : {}),
+                cloud_name: config.cloudName,
+                api_key: config.apiKey,
+                api_secret: config.apiSecret,
+            });
+            return Object.freeze({
+                resources: (response?.resources ?? []).map((resource) =>
+                    Object.freeze({
+                        publicId: resource.public_id,
+                        resourceType: resource.resource_type,
+                        createdAt: new Date(resource.created_at),
+                    }),
+                ),
+                nextCursor: response?.next_cursor ?? null,
+            });
+        } catch (reason) {
+            // eslint-disable-next-line preserve-caught-error -- the SDK rejection may carry the API credentials in its request options
+            throw new Error(
+                `Cloudinary resource listing failed with status ${readHttpCode(reason) ?? "unknown"}`,
+            );
+        }
+    }
+
+    return Object.freeze({ signUpload, destroy, getResource, listResources });
 }
 
 const HTTP_NOT_FOUND = 404;
+
+const UPLOAD_DELIVERY_TYPE = "upload";
 
 function readHttpCode(reason) {
     return reason?.error?.http_code ?? reason?.http_code ?? null;

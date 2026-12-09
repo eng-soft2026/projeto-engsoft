@@ -1,7 +1,8 @@
-import { Star, Tag } from "lucide-react";
+import { Star } from "lucide-react";
 import { Card } from "../components/ui/card.jsx";
 import { EmptyState } from "../components/ui/empty-state.jsx";
 import { getCurrentUser } from "../modules/auth/guards.js";
+import { HomeOffers } from "../modules/home/components/home-offers.jsx";
 import { HomeSection } from "../modules/home/components/home-section.jsx";
 import { PopularDestinations } from "../modules/home/components/popular-destinations.jsx";
 import { RecentSearches } from "../modules/home/components/recent-searches.jsx";
@@ -67,13 +68,7 @@ export default async function HomePage() {
                 )}
             </HomeSection>
             <HomeSection id="offers" title="Ofertas">
-                {home.offers.length === 0 && (
-                    <EmptyState
-                        icon={Tag}
-                        title="Nenhuma oferta no momento"
-                        description="As promoções dos hotéis aparecem aqui."
-                    />
-                )}
+                <HomeOffers offers={home.offers} />
             </HomeSection>
         </div>
     );

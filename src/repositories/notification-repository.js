@@ -46,6 +46,31 @@ export function createNotificationRepository(getClient = getPrisma) {
             });
         },
 
+        async createManyIfAbsent(notifications, client = getClient()) {
+            const { count } = await client.notification.createMany({
+                data: notifications.map(
+                    ({ id, userId, type, title, message, metadata }) => ({
+                        id,
+                        userId,
+                        type,
+                        title,
+                        message,
+                        metadata,
+                    }),
+                ),
+                skipDuplicates: true,
+            });
+            return count;
+        },
+
+        async listExistingIds(ids, client = getClient()) {
+            const notifications = await client.notification.findMany({
+                where: { id: { in: ids } },
+                select: { id: true },
+            });
+            return notifications.map(({ id }) => id);
+        },
+
         markAllAsRead(userId, client = getClient()) {
             return client.notification.updateMany({
                 where: { userId, isRead: false },

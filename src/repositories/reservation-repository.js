@@ -3,6 +3,10 @@ import {
     RESERVATION_STATUSES,
 } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
+import {
+    REMINDABLE_RESERVATION_STATUSES,
+    REMINDABLE_ROOM_STATUS,
+} from "../modules/reservations/checkin-reminder-rules.js";
 import { EXPIRABLE_STATUSES } from "../modules/reservations/expiration-rules.js";
 import {
     ENDED_STATUSES,
@@ -111,6 +115,7 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
             id: true,
             status: true,
             totalPrice: true,
+            createdAt: true,
             room: {
                 select: {
                     unit: {
@@ -139,6 +144,42 @@ const RESERVATION_EXPIRATION_FIELDS = Object.freeze({
     holdExpiresAt: true,
     rooms: {
         select: { status: true, room: { select: { unitId: true } } },
+    },
+});
+
+const RESERVATION_CHECKIN_REMINDER_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    code: true,
+    checkIn: true,
+    checkOut: true,
+    totalAmount: true,
+    rooms: {
+        where: { status: REMINDABLE_ROOM_STATUS },
+        select: {
+            room: {
+                select: {
+                    unit: {
+                        select: {
+                            checkInTime: true,
+                            hotel: { select: { name: true } },
+                            address: {
+                                select: {
+                                    street: true,
+                                    number: true,
+                                    complement: true,
+                                    neighborhood: true,
+                                    city: true,
+                                    state: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: { id: "asc" },
+        take: 1,
     },
 });
 
@@ -215,6 +256,7 @@ const RESERVATION_CHANGE_FIELDS = Object.freeze({
             roomNumberSnapshot: true,
             status: true,
             totalPrice: true,
+            createdAt: true,
             room: {
                 select: {
                     roomType: { select: { maxGuests: true } },
@@ -273,6 +315,11 @@ const RESERVATION_SUMMARY_FIELDS = Object.freeze({
         orderBy: { roomNumberSnapshot: "asc" },
         take: 1,
     },
+});
+
+const ADMIN_RESERVATION_SUMMARY_FIELDS = Object.freeze({
+    ...RESERVATION_SUMMARY_FIELDS,
+    user: { select: { id: true, name: true, email: true } },
 });
 
 const CUSTOMER_LIST_ORDER = Object.freeze([
@@ -351,6 +398,13 @@ function buildHotelWhere(hotelId, { status, unitId, from, to }) {
     };
 }
 
+function buildAdminWhere({ status, code }) {
+    return {
+        ...(status ? { status } : {}),
+        ...(code ? { code: { contains: code } } : {}),
+    };
+}
+
 export function createReservationRepository(getClient = getPrisma) {
     return Object.freeze({
         findRoomsForBooking(roomIds, client = getClient()) {
@@ -395,6 +449,18 @@ export function createReservationRepository(getClient = getPrisma) {
                 take: limit,
             });
             return reservations.map(({ id }) => id);
+        },
+
+        listForCheckInReminder({ from, to }, client = getClient()) {
+            return client.reservation.findMany({
+                where: {
+                    status: { in: [...REMINDABLE_RESERVATION_STATUSES] },
+                    checkIn: { gte: from, lte: to },
+                    rooms: { some: { status: REMINDABLE_ROOM_STATUS } },
+                },
+                select: RESERVATION_CHECKIN_REMINDER_FIELDS,
+                orderBy: [{ checkIn: "asc" }, { id: "asc" }],
+            });
         },
 
         findForExpiration(id, client = getClient()) {
@@ -589,6 +655,31 @@ export function createReservationRepository(getClient = getPrisma) {
         countByHotel(hotelId, filters, client = getClient()) {
             return client.reservation.count({
                 where: buildHotelWhere(hotelId, filters),
+            });
+        },
+
+        listForAdmin(filters, { skip, take }, client = getClient()) {
+            return client.reservation.findMany({
+                where: buildAdminWhere(filters),
+                select: ADMIN_RESERVATION_SUMMARY_FIELDS,
+                orderBy: CUSTOMER_LIST_ORDER,
+                skip,
+                take,
+            });
+        },
+
+        countForAdmin(filters, client = getClient()) {
+            return client.reservation.count({
+                where: buildAdminWhere(filters),
+            });
+        },
+
+        findCustomer(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: {
+                    user: { select: { id: true, name: true, email: true } },
+                },
             });
         },
 

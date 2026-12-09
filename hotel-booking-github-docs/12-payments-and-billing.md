@@ -92,6 +92,12 @@ A condição usa o valor bruto da reserva (soma dos itens), não o total com tax
 
 O parcelamento é simulado: `PAYMENT.installments` guarda a escolha e o Stripe (modo de teste) cobra o total de uma vez. Só o cartão de crédito parcela. Crédito e débito usam o mesmo fluxo de cartão no Stripe; a escolha fica em `PAYMENT.method`.
 
+Regras de forma de pagamento, parcelas, comissão e taxa de serviço ficam só em `src/modules/payments/payment-rules.js`.
+
+## PIX
+
+O PaymentIntent PIX expira junto com o hold da reserva (`payment_method_options.pix.expires_at` = `hold_expires_at`). O Stripe exige ao menos 60 s até a expiração (https://docs.stripe.com/payments/pix/accept-a-payment?payment-ui=direct-api); com menos tempo restante no hold, o PIX é recusado (`409 PAYMENT_FAILED`) e o cliente escolhe cartão.
+
 ## Estados de pagamento
 
 ```text
@@ -158,6 +164,15 @@ O estorno do pagamento anterior gera um `Refund` para cada `ReservationRoom` pag
 Reserva com múltiplos quartos deve permitir reembolso apenas do `ReservationRoom` cancelado.
 
 O valor reembolsável de um quarto é o `total_price` do `ReservationRoom` (valor bruto do item + taxa de serviço do item), já calculado por item e gravado como snapshot.
+
+A soma dos `REFUND.amount` de um `PAYMENT`, em qualquer status (um `FAILED` pode ser reenfileirado), nunca passa do `PAYMENT.amount`; cada valor é arredondado para baixo em centavos. No cancelamento ou na alteração, um reembolso que passaria do saldo pago responde `409 REFUND_FAILED` e nada é gravado. No webhook o reembolso integral reparte o valor pago entre os quartos cobrados, na ordem dos itens, até esgotá-lo.
+
+## Processamento do reembolso
+
+- O `REFUND` (`REQUESTED`, valor = `total_price` do item) é gravado na mesma transação do cancelamento ou da alteração, no primeiro `PAYMENT` `PAID` da reserva criado depois do item e sem reembolso desse item; item sem pagamento pago não gera linha. O webhook grava os seus pela regra acima.
+- Depois do commit cada reembolso vira um job `refund.process` (doc 24) com `jobId` = id do reembolso. O worker marca `PROCESSING` e chama o Stripe (`refunds.create` com `payment_intent`, valor em centavos, `metadata.refundId` e chave de idempotência do reembolso; antes procura em `refunds.list` um reembolso com o mesmo `refundId`, então nunca devolve 2×).
+- Stripe `succeeded`: `COMPLETED` com `stripe_refund_id`. Recusa (`StripeInvalidRequestError`/`StripeCardError`) ou reembolso `failed`/`canceled`: `FAILED` sem nova tentativa. Stripe fora do ar ou reembolso ainda `pending`: nova tentativa (doc 24); na 3ª falha, `FAILED`. Reembolso `COMPLETED` não é reprocessado; `FAILED` reenfileirado pelo admin (DLQ) é tentado de novo.
+- `COMPLETED` e `FAILED` notificam o cliente (`REFUND_UPDATED`, doc 13); `FAILED` também alerta os administradores.
 
 ## Webhooks
 

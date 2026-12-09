@@ -9,10 +9,16 @@ const {
     getRabbitMqChannel,
     hasOverdueReservations,
     shouldAggregatePreviousDay,
+    hasPendingReminders,
+    isMediaCleanupEnabled,
+    hasStaleRequestedRefunds,
 } = vi.hoisted(() => ({
     getRabbitMqChannel: vi.fn(),
     hasOverdueReservations: vi.fn(async () => false),
     shouldAggregatePreviousDay: vi.fn(async () => false),
+    hasPendingReminders: vi.fn(async () => false),
+    isMediaCleanupEnabled: vi.fn(() => false),
+    hasStaleRequestedRefunds: vi.fn(async () => false),
 }));
 
 vi.mock("../../src/lib/rabbitmq.js", () => ({
@@ -28,6 +34,19 @@ vi.mock("../../src/services/analytics-aggregation-service.js", () => ({
     analyticsAggregationService: { shouldAggregatePreviousDay },
 }));
 
+vi.mock("../../src/services/checkin-reminder-service.js", () => ({
+    checkInReminderService: { hasPendingReminders },
+}));
+
+vi.mock("../../src/services/media-cleanup-service.js", () => ({
+    mediaCleanupService: { isEnabled: isMediaCleanupEnabled },
+}));
+
+vi.mock("../../src/services/refund-service.js", async (importOriginal) => ({
+    ...(await importOriginal()),
+    refundService: { hasStaleRequestedRefunds },
+}));
+
 function buildContext(isDrained = true) {
     const processRef = Object.assign(new EventEmitter(), { exit: vi.fn() });
     const runner = {
@@ -35,7 +54,17 @@ function buildContext(isDrained = true) {
         stop: vi.fn(async () => isDrained),
     };
     const scheduler = { start: vi.fn(async () => {}), stop: vi.fn() };
-    return { processRef, runner, scheduler, logger: { info: vi.fn() } };
+    const metricsServer = {
+        start: vi.fn(async () => true),
+        stop: vi.fn(async () => {}),
+    };
+    return {
+        processRef,
+        runner,
+        scheduler,
+        metricsServer,
+        logger: { info: vi.fn() },
+    };
 }
 
 describe("runWorker", () => {
@@ -50,6 +79,8 @@ describe("runWorker", () => {
             context.scheduler.start.mock.invocationCallOrder[0],
         );
         expect(context.runner.stop).not.toHaveBeenCalled();
+        expect(context.metricsServer.start).toHaveBeenCalledTimes(1);
+        expect(context.metricsServer.stop).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -69,6 +100,7 @@ describe("runWorker", () => {
             );
             expect(context.scheduler.stop).toHaveBeenCalledTimes(1);
             expect(context.runner.stop).toHaveBeenCalledTimes(1);
+            expect(context.metricsServer.stop).toHaveBeenCalledTimes(1);
         },
     );
 
@@ -95,6 +127,10 @@ describe("runWorker", () => {
             "reservation.expiration",
             "email.send",
             "analytics.aggregate",
+            "notifications.dispatch",
+            "checkin.reminder",
+            "media.cleanup",
+            "refund.process",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });
@@ -110,5 +146,17 @@ describe("runWorker", () => {
             jobSchedules.find(({ type }) => type === "analytics.aggregate")
                 .intervalMs,
         ).toBe(24 * 60 * 60 * 1000);
+        expect(
+            jobSchedules.find(({ type }) => type === "checkin.reminder")
+                .intervalMs,
+        ).toBe(15 * 60 * 1000);
+        expect(
+            jobSchedules.find(({ type }) => type === "media.cleanup")
+                .intervalMs,
+        ).toBe(24 * 60 * 60 * 1000);
+        expect(
+            jobSchedules.find(({ type }) => type === "refund.process")
+                .intervalMs,
+        ).toBe(5 * 60 * 1000);
     });
 });

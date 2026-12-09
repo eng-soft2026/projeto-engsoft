@@ -10,6 +10,7 @@ import {
     EMPTY_RATING,
     summarizeRatingsByKey,
 } from "../modules/reviews/review-rating.js";
+import { calculateUndiscountedTotal } from "../modules/pricing/price-calculation.js";
 import { calculateRelevance } from "../modules/search/relevance-calculator.js";
 import { searchCache as defaultSearchCache } from "../modules/search/search-cache.js";
 import { reviewRepository as defaultReviewRepository } from "../repositories/review-repository.js";
@@ -40,7 +41,7 @@ function presentCoverImage(images) {
         : null;
 }
 
-function presentSearchCard(unit, price, rating) {
+function presentSearchCard(unit, roomPrice, rating) {
     return {
         unitId: unit.id,
         unitName: unit.name,
@@ -48,7 +49,8 @@ function presentSearchCard(unit, price, rating) {
         location: presentLocation(unit.address),
         coverImage: presentCoverImage(unit.images),
         availableRoomCount: unit.rooms.length,
-        price,
+        price: roomPrice?.price ?? null,
+        originalPrice: roomPrice?.originalPrice ?? null,
         rating,
     };
 }
@@ -76,14 +78,28 @@ function buildRepositoryFilters(query, origin) {
     };
 }
 
-function findLowestPrice(rooms, totalsByRoom) {
+function isDiscounted({ discountAmount }) {
+    return Boolean(discountAmount) && compareAmounts(discountAmount, 0) > 0;
+}
+
+function toRoomPrice(quotedRoom) {
+    return {
+        price: quotedRoom.totalPrice,
+        originalPrice: isDiscounted(quotedRoom)
+            ? calculateUndiscountedTotal(quotedRoom.subtotalAmount)
+            : null,
+    };
+}
+
+function findLowestPrice(rooms, pricesByRoom) {
     return rooms.reduce((lowest, room) => {
-        const total = totalsByRoom.get(room.id);
-        if (total === undefined) {
+        const roomPrice = pricesByRoom.get(room.id);
+        if (roomPrice === undefined) {
             return lowest;
         }
-        return lowest === null || compareAmounts(total, lowest) < 0
-            ? total
+        return lowest === null ||
+            compareAmounts(roomPrice.price, lowest.price) < 0
+            ? roomPrice
             : lowest;
     }, null);
 }
@@ -266,7 +282,7 @@ export function createSearchService({
         return rankByRelevance(entries);
     }
 
-    async function loadRoomTotals(units, { checkIn, checkOut }) {
+    async function loadRoomPrices(units, { checkIn, checkOut }) {
         const roomIds = units.flatMap((unit) =>
             unit.rooms.map((room) => room.id),
         );
@@ -279,7 +295,7 @@ export function createSearchService({
             checkOut,
         });
         return new Map(
-            quote.rooms.map((room) => [room.roomId, room.totalPrice]),
+            quote.rooms.map((room) => [room.roomId, toRoomPrice(room)]),
         );
     }
 
@@ -323,8 +339,8 @@ export function createSearchService({
             return cached.cards;
         }
         const units = await findMatchingUnits(query, stay);
-        const [totalsByRoom, ratingsByUnit] = await Promise.all([
-            loadRoomTotals(units, query),
+        const [pricesByRoom, ratingsByUnit] = await Promise.all([
+            loadRoomPrices(units, query),
             loadRatings(units),
         ]);
         const priced = units
@@ -332,7 +348,7 @@ export function createSearchService({
                 unit,
                 card: presentSearchCard(
                     unit,
-                    findLowestPrice(unit.rooms, totalsByRoom),
+                    findLowestPrice(unit.rooms, pricesByRoom),
                     ratingsByUnit.get(unit.id) ?? { ...EMPTY_RATING },
                 ),
             }))

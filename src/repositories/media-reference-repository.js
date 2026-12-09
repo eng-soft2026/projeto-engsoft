@@ -18,6 +18,18 @@ export function createMediaReferenceRepository(getClient = getPrisma) {
             });
             return image !== null;
         },
+
+        async listReferencedPublicIds(scope, publicIds, client = getClient()) {
+            if (publicIds.length === 0) {
+                return [];
+            }
+            const model = IMAGE_MODELS_BY_SCOPE[scope];
+            const images = await client[model].findMany({
+                where: { cloudinaryPublicId: { in: publicIds } },
+                select: { cloudinaryPublicId: true },
+            });
+            return images.map((image) => image.cloudinaryPublicId);
+        },
     });
 }
 

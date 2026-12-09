@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     AUDIT_ACTIONS,
     AUDIT_ENTITY_TYPES,
@@ -11,6 +11,7 @@ import { getPrisma } from "../../src/lib/prisma.js";
 import { createAuditLogger } from "../../src/modules/audit/audit-logger.js";
 import { RESERVATION_EVENT_TYPES } from "../../src/modules/reservations/reservation-events.js";
 import { reservationRepository } from "../../src/repositories/reservation-repository.js";
+import { createRefundService } from "../../src/services/refund-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import {
     createReservationService,
@@ -233,6 +234,86 @@ describe("reservation cancellation and change matrix against MySQL", () => {
             isRefundable: true,
             refundAmount: room.totalPrice,
         });
+    });
+
+    it("stores one requested refund on the paid payment and queues it once (RF092)", async () => {
+        const reservation = await createConfirmedReservation([standardRoom.id]);
+        const [room] = reservation.rooms;
+        const payment = await getPrisma().payment.create({
+            data: {
+                reservationId: reservation.id,
+                method: "CREDIT_CARD",
+                status: "PAID",
+                amount: reservation.totals.totalAmount,
+                stripePaymentIntentId: "pi_integration",
+            },
+        });
+        const jobPublisher = { publish: vi.fn(async () => {}) };
+        const service = buildService({
+            refunds: createRefundService({ jobPublisher }),
+        });
+        setNoticeBeforeCheckIn({ hours: 72 });
+
+        await cancelRoom(service, customer, reservation, room.id);
+        await cancelRoom(service, customer, reservation, room.id);
+
+        const refunds = await getPrisma().refund.findMany({
+            where: { reservationRoomId: room.id },
+        });
+        expect(refunds).toHaveLength(1);
+        expect(refunds[0]).toMatchObject({
+            paymentId: payment.id,
+            status: "REQUESTED",
+            stripeRefundId: null,
+        });
+        expect(refunds[0].amount.toFixed(2)).toBe(room.totalPrice);
+        expect(jobPublisher.publish).toHaveBeenCalledTimes(1);
+        expect(jobPublisher.publish).toHaveBeenCalledWith(
+            "refund.process",
+            { refundId: refunds[0].id },
+            { jobId: refunds[0].id },
+        );
+    });
+
+    it("refunds room by room up to the paid amount and refuses the excess with 409 (RF093)", async () => {
+        const reservation = await createConfirmedReservation([
+            standardRoom.id,
+            suiteRoom.id,
+        ]);
+        const [firstRoom, secondRoom] = reservation.rooms;
+        const payment = await getPrisma().payment.create({
+            data: {
+                reservationId: reservation.id,
+                method: "CREDIT_CARD",
+                status: "PAID",
+                amount: firstRoom.totalPrice,
+                stripePaymentIntentId: "pi_integration_partial",
+            },
+        });
+        const service = buildService({
+            refunds: createRefundService({
+                jobPublisher: { publish: vi.fn(async () => {}) },
+            }),
+        });
+        setNoticeBeforeCheckIn({ hours: 72 });
+
+        await cancelRoom(service, customer, reservation, firstRoom.id);
+        await expect(
+            cancelRoom(service, customer, reservation, secondRoom.id),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REFUND_FAILED });
+
+        const refunds = await getPrisma().refund.findMany({
+            where: { paymentId: payment.id },
+        });
+        expect(
+            refunds.map(({ reservationRoomId }) => reservationRoomId),
+        ).toEqual([firstRoom.id]);
+        expect(refunds[0].amount.toFixed(2)).toBe(firstRoom.totalPrice);
+        const stored = await readStored(reservation.id);
+        expect(stored.status).toBe("PARTIALLY_CANCELLED");
+        expect(stored.rooms.find(({ id }) => id === secondRoom.id).status).toBe(
+            "CONFIRMED",
+        );
     });
 
     it("refuses the manager cancellation with 47 h 59 min of notice and keeps the room (RN040)", async () => {

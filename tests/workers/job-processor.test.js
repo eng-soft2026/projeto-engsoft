@@ -80,6 +80,7 @@ function buildContext({ handle = vi.fn(), row, ...handler } = {}) {
     const repository = createFakeRepository(row);
     const channel = createFakeChannel();
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const metrics = { recordJobAttempt: vi.fn() };
     const processor = createJobProcessor({
         registry: createJobHandlerRegistry([
             {
@@ -92,11 +93,14 @@ function buildContext({ handle = vi.fn(), row, ...handler } = {}) {
         jobExecutionRepository: repository,
         clock: createFakeClock(NOW).now,
         logger,
+        metrics,
     });
     return {
         repository,
         channel,
         handle,
+        logger,
+        metrics,
         process: (message) => processor.process(channel, QUEUE, message),
         readRow: () => repository.rows.get(JOB_ID),
     };
@@ -400,5 +404,133 @@ describe("createJobProcessor", () => {
         await context.process(buildMessage(buildEnvelope()));
 
         expect(context.readRow().lastError).toBe("x".repeat(1000));
+    });
+
+    it("runs a job requeued by an administrator as a new attempt 1", async () => {
+        const context = buildContext({
+            row: buildRow({
+                status: "PENDING",
+                attempts: 0,
+                lastError: "Error: SMTP down",
+            }),
+        });
+        const message = buildMessage(buildEnvelope());
+
+        await context.process(message);
+
+        expect(context.handle).toHaveBeenCalledOnce();
+        expect(context.repository.markProcessing).toHaveBeenCalledWith(
+            JOB_ID,
+            1,
+        );
+        expect(context.readRow()).toMatchObject({
+            status: "COMPLETED",
+            attempts: 1,
+        });
+        expect(context.channel.ack).toHaveBeenCalledWith(message);
+    });
+
+    describe("observability", () => {
+        const LOG_CONTEXT = {
+            jobId: JOB_ID,
+            type: QUEUE,
+            attempt: 1,
+            correlationId: CORRELATION_ID,
+        };
+
+        it("logs and counts a completed attempt", async () => {
+            const context = buildContext();
+
+            await context.process(buildMessage(buildEnvelope()));
+
+            expect(context.logger.info).toHaveBeenCalledWith(
+                "Job completed",
+                LOG_CONTEXT,
+            );
+            expect(
+                context.metrics.recordJobAttempt,
+            ).toHaveBeenCalledExactlyOnceWith(QUEUE, "completed");
+        });
+
+        it("logs a warning and counts a scheduled retry", async () => {
+            const context = buildContext({
+                handle: vi.fn().mockRejectedValue(new Error("SMTP down")),
+            });
+
+            await context.process(buildMessage(buildEnvelope()));
+
+            expect(context.logger.warn).toHaveBeenCalledWith(
+                "Job retry scheduled",
+                { ...LOG_CONTEXT, error: expect.any(Object) },
+            );
+            expect(
+                context.metrics.recordJobAttempt,
+            ).toHaveBeenCalledExactlyOnceWith(QUEUE, "retry_scheduled");
+            expect(context.logger.error).not.toHaveBeenCalled();
+        });
+
+        it("alerts with an error log and counts a dead-lettered job", async () => {
+            const context = buildContext({
+                handle: vi
+                    .fn()
+                    .mockRejectedValue(
+                        new PermanentJobError("Unknown recipient"),
+                    ),
+            });
+
+            await context.process(buildMessage(buildEnvelope()));
+
+            expect(context.logger.error).toHaveBeenCalledWith(
+                "Job dead-lettered",
+                {
+                    ...LOG_CONTEXT,
+                    error: expect.any(Object),
+                    deadLetterQueue: "email.send.dlq",
+                },
+            );
+            expect(
+                context.metrics.recordJobAttempt,
+            ).toHaveBeenCalledExactlyOnceWith(QUEUE, "dead_lettered");
+        });
+
+        it("alerts and counts an invalid envelope sent to the dead-letter queue", async () => {
+            const context = buildContext();
+
+            await context.process(buildMessage("{not json"));
+
+            expect(context.logger.error).toHaveBeenCalledWith(
+                "Invalid job envelope dead-lettered",
+                { queue: QUEUE, deadLetterQueue: "email.send.dlq" },
+            );
+            expect(
+                context.metrics.recordJobAttempt,
+            ).toHaveBeenCalledExactlyOnceWith(QUEUE, "dead_lettered");
+        });
+
+        it("counts nothing when the attempt is not executed", async () => {
+            const context = buildContext({
+                row: buildRow({ status: "COMPLETED" }),
+            });
+
+            await context.process(buildMessage(buildEnvelope()));
+
+            expect(context.metrics.recordJobAttempt).not.toHaveBeenCalled();
+            expect(context.logger.info).toHaveBeenCalledWith(
+                "Job delivery not executed",
+                { ...LOG_CONTEXT, action: "SKIP" },
+            );
+        });
+
+        it("counts nothing when another worker already recorded the failure", async () => {
+            const context = buildContext({
+                handle: vi.fn().mockRejectedValue(new Error("SMTP down")),
+            });
+            context.repository.markRetryScheduled.mockResolvedValue(false);
+
+            await context.process(buildMessage(buildEnvelope()));
+
+            expect(context.metrics.recordJobAttempt).not.toHaveBeenCalled();
+            expect(context.logger.warn).not.toHaveBeenCalled();
+        });
     });
 });

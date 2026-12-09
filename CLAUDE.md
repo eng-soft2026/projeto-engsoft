@@ -23,7 +23,7 @@ npx vitest run <file>         # single file
 npm run test:coverage | test:integration | test:e2e
 npm run lint | format | format:check | build
 npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 + Mailpit (.env from .env.example)
-npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | audit:check
+npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | jobs:report | audit:check
 npm run prisma:generate | prisma:validate | prisma:migrate:dev | prisma:migrate:deploy
 ```
 
@@ -105,11 +105,12 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Logging: `logger.{level}(message, context)`, redacted; `serializeError`. Request id from `src/proxy.js`; read with `getCurrentRequestId()`; never generate another.
 - Geocoding (`src/modules/maps/`): only the backend calls Nominatim (`nominatim-gateway.js`, injected fake in tests); `geocodingService.geocodeAddress(address)` (Redis cache, global 1 req/s slot) for internal use, `resolveAddress(user, address)` adds the per-user limit. Not found 404 `GEOCODING_NOT_FOUND`, unavailable 503 `ServiceUnavailableError`.
 - Health: `/api/health` and `/api/health/ready` (MySQL, Redis and RabbitMQ probes in `readinessProbes`).
-- Jobs (doc 24): publish only through `jobPublisher.publish(type, payload)` (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
-- Worker (`src/workers/`, `npm run worker`): a new job adds `{ type, payloadSchema, handle, sensitiveFields? }` to `job-handlers.js`; `handle` must be idempotent, throws `PermanentJobError` to skip the retries and any other error to retry; only `job-processor.js` writes `JOB_EXECUTION`. Periodic jobs go in `job-schedules.js`.
+- Jobs (doc 24): publish only through `jobPublisher.publish(type, payload, { jobId? })` (fixed `jobId` for idempotent fan-out) (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
+- Worker (`src/workers/`, `npm run worker`): a new job adds `{ type, payloadSchema, handle, sensitiveFields? }` to `job-handlers.js`; `handle` must be idempotent, throws `PermanentJobError` to skip the retries and any other error to retry; only `job-processor.js` and the admin requeue (`admin-job-service.js`: `DEAD_LETTERED` → `PENDING`, same `jobId`, attempt 1) write `JOB_EXECUTION`. Periodic jobs go in `job-schedules.js`.
+- Notifications: domain events → `notifications.dispatch` → `notification-dispatch-service.js` (in-app row + e-mail, deterministic ids); hotel (BE-84), reservation and review-reply events (BE-87) wired; a new event adds its payload schema to the handler union.
 - E-mail: send only with `emailQueue.enqueue({ userId, template, data })` (`src/modules/notifications/email-queue.js`); a new template goes in `templates/` with its `dataSchema` and returns plain text (`email-layout.js` escapes); only the worker uses `email-service.js` and Nodemailer; secrets in `data` go in `EMAIL_SENSITIVE_FIELDS`.
 - Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
-- Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook (`payment-webhook-service.js`) confirms, with the event row in the same transaction as its effect.
+- Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook (`payment-webhook-service.js`) confirms, with the event row in the same transaction as its effect. Refunds (`refund-service.js`): `REFUND` rows via `requestRoomRefunds(..., client)` inside the cancel/change transaction, `dispatchRefunds(ids)` after commit; Stripe refund only in the `refund.process` worker.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
 - Pages: customer `src/app/(customer)/`, manager `src/app/(manager)/manager/`, admin `src/app/(admin)/admin/` (layouts authorize). New top-level screen → `navigation-links.js` and doc 18 route map. Redirect targets via `resolveCallbackUrl`.
 

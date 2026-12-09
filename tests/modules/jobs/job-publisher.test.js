@@ -74,6 +74,20 @@ describe("createJobPublisher", () => {
         expect(channel.waitForConfirms).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps the given job id instead of generating one", async () => {
+        const givenJobId = "33333333-3333-4333-8333-333333333333";
+        const { publisher, channel } = buildPublisher();
+
+        const envelope = await publisher.publish(
+            "email.send",
+            {},
+            { jobId: givenJobId },
+        );
+
+        expect(envelope.jobId).toBe(givenJobId);
+        expect(readPublishedEnvelope(channel).jobId).toBe(givenJobId);
+    });
+
     it("generates a correlation id when published outside a request", async () => {
         const { publisher } = buildPublisher({ getCorrelationId: () => null });
 
@@ -190,5 +204,26 @@ describe("jobEnvelopeSchema", () => {
             jobEnvelopeSchema.safeParse({ ...validEnvelope, ...change })
                 .success,
         ).toBe(false);
+    });
+});
+
+describe("createJobPublisher defaults", () => {
+    it("generates a UUID job id and stamps the current time", async () => {
+        const channel = createFakeChannel();
+        const publisher = createJobPublisher({
+            getChannel: vi.fn(async () => channel),
+            assertTopology: vi.fn(async () => {}),
+            getCorrelationId: () => REQUEST_ID,
+        });
+        const before = Date.now();
+
+        const envelope = await publisher.publish("email.send", {
+            template: "WELCOME",
+        });
+
+        expect(envelope.jobId).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+        expect(Date.parse(envelope.createdAt)).toBeGreaterThanOrEqual(before);
     });
 });

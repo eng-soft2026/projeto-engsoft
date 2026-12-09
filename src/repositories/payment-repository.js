@@ -23,6 +23,45 @@ const PAYMENT_WEBHOOK_FIELDS = Object.freeze({
     },
 });
 
+const ADMIN_PAYMENT_FIELDS = Object.freeze({
+    id: true,
+    reservationId: true,
+    method: true,
+    status: true,
+    amount: true,
+    installments: true,
+    createdAt: true,
+    updatedAt: true,
+});
+
+const ADMIN_PAYMENT_LIST_FIELDS = Object.freeze({
+    ...ADMIN_PAYMENT_FIELDS,
+    reservation: { select: { id: true, code: true, status: true } },
+    _count: { select: { refunds: true } },
+});
+
+const ADMIN_RESERVATION_PAYMENT_FIELDS = Object.freeze({
+    ...ADMIN_PAYMENT_FIELDS,
+    refunds: {
+        select: {
+            id: true,
+            reservationRoomId: true,
+            amount: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            reservationRoom: { select: { roomNumberSnapshot: true } },
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    },
+});
+
+const ADMIN_LIST_ORDER = Object.freeze([{ createdAt: "desc" }, { id: "desc" }]);
+
+function buildAdminWhere({ status }) {
+    return status ? { status } : {};
+}
+
 const UNPAID_STATUSES = [
     PAYMENT_STATUSES.PENDING,
     PAYMENT_STATUSES.PROCESSING,
@@ -46,6 +85,43 @@ export function createPaymentRepository(getClient = getPrisma) {
             return client.payment.findMany({
                 where: { reservationId, status: { in: OPEN_STATUSES } },
                 select: PAYMENT_FIELDS,
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            });
+        },
+
+        listPaidWithRefunds(reservationId, client = getClient()) {
+            return client.payment.findMany({
+                where: { reservationId, status: PAYMENT_STATUSES.PAID },
+                select: {
+                    id: true,
+                    amount: true,
+                    createdAt: true,
+                    refunds: {
+                        select: { reservationRoomId: true, amount: true },
+                    },
+                },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            });
+        },
+
+        listForAdmin(filters, { skip, take }, client = getClient()) {
+            return client.payment.findMany({
+                where: buildAdminWhere(filters),
+                select: ADMIN_PAYMENT_LIST_FIELDS,
+                orderBy: ADMIN_LIST_ORDER,
+                skip,
+                take,
+            });
+        },
+
+        countForAdmin(filters, client = getClient()) {
+            return client.payment.count({ where: buildAdminWhere(filters) });
+        },
+
+        listByReservationForAdmin(reservationId, client = getClient()) {
+            return client.payment.findMany({
+                where: { reservationId },
+                select: ADMIN_RESERVATION_PAYMENT_FIELDS,
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             });
         },
@@ -113,6 +189,13 @@ export function createPaymentRepository(getClient = getPrisma) {
                 { status: PAYMENT_STATUSES.FAILED },
                 client,
             );
+        },
+
+        groupByStatus(client = getClient()) {
+            return client.payment.groupBy({
+                by: ["status"],
+                _count: { _all: true },
+            });
         },
     });
 }

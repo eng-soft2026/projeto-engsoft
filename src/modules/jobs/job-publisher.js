@@ -35,9 +35,9 @@ export function createJobPublisher({
         preparedChannels.add(channel);
     }
 
-    function buildEnvelope(type, payload, { attempt = 1 } = {}) {
+    function buildEnvelope(type, payload, { attempt = 1, jobId } = {}) {
         return jobEnvelopeSchema.parse({
-            jobId: generateId(),
+            jobId: jobId ?? generateId(),
             type,
             payload,
             attempt,
