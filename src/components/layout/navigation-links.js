@@ -38,6 +38,7 @@ export const MANAGER_AREA_NAVIGATION = Object.freeze([
     { href: "/manager/reviews", label: "Avaliações" },
     { href: "/manager/promotions", label: "Promoções" },
     { href: "/manager/finance", label: "Financeiro" },
+    { href: "/manager/finance", label: "Financeiro" },
     { href: "/manager/analytics", label: "Analytics" },
 ]);
 

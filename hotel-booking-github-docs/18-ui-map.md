@@ -32,6 +32,7 @@
 ## Gestor
 
 - Dashboard
+- Financeiro (`/manager/finance`: receita bruta, comissão da plataforma e valor líquido por período e hotel; filtros reutilizados do dashboard do gestor)
 - Meus hotéis
 - Criar hotel
 - Editar hotel
