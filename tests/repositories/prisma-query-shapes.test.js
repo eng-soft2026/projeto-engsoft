@@ -1271,6 +1271,21 @@ const QUERIES = [
     [
         "reservations.findForSettlement",
         () => reservations.findForSettlement(ID),
+        "reservations.listOverdueIds",
+        () => reservations.listOverdueIds(STAY.checkIn, 100),
+    ],
+    [
+        "reservations.findForExpiration",
+        () => reservations.findForExpiration(ID),
+    ],
+    [
+        "reservations.cancelPendingRooms",
+        () =>
+            reservations.cancelPendingRooms({
+                reservationId: ID,
+                cancelledAt: STAY.checkIn,
+                reason: "Prazo de pagamento expirado.",
+            }),
     ],
     [
         "reservations.findForCancellation",
