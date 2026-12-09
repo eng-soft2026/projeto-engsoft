@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from "vitest";
+import { ServiceUnavailableError } from "../../../src/lib/errors.js";
+import {
+    createStripeGateway,
+    PaymentRefusedError,
+} from "../../../src/modules/payments/stripe-gateway.js";
+
+const StripeSdk = vi.hoisted(() =>
+    vi.fn(function FakeStripe() {
+        this.paymentIntents = { retrieve: async () => ({ id: "pi_1" }) };
+    }),
+);
+
+vi.mock("stripe", () => ({ default: StripeSdk }));
+
+const SECRET_KEY = "sk_test_fake";
+const INTENT = Object.freeze({
+    id: "pi_1",
+    status: "requires_payment_method",
+    client_secret: "segredo-do-cliente",
+    amount: 110000,
+});
+const PAYMENT = Object.freeze({
+    paymentId: "payment-1",
+    reservationId: "reservation-1",
+    method: "CREDIT_CARD",
+    amount: "1100.00",
+});
+
+function buildStripeError(type, code) {
+    return Object.assign(new Error(`message with ${SECRET_KEY}`), {
+        type,
+        code,
+    });
+}
+
+function buildContext({ secretKey = SECRET_KEY } = {}) {
+    const paymentIntents = {
+        create: vi.fn(async () => INTENT),
+        retrieve: vi.fn(async () => INTENT),
+        cancel: vi.fn(async () => ({ ...INTENT, status: "canceled" })),
+    };
+    const createClient = vi.fn(() => ({ paymentIntents }));
+    const logger = { error: vi.fn() };
+    const gateway = createStripeGateway({
+        getConfig: () => ({ secretKey }),
+        createClient,
+        logger,
+    });
+    return { gateway, paymentIntents, createClient, logger };
+}
+
+describe("createStripeGateway", () => {
+    it.each([
+        ["CREDIT_CARD", "card"],
+        ["DEBIT_CARD", "card"],
+        ["PIX", "pix"],
+    ])("creates an intent in cents for %s", async (method, type) => {
+        const { gateway, paymentIntents } = buildContext();
+
+        const intent = await gateway.createIntent({ ...PAYMENT, method });
+
+        expect(intent).toEqual({
+            id: "pi_1",
+            status: "requires_payment_method",
+            clientSecret: "segredo-do-cliente",
+        });
+        expect(paymentIntents.create).toHaveBeenCalledWith(
+            {
+                amount: 110000,
+                currency: "brl",
+                payment_method_types: [type],
+                metadata: {
+                    paymentId: "payment-1",
+                    reservationId: "reservation-1",
+                },
+            },
+            { idempotencyKey: "payment-1" },
+        );
+    });
+
+    it("creates the client only once", async () => {
+        const { gateway, createClient } = buildContext();
+
+        await gateway.retrieveIntent("pi_1");
+        await gateway.retrieveIntent("pi_1");
+
+        expect(createClient).toHaveBeenCalledTimes(1);
+        expect(createClient).toHaveBeenCalledWith(SECRET_KEY);
+    });
+
+    it.each([
+        ["missing", ""],
+        ["from production", "sk_live_fake"],
+    ])("refuses a key that is %s", async (_label, secretKey) => {
+        const { gateway, createClient } = buildContext({ secretKey });
+
+        await expect(gateway.createIntent(PAYMENT)).rejects.toBeInstanceOf(
+            ServiceUnavailableError,
+        );
+
+        expect(createClient).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["StripeInvalidRequestError", PaymentRefusedError],
+        ["StripeCardError", PaymentRefusedError],
+        ["StripeConnectionError", ServiceUnavailableError],
+        ["StripeAuthenticationError", ServiceUnavailableError],
+    ])("translates %s without leaking its message", async (type, expected) => {
+        const { gateway, paymentIntents, logger } = buildContext();
+        paymentIntents.create.mockRejectedValue(
+            buildStripeError(type, "some_code"),
+        );
+
+        const error = await gateway
+            .createIntent(PAYMENT)
+            .catch((reason) => reason);
+
+        expect(error).toBeInstanceOf(expected);
+        expect(error.message).not.toContain(SECRET_KEY);
+        expect(logger.error).toHaveBeenCalledWith(
+            "Payment provider request failed",
+            { operation: "create", errorType: type, errorCode: "some_code" },
+        );
+    });
+
+    it("treats an unknown failure as unavailable", async () => {
+        const { gateway, paymentIntents, logger } = buildContext();
+        paymentIntents.retrieve.mockRejectedValue(undefined);
+
+        await expect(gateway.retrieveIntent("pi_1")).rejects.toBeInstanceOf(
+            ServiceUnavailableError,
+        );
+
+        expect(logger.error).toHaveBeenCalledWith(
+            "Payment provider request failed",
+            { operation: "retrieve", errorType: "unknown", errorCode: null },
+        );
+    });
+
+    it("cancels an intent", async () => {
+        const { gateway, paymentIntents } = buildContext();
+
+        await expect(gateway.cancelIntent("pi_1")).resolves.toMatchObject({
+            status: "canceled",
+        });
+
+        expect(paymentIntents.cancel).toHaveBeenCalledWith("pi_1");
+    });
+
+    it("returns the current state of an intent that cannot be cancelled", async () => {
+        const { gateway, paymentIntents } = buildContext();
+        paymentIntents.cancel.mockRejectedValue(
+            buildStripeError("StripeInvalidRequestError"),
+        );
+        paymentIntents.retrieve.mockResolvedValue({
+            ...INTENT,
+            status: "succeeded",
+        });
+
+        await expect(gateway.cancelIntent("pi_1")).resolves.toMatchObject({
+            status: "succeeded",
+        });
+    });
+
+    it("does not hide that Stripe is down while cancelling", async () => {
+        const { gateway, paymentIntents } = buildContext();
+        paymentIntents.cancel.mockRejectedValue(
+            buildStripeError("StripeConnectionError"),
+        );
+
+        await expect(gateway.cancelIntent("pi_1")).rejects.toBeInstanceOf(
+            ServiceUnavailableError,
+        );
+
+        expect(paymentIntents.retrieve).not.toHaveBeenCalled();
+    });
+
+    it("configures the SDK with a timeout and retries", async () => {
+        const gateway = createStripeGateway({
+            getConfig: () => ({ secretKey: SECRET_KEY }),
+        });
+
+        await gateway.retrieveIntent("pi_1");
+
+        expect(StripeSdk).toHaveBeenCalledWith(SECRET_KEY, {
+            timeout: 10000,
+            maxNetworkRetries: 2,
+        });
+    });
+});

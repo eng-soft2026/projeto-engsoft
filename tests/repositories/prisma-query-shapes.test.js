@@ -14,6 +14,7 @@ import { createHotelRepository } from "../../src/repositories/hotel-repository.j
 import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-review-note-repository.js";
 import { createOverbookingRepository } from "../../src/repositories/overbooking-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
+import { createPaymentRepository } from "../../src/repositories/payment-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
@@ -99,6 +100,7 @@ const blocks = createAvailabilityBlockRepository(() => prisma);
 const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
+const payments = createPaymentRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
@@ -901,6 +903,27 @@ const QUERIES = [
     ["notifications.findForUser", () => notifications.findForUser(ID, ID)],
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
+    ["reservations.findForPayment", () => reservations.findForPayment(ID)],
+    ["payments.listOpen", () => payments.listOpen(ID)],
+    [
+        "payments.createPending",
+        () =>
+            payments.createPending({
+                reservationId: ID,
+                method: "CREDIT_CARD",
+                installments: 1,
+                amount: "1100.00",
+            }),
+    ],
+    [
+        "payments.attachIntentIfPending",
+        () => payments.attachIntentIfPending(ID, "pi_test"),
+    ],
+    [
+        "payments.markCancelledIfPending",
+        () => payments.markCancelledIfPending(ID),
+    ],
+    ["payments.markFailedIfPending", () => payments.markFailedIfPending(ID)],
     ["jobExecutions.findState", () => jobExecutions.findState(ID)],
     [
         "jobExecutions.createProcessing",

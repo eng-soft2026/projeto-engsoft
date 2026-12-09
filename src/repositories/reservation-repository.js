@@ -142,6 +142,15 @@ const RESERVATION_EXPIRATION_FIELDS = Object.freeze({
     },
 });
 
+const RESERVATION_PAYMENT_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    status: true,
+    holdExpiresAt: true,
+    grossAmount: true,
+    totalAmount: true,
+});
+
 const RESERVATION_STATUS_CHANGE_FIELDS = Object.freeze({
     id: true,
     status: true,
@@ -391,6 +400,13 @@ export function createReservationRepository(getClient = getPrisma) {
                 },
             });
             return count;
+        },
+
+        findForPayment(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_PAYMENT_FIELDS,
+            });
         },
 
         findForCancellation(id, client = getClient()) {
