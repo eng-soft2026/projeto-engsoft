@@ -14,7 +14,9 @@ import {
 } from "../../../constants/payment.js";
 import { apiFetch } from "../../../lib/api-client.js";
 import { resolveErrorMessage } from "../../../lib/error-messages.js";
+import { buildReservationHref } from "../../reservations/reservation-labels.js";
 import { formatPrice } from "../../room-types/room-type-labels.js";
+import { buildConfirmationHref } from "../payment-confirmation.js";
 import {
     buildPaymentReturnUrl,
     canChooseInstallments,
@@ -37,10 +39,10 @@ const STRIPE_LOCALE = "pt-BR";
 const INSTALLMENTS_HINT =
     "Parcelamento sem juros para hospedagens acima de R$ 1.500,00.";
 
-function ReservationLink({ reservationId, children }) {
+function ReservationLink({ href, children }) {
     return (
         <Link
-            href={`/reservations/${reservationId}`}
+            href={href}
             className="text-primary text-sm font-medium underline-offset-4 hover:underline"
         >
             {children}
@@ -119,7 +121,7 @@ function ConfirmingPayment({ reservationId, errorMessage }) {
         return (
             <div className="flex flex-col items-start gap-2">
                 <FormError message={errorMessage} />
-                <ReservationLink reservationId={reservationId}>
+                <ReservationLink href={buildReservationHref(reservationId)}>
                     Ver reserva
                 </ReservationLink>
             </div>
@@ -146,8 +148,8 @@ function ConfirmedPayment({ reservationId }) {
                 <CheckCircle2 aria-hidden="true" className="size-4" />
                 {PAYMENT_CONFIRMED_MESSAGE}
             </p>
-            <ReservationLink reservationId={reservationId}>
-                Ver reserva
+            <ReservationLink href={buildConfirmationHref(reservationId)}>
+                Ver confirmação
             </ReservationLink>
         </div>
     );

@@ -1,5 +1,6 @@
 import { MIN_INSTALLMENTS, PAYMENT_METHODS } from "../../constants/payment.js";
 import { RESERVATION_STATUSES } from "../../constants/reservation-statuses.js";
+import { buildConfirmationHref } from "./payment-confirmation.js";
 
 export const PAYMENT_PHASES = Object.freeze({
     CHOOSING: "CHOOSING",
@@ -64,5 +65,5 @@ export function isPaymentPending(reservation) {
 }
 
 export function buildPaymentReturnUrl(reservationId, origin) {
-    return new URL(`/reservations/${reservationId}`, origin).toString();
+    return new URL(buildConfirmationHref(reservationId), origin).toString();
 }

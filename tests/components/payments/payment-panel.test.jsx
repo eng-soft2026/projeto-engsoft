@@ -145,7 +145,7 @@ describe("PaymentPanel", () => {
             redirect: "if_required",
             confirmParams: {
                 return_url: expect.stringMatching(
-                    /\/reservations\/reservation-1$/,
+                    /\/reservations\/reservation-1\/confirmation$/,
                 ),
             },
         });
@@ -156,8 +156,11 @@ describe("PaymentPanel", () => {
             `/api/reservations/${RESERVATION_ID}`,
         );
         expect(
-            screen.getByRole("link", { name: "Ver reserva" }),
-        ).toHaveAttribute("href", `/reservations/${RESERVATION_ID}`);
+            screen.getByRole("link", { name: "Ver confirmação" }),
+        ).toHaveAttribute(
+            "href",
+            `/reservations/${RESERVATION_ID}/confirmation`,
+        );
     });
 
     it("keeps waiting while the server is unreachable", async () => {

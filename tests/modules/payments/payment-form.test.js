@@ -43,9 +43,9 @@ describe("payment form", () => {
         expect(isPaymentPending({ status: "CANCELLED" })).toBe(false);
     });
 
-    it("returns to the reservation after an external confirmation", () => {
+    it("returns to the confirmation screen after an external confirmation", () => {
         expect(
             buildPaymentReturnUrl("reservation-1", "http://localhost:3000"),
-        ).toBe("http://localhost:3000/reservations/reservation-1");
+        ).toBe("http://localhost:3000/reservations/reservation-1/confirmation");
     });
 });
