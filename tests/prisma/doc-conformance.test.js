@@ -47,7 +47,13 @@ const DOC_TABLES_BY_SECTION = {
         "FAVORITE_ROOM_LIST",
         "FAVORITE_ROOM_ITEM",
     ],
-    20: ["PROMOTION"],
+    20: [
+        "PROMOTION",
+        "PROMOTION_HOTEL",
+        "PROMOTION_UNIT",
+        "PROMOTION_ROOM_TYPE",
+        "PROMOTION_ROOM",
+    ],
     21: ["NOTIFICATION", "EMAIL_DELIVERY"],
     22: ["JOB_EXECUTION"],
     23: ["SEARCH_HISTORY", "SEARCH_IMPRESSION", "SEARCH_CLICK"],
@@ -56,7 +62,7 @@ const DOC_TABLES_BY_SECTION = {
     26: ["SYSTEM_SETTING"],
 };
 
-const PENDING_TABLES = ["PROMOTION"];
+const PENDING_TABLES = [];
 
 const DOC_TABLES = Object.values(DOC_TABLES_BY_SECTION).flat();
 const EXISTING_TABLES = DOC_TABLES.filter(
@@ -88,9 +94,20 @@ function readDocTableNames() {
     const [, relationshipBlock] = amenitySection.match(
         /Relacionamentos:\s*```text\n([\s\S]*?)```/,
     );
+    const promotionSection = tablesSection.slice(
+        tablesSection.indexOf("## 20."),
+        tablesSection.indexOf("## 21."),
+    );
+    const [, targetBlock] = promotionSection.match(
+        /Alvos[^\n]*:\s*```text\n([\s\S]*?)```/,
+    );
     return [
         ...headingTables,
         ...relationshipBlock.split(/\s+/).filter(Boolean),
+        ...targetBlock
+            .split("\n")
+            .map((line) => line.trim().split(" ")[0])
+            .filter(Boolean),
     ];
 }
 

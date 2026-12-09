@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ManagerAnalyticsView } from "../../../src/modules/dashboard/components/manager-analytics-view.jsx";
 
 vi.mock("recharts", () => ({
+    Bar: () => null,
+    BarChart: ({ children }) => <div data-testid="bar-chart">{children}</div>,
     Line: () => null,
     LineChart: ({ children }) => <div data-testid="line-chart">{children}</div>,
     CartesianGrid: () => null,
