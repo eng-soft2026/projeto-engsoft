@@ -1101,6 +1101,8 @@ model PromotionRoom {
     @@id([promotionId, roomId])
     @@index([roomId])
     @@map("promotion_room")
+}
+
 model DailyMetric {
     id                 String   @id @default(uuid()) @db.Char(36)
     date               DateTime @db.Date

@@ -1068,6 +1068,10 @@ describe("prisma migrations", () => {
             );
             expect(sql).toContain(
                 "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_promotion_id_fkey` FOREIGN KEY (`promotion_id`) REFERENCES `promotion`(`id`) ON DELETE RESTRICT",
+            );
+        });
+    });
+
     describe("daily_metric (doc 25 §24, doc 14)", () => {
         it("stores the day, the scope and the zeroed metrics", () => {
             const body = readTableBody("daily_metric");
