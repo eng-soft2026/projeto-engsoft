@@ -4,6 +4,7 @@ import { HOTEL_STATUSES } from "../../src/constants/hotel-statuses.js";
 import { USER_ROLES } from "../../src/constants/user-roles.js";
 import { ERROR_CODES } from "../../src/lib/errors.js";
 import { getPrisma } from "../../src/lib/prisma.js";
+import { adminAnalyticsService } from "../../src/services/admin-analytics-service.js";
 import { analyticsService } from "../../src/services/analytics-service.js";
 import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
@@ -223,6 +224,43 @@ describe("manager dashboard against MySQL", () => {
         });
         expect(empty.revenue.averageTicket).toBe("0.00");
         expect(empty.reviews).toEqual({ average: 5, count: 1 });
+    });
+
+    it("reports global and per-hotel analytics from the same reservations", async () => {
+        const { global, byHotel } = await adminAnalyticsService.getAnalytics(
+            { role: USER_ROLES.ADMIN },
+            period,
+        );
+
+        expect(global.reservations.count).toBe(3);
+        expect(global.revenue).toEqual({
+            grossAmount: "1250.00",
+            platformCommission: "125.00",
+            serviceFee: "125.00",
+            netAmount: "1125.00",
+            averageTicket: "416.66",
+        });
+        expect(global.occupancy).toEqual({
+            soldNights: 5,
+            availableNights: 10,
+            rate: "50.00",
+        });
+        expect(global.refunds).toBeNull();
+        expect(byHotel).toHaveLength(2);
+        expect(byHotel).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    hotelId: mine.hotel.id,
+                    reservations: { count: 1, cancellations: 0, noShows: 0 },
+                    refunds: null,
+                }),
+                expect.objectContaining({
+                    hotelId: theirs.hotel.id,
+                    reservations: { count: 2, cancellations: 0, noShows: 0 },
+                    refunds: null,
+                }),
+            ]),
+        );
     });
 
     it("refuses a hotel of another manager with 404", async () => {
