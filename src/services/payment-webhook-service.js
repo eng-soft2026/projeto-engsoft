@@ -4,6 +4,10 @@ import {
 } from "../constants/reservation-statuses.js";
 import { ConflictError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    RESERVATION_METRIC_EVENTS,
+} from "../lib/metrics.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
 import {
@@ -51,6 +55,7 @@ export function createPaymentWebhookService({
     refunds = noopRefundService,
     clock = () => new Date(),
     logger = defaultLogger,
+    metrics = defaultMetrics,
 } = {}) {
     async function recordEvent(event, client) {
         try {
@@ -194,6 +199,7 @@ export function createPaymentWebhookService({
             await refunds.dispatchRefunds(refundIds);
         }
         if (outcome === WEBHOOK_OUTCOMES.CONFIRMED) {
+            metrics.recordReservations(RESERVATION_METRIC_EVENTS.CONFIRMED);
             await publishEvent(
                 buildPaymentConfirmedEvent(buildEventData(payment)),
             );

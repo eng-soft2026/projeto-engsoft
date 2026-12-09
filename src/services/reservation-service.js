@@ -15,6 +15,10 @@ import {
     ValidationError,
 } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    RESERVATION_METRIC_EVENTS,
+} from "../lib/metrics.js";
 import { buildPageMeta, getSkipTake } from "../lib/pagination.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
@@ -360,6 +364,7 @@ export function createReservationService({
     timeZone = BUSINESS_TIME_ZONE,
     maxAttempts = RESERVATION.maxCreateAttempts,
     logger = defaultLogger,
+    metrics = defaultMetrics,
 } = {}) {
     async function publishEvent(event) {
         try {
@@ -528,6 +533,7 @@ export function createReservationService({
         const { reservation, isCreated, limitReachedNights } =
             await createWithRetry(user, hold, guests);
         if (isCreated) {
+            metrics.recordReservations(RESERVATION_METRIC_EVENTS.CREATED);
             await availabilityCache.invalidateUnits([hold.unitId]);
             await publishEvent(
                 buildReservationCreatedEvent({
@@ -764,6 +770,12 @@ export function createReservationService({
             clock(),
         );
         if (cancellation) {
+            if (
+                cancellation.reservationStatus ===
+                RESERVATION_STATUSES.CANCELLED
+            ) {
+                metrics.recordReservations(RESERVATION_METRIC_EVENTS.CANCELLED);
+            }
             await availabilityCache.invalidateUnits([
                 findReservationUnit(reservation).id,
             ]);

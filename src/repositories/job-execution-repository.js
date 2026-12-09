@@ -156,6 +156,13 @@ export function createJobExecutionRepository(getClient = getPrisma) {
             });
             return count > 0;
         },
+
+        groupByTypeAndStatus(client = getClient()) {
+            return client.jobExecution.groupBy({
+                by: ["type", "status"],
+                _count: { _all: true },
+            });
+        },
     });
 }
 

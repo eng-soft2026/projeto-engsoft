@@ -1,6 +1,10 @@
 import { RESERVATION } from "../constants/reservation.js";
 import { RESERVATION_STATUSES } from "../constants/reservation-statuses.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    HOLD_METRIC_EVENTS,
+} from "../lib/metrics.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
 import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
 import {
@@ -18,6 +22,7 @@ export function createReservationExpirationService({
     clock = () => new Date(),
     batchSize = RESERVATION.expirationBatchSize,
     logger = defaultLogger,
+    metrics = defaultMetrics,
 } = {}) {
     function cancelIfOverdue(reservationId) {
         return transactionRunner.run(async (client) => {
@@ -106,6 +111,7 @@ export function createReservationExpirationService({
                 }
             }
             const expiredCount = expiredIds.length;
+            metrics.recordHolds(HOLD_METRIC_EVENTS.EXPIRED, expiredCount);
             await cancelPayments(expiredIds);
             logger.info("Overdue reservations expired", {
                 expiredCount,

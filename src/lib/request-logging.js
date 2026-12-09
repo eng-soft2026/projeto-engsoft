@@ -1,9 +1,11 @@
 import { logger as defaultLogger } from "./logger.js";
+import { appMetrics as defaultMetrics } from "./metrics.js";
 import { REQUEST_ID_HEADER, resolveRequestId } from "./request-id.js";
 import { runWithRequestStore } from "./request-store.js";
 
 export const REQUEST_LOG_MESSAGE = "HTTP request";
 const UNHANDLED_ERROR_STATUS = 500;
+const MS_PER_SECOND = 1000;
 
 function readMonotonicTime() {
     return performance.now();
@@ -22,7 +24,11 @@ export function withRequestIdHeader(response, requestId) {
 export function withRequestLogging(
     route,
     handler,
-    { logger = defaultLogger, now = readMonotonicTime } = {},
+    {
+        logger = defaultLogger,
+        metrics = defaultMetrics,
+        now = readMonotonicTime,
+    } = {},
 ) {
     return async function handleWithRequestLogging(request, context) {
         const requestId = resolveRequestId(
@@ -30,12 +36,19 @@ export function withRequestLogging(
         );
         const startedAt = now();
         const logRequest = (status) => {
+            const durationMs = now() - startedAt;
             logger.info(REQUEST_LOG_MESSAGE, {
                 requestId,
                 route,
                 method: request.method,
                 status,
-                durationMs: Math.round(now() - startedAt),
+                durationMs: Math.round(durationMs),
+            });
+            metrics.recordHttpRequest({
+                route,
+                method: request.method,
+                status,
+                durationSeconds: durationMs / MS_PER_SECOND,
             });
         };
 

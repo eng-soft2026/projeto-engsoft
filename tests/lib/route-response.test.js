@@ -12,6 +12,7 @@ import {
 } from "../../src/lib/errors.js";
 import { errorReporter } from "../../src/lib/error-reporter.js";
 import { logger } from "../../src/lib/logger.js";
+import { appMetrics } from "../../src/lib/metrics.js";
 import { runWithRequestStore } from "../../src/lib/request-store.js";
 import {
     getHttpStatus,
@@ -190,5 +191,51 @@ describe("jsonError", () => {
         jsonError(new NotFoundError(ERROR_CODES.HOTEL_NOT_FOUND, "Não."));
 
         expect(loggerError).not.toHaveBeenCalled();
+    });
+});
+
+describe("jsonError availability conflict metric", () => {
+    async function readConflictCount(code) {
+        const text = await appMetrics.render();
+        const line = text
+            .split("\n")
+            .find((entry) =>
+                entry.startsWith(
+                    `hotel_booking_availability_conflicts_total{code="${code}"}`,
+                ),
+            );
+        return line ? Number(line.split(" ").pop()) : 0;
+    }
+
+    it("counts room and overbooking conflicts, not other errors", async () => {
+        const roomBefore = await readConflictCount(
+            ERROR_CODES.ROOM_NOT_AVAILABLE,
+        );
+        const limitBefore = await readConflictCount(
+            ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+        );
+
+        jsonError(
+            new ConflictError(ERROR_CODES.ROOM_NOT_AVAILABLE, "Indisponível."),
+        );
+        jsonError(
+            new ConflictError(
+                ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+                "Limite atingido.",
+            ),
+        );
+        jsonError(
+            new ConflictError(ERROR_CODES.USER_ALREADY_EXISTS, "Já existe."),
+        );
+
+        expect(await readConflictCount(ERROR_CODES.ROOM_NOT_AVAILABLE)).toBe(
+            roomBefore + 1,
+        );
+        expect(
+            await readConflictCount(ERROR_CODES.OVERBOOKING_LIMIT_REACHED),
+        ).toBe(limitBefore + 1);
+        expect(await readConflictCount(ERROR_CODES.USER_ALREADY_EXISTS)).toBe(
+            0,
+        );
     });
 });

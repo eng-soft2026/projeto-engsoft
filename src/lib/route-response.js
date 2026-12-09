@@ -12,6 +12,7 @@ import {
     ValidationError,
 } from "./errors.js";
 import { logger, serializeError } from "./logger.js";
+import { appMetrics } from "./metrics.js";
 import { getRequestContext } from "./request-context.js";
 import { generateRequestId } from "./request-id.js";
 import { getCurrentRequestId } from "./request-store.js";
@@ -29,6 +30,10 @@ const DEFAULT_DOMAIN_ERROR_STATUS = 400;
 const INTERNAL_ERROR_STATUS = 500;
 const INTERNAL_ERROR_MESSAGE =
     "Ocorreu um erro inesperado. Tente novamente mais tarde.";
+const AVAILABILITY_CONFLICT_CODES = new Set([
+    ERROR_CODES.ROOM_NOT_AVAILABLE,
+    ERROR_CODES.OVERBOOKING_LIMIT_REACHED,
+]);
 
 export function getHttpStatus(error) {
     const match = HTTP_STATUS_BY_ERROR_CLASS.find(([ErrorClass]) => {
@@ -66,6 +71,9 @@ export function jsonSuccess(data, status = 200) {
 
 export function jsonError(error, request) {
     if (error instanceof DomainError) {
+        if (AVAILABILITY_CONFLICT_CODES.has(error.code)) {
+            appMetrics.recordAvailabilityConflict(error.code);
+        }
         return Response.json(errorResponse(error.code, error.message), {
             status: getHttpStatus(error),
             headers: buildErrorHeaders(error),

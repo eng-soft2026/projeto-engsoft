@@ -121,6 +121,19 @@ describe("ReservationHoldService.createHold", () => {
         );
     });
 
+    it("counts only the holds actually created", async () => {
+        const metrics = { recordHolds: vi.fn() };
+        const { service } = createService({ metrics });
+
+        await service.createHold(CUSTOMER, STAY);
+        await expect(
+            service.createHold(OTHER_CUSTOMER, STAY),
+        ).rejects.toMatchObject({ code: ERROR_CODES.ROOM_NOT_AVAILABLE });
+
+        expect(metrics.recordHolds).toHaveBeenCalledOnce();
+        expect(metrics.recordHolds).toHaveBeenCalledWith("created");
+    });
+
     it("lets only one of two customers hold the same room", async () => {
         const { service } = createService();
 

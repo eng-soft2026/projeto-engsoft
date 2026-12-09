@@ -1749,6 +1749,11 @@ const QUERIES = [
                 lastNight: STAY.checkOut,
             }),
     ],
+    [
+        "jobExecutions.groupByTypeAndStatus",
+        () => jobExecutions.groupByTypeAndStatus(),
+    ],
+    ["payments.groupByStatus", () => payments.groupByStatus()],
 ];
 
 describe("repository queries are valid Prisma queries (no database needed)", () => {

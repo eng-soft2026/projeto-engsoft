@@ -983,6 +983,12 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             method: "PATCH",
             access: "authenticated",
         },
+        {
+            path: "/api/metrics",
+            method: "GET",
+            access: "roles",
+            roles: ["ADMIN"],
+        },
     ].map((entry) =>
         Object.freeze({
             ...entry,

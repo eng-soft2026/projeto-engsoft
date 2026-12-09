@@ -82,6 +82,7 @@ import * as unitImage from "../../../src/app/api/units/[id]/images/[imageId]/rou
 import * as unitLocation from "../../../src/app/api/units/[id]/location/route.js";
 import * as unitRooms from "../../../src/app/api/units/[id]/rooms/route.js";
 import * as usersMe from "../../../src/app/api/users/me/route.js";
+import * as metrics from "../../../src/app/api/metrics/route.js";
 import { ROUTE_ACCESS_TABLE } from "../../architecture/route-access.table.js";
 import { HOTEL_ID } from "../../helpers/http.js";
 
@@ -274,6 +275,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/units/:id/images/:imageId", unitImage],
     ["/api/units/:id/rooms", unitRooms],
     ["/api/users/me", usersMe],
+    ["/api/metrics", metrics],
 ]);
 
 const PROTECTED_ROUTES = ROUTE_ACCESS_TABLE.filter(
@@ -347,7 +349,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(117);
+        expect(PROTECTED_ROUTES).toHaveLength(118);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

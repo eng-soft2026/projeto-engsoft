@@ -129,6 +129,13 @@ export function createPaymentRepository(getClient = getPrisma) {
                 client,
             );
         },
+
+        groupByStatus(client = getClient()) {
+            return client.payment.groupBy({
+                by: ["status"],
+                _count: { _all: true },
+            });
+        },
     });
 }
 
