@@ -1,6 +1,7 @@
 import {
     PaymentMethod,
     PaymentStatus,
+    RefundStatus,
     StripeWebhookEventStatus,
 } from "../generated/prisma/enums.ts";
 
@@ -11,6 +12,8 @@ export const PAYMENT_STATUSES = Object.freeze({ ...PaymentStatus });
 export const STRIPE_WEBHOOK_EVENT_STATUSES = Object.freeze({
     ...StripeWebhookEventStatus,
 });
+
+export const REFUND_STATUSES = Object.freeze({ ...RefundStatus });
 
 export const MIN_INSTALLMENTS = 1;
 
