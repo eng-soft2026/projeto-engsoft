@@ -44,6 +44,9 @@ function findLinesMatching(pattern) {
 }
 
 function findLineCommentLines(content, path) {
+    if (!content.includes("//")) {
+        return [];
+    }
     const messages = linter.verify(content, COMMENT_LINTER_CONFIG, {
         filename: path,
     });
