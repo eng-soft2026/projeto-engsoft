@@ -5,9 +5,9 @@ const { loadStripe } = vi.hoisted(() => ({ loadStripe: vi.fn() }));
 vi.mock("@stripe/stripe-js", () => ({ loadStripe }));
 
 async function importClient() {
-    const module =
+    const stripeClientModule =
         await import("../../../src/modules/payments/stripe-client.js");
-    return module.loadStripeClient;
+    return stripeClientModule.loadStripeClient;
 }
 
 describe("loadStripeClient", () => {
