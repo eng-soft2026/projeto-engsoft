@@ -1,6 +1,6 @@
 import { EmptyState } from "../../../components/ui/empty-state.jsx";
 import { formatManagerDashboardPeriod } from "./manager-dashboard-view.jsx";
-import { ManagerAnalyticsChart } from "./manager-analytics-chart.jsx";
+import { AnalyticsChart } from "./manager-analytics-chart.jsx";
 import { buildManagerAnalyticsCharts } from "../manager-analytics-chart-data.js";
 
 export function ManagerAnalyticsView({ analytics }) {
@@ -14,7 +14,7 @@ export function ManagerAnalyticsView({ analytics }) {
             {hasData ? (
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                     {charts.map((chart) => (
-                        <ManagerAnalyticsChart key={chart.key} chart={chart} />
+                        <AnalyticsChart key={chart.key} chart={chart} />
                     ))}
                 </div>
             ) : (
