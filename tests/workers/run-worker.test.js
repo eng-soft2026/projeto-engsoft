@@ -2,13 +2,21 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import { createJobHandlerRegistry } from "../../src/workers/job-handler-registry.js";
 import { jobHandlers } from "../../src/workers/job-handlers.js";
+import { jobSchedules } from "../../src/workers/job-schedules.js";
 import { runWorker } from "../../src/workers/run-worker.js";
 
-const getRabbitMqChannel = vi.hoisted(() => vi.fn());
+const { getRabbitMqChannel, hasOverdueReservations } = vi.hoisted(() => ({
+    getRabbitMqChannel: vi.fn(),
+    hasOverdueReservations: vi.fn(async () => false),
+}));
 
 vi.mock("../../src/lib/rabbitmq.js", () => ({
     getRabbitMqChannel,
     closeRabbitMq: vi.fn(async () => {}),
+}));
+
+vi.mock("../../src/services/reservation-expiration-service.js", () => ({
+    reservationExpirationService: { hasOverdueReservations },
 }));
 
 function buildContext(isDrained = true) {
@@ -17,16 +25,21 @@ function buildContext(isDrained = true) {
         start: vi.fn(async () => {}),
         stop: vi.fn(async () => isDrained),
     };
-    return { processRef, runner, logger: { info: vi.fn() } };
+    const scheduler = { start: vi.fn(async () => {}), stop: vi.fn() };
+    return { processRef, runner, scheduler, logger: { info: vi.fn() } };
 }
 
 describe("runWorker", () => {
-    it("starts the runner", async () => {
+    it("starts the runner and then the scheduler", async () => {
         const context = buildContext();
 
         await runWorker(context);
 
         expect(context.runner.start).toHaveBeenCalledTimes(1);
+        expect(context.scheduler.start).toHaveBeenCalledTimes(1);
+        expect(context.runner.start.mock.invocationCallOrder[0]).toBeLessThan(
+            context.scheduler.start.mock.invocationCallOrder[0],
+        );
         expect(context.runner.stop).not.toHaveBeenCalled();
     });
 
@@ -45,29 +58,41 @@ describe("runWorker", () => {
             await vi.waitFor(() =>
                 expect(context.processRef.exit).toHaveBeenCalledWith(exitCode),
             );
+            expect(context.scheduler.stop).toHaveBeenCalledTimes(1);
             expect(context.runner.stop).toHaveBeenCalledTimes(1);
         },
     );
 
-    it("consumes the queues of the registered handlers by default", async () => {
+    it("consumes the registered queues and checks the schedules by default", async () => {
         const channel = Object.assign(new EventEmitter(), {
             assertExchange: vi.fn(async () => {}),
             assertQueue: vi.fn(async () => {}),
             bindQueue: vi.fn(async () => {}),
             prefetch: vi.fn(async () => {}),
             consume: vi.fn(async () => ({ consumerTag: "tag" })),
+            cancel: vi.fn(async () => {}),
         });
         getRabbitMqChannel.mockResolvedValue(channel);
         const { processRef } = buildContext();
 
-        await runWorker({ processRef });
-
-        expect(channel.consume.mock.calls.map(([queue]) => queue)).toEqual(
-            jobHandlers.map(({ type }) => type),
+        const running = runWorker({ processRef });
+        await vi.waitFor(() =>
+            expect(hasOverdueReservations).toHaveBeenCalledTimes(1),
         );
+        processRef.emit("SIGTERM");
+        await running;
+
+        expect(channel.consume.mock.calls.map(([queue]) => queue)).toEqual([
+            "reservation.expiration",
+        ]);
+        await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });
 
-    it("registers only valid handlers", () => {
-        expect(() => createJobHandlerRegistry(jobHandlers)).not.toThrow();
+    it("registers only valid handlers and schedules jobs that have one", () => {
+        const registry = createJobHandlerRegistry(jobHandlers);
+
+        for (const { type } of jobSchedules) {
+            expect(registry.types).toContain(type);
+        }
     });
 });
