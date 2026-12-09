@@ -18,7 +18,7 @@ import {
 } from "../modules/hotels/hotel-access.js";
 import {
     buildHotelEvent,
-    noopHotelEventPublisher,
+    hotelEventPublisher,
 } from "../modules/hotels/hotel-events.js";
 import {
     HOTEL_ACTIONS,
@@ -356,7 +356,7 @@ export const hotelService = createHotelService({
     hotelReviewNoteRepository: defaultHotelReviewNoteRepository,
     auditLogger: defaultAuditLogger,
     transactionRunner: defaultTransactionRunner,
-    hotelEvents: noopHotelEventPublisher,
+    hotelEvents: hotelEventPublisher,
     availabilityCache: defaultAvailabilityCache,
     logger: defaultLogger,
 });

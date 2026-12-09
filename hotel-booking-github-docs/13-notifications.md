@@ -66,7 +66,7 @@ O domínio não deve depender diretamente do provedor de e-mail.
 
 ### Eventos de hotel
 
-O `HotelService` emite um evento de domínio depois que a mudança de status é confirmada no banco, por meio de `hotelEvents.publish` (`src/modules/hotels/hotel-events.js`). Hoje o publisher é um no-op, e uma falha dele nunca desfaz a ação (só é registrada no log, sem detalhes). A futura implementação do `NotificationService` deve se plugar aí.
+O `HotelService` emite um evento de domínio depois que a mudança de status é confirmada no banco, por meio de `hotelEvents.publish` (`src/modules/hotels/hotel-events.js`), que publica o evento na fila `notifications.dispatch`. Uma falha do publisher nunca desfaz a ação (só é registrada no log, sem detalhes). O worker (`notification-dispatch-service.js`) cria uma notificação in-app por destinatário ativo e enfileira o e-mail correspondente (`email.send`, com `notificationId`). "O gestor" = dono e gestores adicionais do hotel; administradores = todos os `ADMIN` ativos. Os ids da notificação e do job de e-mail derivam do `jobId` e do destinatário, então uma nova tentativa não duplica nenhum dos dois.
 
 ```text
 HOTEL_SUBMITTED          gestor enviou para análise      -> notificar administradores
@@ -75,6 +75,8 @@ HOTEL_CHANGES_REQUESTED  hotel devolvido a DRAFT         -> notificar o gestor
 HOTEL_BLOCKED            hotel bloqueado                 -> notificar o gestor
 HOTEL_UNBLOCKED          hotel desbloqueado              -> notificar o gestor
 ```
+
+E-mails: `HOTEL_SUBMITTED` usa `ADMIN_ALERT` (link para `/admin/hotels/:id`); os demais usam `HOTEL_APPROVED`, `HOTEL_CHANGES_REQUESTED`, `HOTEL_BLOCKED` e `HOTEL_UNBLOCKED` (com o status de destino, `PUBLISHED` ou `DRAFT`), todos com o motivo do administrador, exceto a aprovação.
 
 O evento carrega `hotelId`, `actorUserId`, `fromStatus`, `toStatus`, `reason` (nulo quando o gestor envia para análise) e `occurredAt`.
 

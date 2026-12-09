@@ -74,6 +74,20 @@ describe("createJobPublisher", () => {
         expect(channel.waitForConfirms).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps the given job id instead of generating one", async () => {
+        const givenJobId = "33333333-3333-4333-8333-333333333333";
+        const { publisher, channel } = buildPublisher();
+
+        const envelope = await publisher.publish(
+            "email.send",
+            {},
+            { jobId: givenJobId },
+        );
+
+        expect(envelope.jobId).toBe(givenJobId);
+        expect(readPublishedEnvelope(channel).jobId).toBe(givenJobId);
+    });
+
     it("generates a correlation id when published outside a request", async () => {
         const { publisher } = buildPublisher({ getCorrelationId: () => null });
 

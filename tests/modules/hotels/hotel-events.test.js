@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     HOTEL_EVENT_TYPES,
     buildHotelEvent,
+    createHotelEventPublisher,
     noopHotelEventPublisher,
 } from "../../../src/modules/hotels/hotel-events.js";
 import { HOTEL_ACTIONS } from "../../../src/modules/hotels/hotel-status-machine.js";
@@ -87,5 +88,68 @@ describe("noopHotelEventPublisher", () => {
         await expect(
             noopHotelEventPublisher.publish({ type: "HOTEL_APPROVED" }),
         ).resolves.toBeUndefined();
+    });
+});
+
+describe("createHotelEventPublisher", () => {
+    const HOTEL_ID = "3f1c2a4e-8b7d-4c6a-9e21-5d0b7a1c9f33";
+    const ADMIN_ID = "11111111-1111-4111-8111-111111111111";
+
+    function buildEvent(overrides = {}) {
+        return {
+            ...buildHotelEvent({
+                action: HOTEL_ACTIONS.BLOCK,
+                hotelId: HOTEL_ID,
+                actorUserId: ADMIN_ID,
+                fromStatus: "PUBLISHED",
+                toStatus: "BLOCKED",
+                reason: "Documentos inválidos.",
+            }),
+            occurredAt: new Date("2026-12-09T12:00:00.000Z"),
+            ...overrides,
+        };
+    }
+
+    it("publishes the event to the notifications.dispatch queue", async () => {
+        const jobPublisher = { publish: vi.fn(async () => {}) };
+        const publisher = createHotelEventPublisher({ jobPublisher });
+
+        await publisher.publish(buildEvent());
+
+        expect(jobPublisher.publish).toHaveBeenCalledWith(
+            "notifications.dispatch",
+            {
+                type: "HOTEL_BLOCKED",
+                hotelId: HOTEL_ID,
+                actorUserId: ADMIN_ID,
+                fromStatus: "PUBLISHED",
+                toStatus: "BLOCKED",
+                reason: "Documentos inválidos.",
+                occurredAt: "2026-12-09T12:00:00.000Z",
+            },
+        );
+    });
+
+    it("refuses an invalid event before publishing", async () => {
+        const jobPublisher = { publish: vi.fn(async () => {}) };
+        const publisher = createHotelEventPublisher({ jobPublisher });
+
+        await expect(
+            publisher.publish(buildEvent({ hotelId: "hotel-1" })),
+        ).rejects.toThrow();
+        expect(jobPublisher.publish).not.toHaveBeenCalled();
+    });
+
+    it("lets a broker failure reach the caller, which only logs it", async () => {
+        const jobPublisher = {
+            publish: vi.fn(async () => {
+                throw new Error("broker down");
+            }),
+        };
+        const publisher = createHotelEventPublisher({ jobPublisher });
+
+        await expect(publisher.publish(buildEvent())).rejects.toThrow(
+            "broker down",
+        );
     });
 });

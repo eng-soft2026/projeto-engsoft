@@ -172,6 +172,41 @@ const CASES = [
         path: "/admin/hotels",
         texts: ["A unidade atingiu o limite.", "Centro"],
     },
+    {
+        template: "HOTEL_CHANGES_REQUESTED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            reason: "Fotos desatualizadas",
+        },
+        subject: "Hotel Mar precisa de correções",
+        path: `/manager/hotels/${ID}`,
+        texts: ["devolveu o hotel para rascunho", "Fotos desatualizadas"],
+    },
+    {
+        template: "HOTEL_UNBLOCKED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            status: "PUBLISHED",
+            reason: "Documentos regularizados",
+        },
+        subject: "Hotel Mar foi desbloqueado",
+        path: `/manager/hotels/${ID}`,
+        texts: ["voltou a aparecer nas buscas", "Publicado"],
+    },
+    {
+        template: "HOTEL_UNBLOCKED",
+        data: {
+            hotelId: ID,
+            hotelName: "Hotel Mar",
+            status: "DRAFT",
+            reason: "Ajustar cadastro",
+        },
+        subject: "Hotel Mar foi desbloqueado",
+        path: `/manager/hotels/${ID}`,
+        texts: ["devolveu para rascunho", "Rascunho", "Ajustar cadastro"],
+    },
 ];
 
 function render(template, data, recipientName = "Ana Souza") {
@@ -228,6 +263,10 @@ describe("e-mail templates", () => {
         ["REVIEW_REPLIED", { ...CASES[12].data, reply: UNSAFE_TEXT }],
         ["HOTEL_BLOCKED", { ...CASES[14].data, reason: UNSAFE_TEXT }],
         ["ADMIN_ALERT", { title: UNSAFE_TEXT, message: UNSAFE_TEXT }],
+        [
+            "HOTEL_UNBLOCKED",
+            { ...CASES[17].data, hotelName: UNSAFE_TEXT, reason: UNSAFE_TEXT },
+        ],
         ["WELCOME", {}],
     ])("escapes the data in the HTML of %s", (template, data) => {
         const email = render(template, data, UNSAFE_TEXT);

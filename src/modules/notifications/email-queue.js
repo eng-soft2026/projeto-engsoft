@@ -23,9 +23,11 @@ export const emailJobPayloadSchema = z.discriminatedUnion(
 
 export function createEmailQueue({ jobPublisher = defaultJobPublisher } = {}) {
     return Object.freeze({
-        async enqueue(email) {
+        async enqueue(email, { jobId } = {}) {
             const payload = emailJobPayloadSchema.parse(email);
-            await jobPublisher.publish(JOB_TYPES.EMAIL_SEND, payload);
+            await jobPublisher.publish(JOB_TYPES.EMAIL_SEND, payload, {
+                jobId,
+            });
         },
     });
 }

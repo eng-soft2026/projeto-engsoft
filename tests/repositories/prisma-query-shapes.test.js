@@ -576,6 +576,11 @@ const QUERIES = [
     ],
     ["user.listForAdmin without filters", () => users.listForAdmin({})],
     [
+        "user.listActiveIds by role",
+        () => users.listActiveIds({ role: "ADMIN" }),
+    ],
+    ["user.listActiveIds by ids", () => users.listActiveIds({ ids: [ID] })],
+    [
         "user.countForAdmin with role and search",
         () => users.countForAdmin({ role: "CUSTOMER", q: "silva" }),
     ],
@@ -917,6 +922,20 @@ const QUERIES = [
     ["notifications.findForUser", () => notifications.findForUser(ID, ID)],
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
+    [
+        "notifications.createManyIfAbsent",
+        () =>
+            notifications.createManyIfAbsent([
+                {
+                    id: ID,
+                    userId: ID,
+                    type: "HOTEL_APPROVED",
+                    title: "Hotel aprovado",
+                    message: "O hotel Hotel Mar foi aprovado e publicado.",
+                    metadata: { hotelId: ID },
+                },
+            ]),
+    ],
     ["reservations.findForPayment", () => reservations.findForPayment(ID)],
     [
         "promotions.create",

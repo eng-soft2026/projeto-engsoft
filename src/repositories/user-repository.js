@@ -61,6 +61,18 @@ export function createUserRepository(getClient = getPrisma) {
             });
         },
 
+        listActiveIds({ ids, role } = {}, client = getClient()) {
+            return client.user.findMany({
+                where: {
+                    isActive: true,
+                    ...(ids && { id: { in: ids } }),
+                    ...(role && { role }),
+                },
+                select: { id: true },
+                orderBy: { id: "asc" },
+            });
+        },
+
         countForAdmin({ role, q } = {}, client = getClient()) {
             return client.user.count({
                 where: buildAdminListWhere({ role, q }),

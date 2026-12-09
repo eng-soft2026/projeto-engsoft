@@ -95,6 +95,7 @@ describe("runWorker", () => {
             "reservation.expiration",
             "email.send",
             "analytics.aggregate",
+            "notifications.dispatch",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });

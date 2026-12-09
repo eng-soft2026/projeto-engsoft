@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { HOTEL_STATUSES } from "../../constants/hotel-statuses.js";
+import { jobPublisher as defaultJobPublisher } from "../jobs/job-publisher.js";
+import { JOB_TYPES } from "../jobs/job-queues.js";
 import { HOTEL_ACTIONS } from "./hotel-status-machine.js";
 
 export const HOTEL_EVENT_TYPES = Object.freeze({
@@ -7,6 +11,20 @@ export const HOTEL_EVENT_TYPES = Object.freeze({
     BLOCKED: "HOTEL_BLOCKED",
     UNBLOCKED: "HOTEL_UNBLOCKED",
 });
+
+const hotelStatusSchema = z.enum(Object.values(HOTEL_STATUSES));
+
+export const hotelEventPayloadSchema = z
+    .object({
+        type: z.enum(Object.values(HOTEL_EVENT_TYPES)),
+        hotelId: z.uuid(),
+        actorUserId: z.uuid(),
+        fromStatus: hotelStatusSchema,
+        toStatus: hotelStatusSchema,
+        reason: z.string().trim().min(1).nullable(),
+        occurredAt: z.iso.datetime(),
+    })
+    .strict();
 
 const EVENT_TYPE_BY_ACTION = Object.freeze({
     [HOTEL_ACTIONS.SUBMIT_REVIEW]: HOTEL_EVENT_TYPES.SUBMITTED,
@@ -38,3 +56,22 @@ export function buildHotelEvent({
 export const noopHotelEventPublisher = Object.freeze({
     async publish() {},
 });
+
+export function createHotelEventPublisher({
+    jobPublisher = defaultJobPublisher,
+} = {}) {
+    return Object.freeze({
+        async publish(event) {
+            const payload = hotelEventPayloadSchema.parse({
+                ...event,
+                occurredAt: event.occurredAt.toISOString(),
+            });
+            await jobPublisher.publish(
+                JOB_TYPES.NOTIFICATIONS_DISPATCH,
+                payload,
+            );
+        },
+    });
+}
+
+export const hotelEventPublisher = createHotelEventPublisher();
