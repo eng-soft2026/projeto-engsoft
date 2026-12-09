@@ -57,9 +57,11 @@ function assertKnownValue(catalog, value, label) {
     }
 }
 
-function assertValidTarget(admin, entityId) {
-    if (!admin?.id) {
-        throw new TypeError("An admin actor is required to audit this action.");
+function assertValidTarget(actor, role, entityId) {
+    if (!actor?.id) {
+        throw new TypeError(
+            `A valid ${role} actor is required to audit this action.`,
+        );
     }
     if (typeof entityId !== "string" || entityId === "") {
         throw new TypeError("An entity id is required to audit this action.");
@@ -67,9 +69,9 @@ function assertValidTarget(admin, entityId) {
 }
 
 export function createAuditLogger({ auditLogRepository }) {
-    async function recordAdminAction(
+    function recordEntry(
         {
-            admin,
+            userId,
             action,
             entityType,
             entityId,
@@ -82,17 +84,15 @@ export function createAuditLogger({ auditLogRepository }) {
     ) {
         assertKnownValue(AUDIT_ACTIONS, action, "audit action");
         assertKnownValue(AUDIT_ENTITY_TYPES, entityType, "audit entity type");
-        assertValidTarget(admin, entityId);
-
         return auditLogRepository.create(
             {
-                userId: admin.id,
+                userId,
                 action,
                 entityType,
                 entityId,
                 beforeData,
                 afterData,
-                reason: normalizeAuditReason(reason),
+                reason,
                 result: AUDIT_RESULTS.SUCCESS,
                 ...normalizeContext(context),
             },
@@ -100,7 +100,27 @@ export function createAuditLogger({ auditLogRepository }) {
         );
     }
 
-    return Object.freeze({ recordAdminAction });
+    async function recordAdminAction({ admin, reason, ...entry }, client) {
+        assertValidTarget(admin, "admin", entry.entityId);
+        return recordEntry(
+            {
+                ...entry,
+                userId: admin.id,
+                reason: normalizeAuditReason(reason),
+            },
+            client,
+        );
+    }
+
+    async function recordManagerAction({ manager, ...entry }, client) {
+        assertValidTarget(manager, "manager", entry.entityId);
+        return recordEntry(
+            { ...entry, userId: manager.id, reason: null },
+            client,
+        );
+    }
+
+    return Object.freeze({ recordAdminAction, recordManagerAction });
 }
 
 export const auditLogger = createAuditLogger({

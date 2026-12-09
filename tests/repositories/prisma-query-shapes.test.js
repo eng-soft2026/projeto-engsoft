@@ -15,6 +15,9 @@ import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-re
 import { createOverbookingRepository } from "../../src/repositories/overbooking-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPaymentRepository } from "../../src/repositories/payment-repository.js";
+import { createPromotionRepository } from "../../src/repositories/promotion-repository.js";
+import { createRefundRepository } from "../../src/repositories/refund-repository.js";
+import { createStripeWebhookEventRepository } from "../../src/repositories/stripe-webhook-event-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
@@ -95,6 +98,7 @@ const notifications = createNotificationRepository(() => prisma);
 const jobExecutions = createJobExecutionRepository(() => prisma);
 const emailDeliveries = createEmailDeliveryRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
+const promotions = createPromotionRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
 const searchHistory = createSearchHistoryRepository(() => prisma);
@@ -103,6 +107,8 @@ const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
 const payments = createPaymentRepository(() => prisma);
+const refunds = createRefundRepository(() => prisma);
+const stripeWebhookEvents = createStripeWebhookEventRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
@@ -122,6 +128,10 @@ const DASHBOARD_SCOPE = {
     unitId: ID,
     roomTypeId: ID,
 };
+
+const PROMOTION_TARGETS = ["HOTEL", "UNIT", "ROOM_TYPE", "ROOM"].map(
+    (type) => ({ type, id: ID }),
+);
 
 const NEW_HOTEL_IMAGE = {
     hotelId: ID,
@@ -906,7 +916,64 @@ const QUERIES = [
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
     ["reservations.findForPayment", () => reservations.findForPayment(ID)],
+    [
+        "promotions.create",
+        () =>
+            promotions.create({
+                createdByUserId: ID,
+                name: "Semana do mar",
+                discountType: "PERCENTAGE",
+                discountValue: "10.00",
+                validFrom: STAY.checkIn,
+                validUntil: STAY.checkOut,
+                stayFrom: STAY.checkIn,
+                stayUntil: STAY.checkOut,
+                minimumNights: 1,
+                minimumSubtotalAmount: null,
+                usageLimit: null,
+                isActive: true,
+                targets: PROMOTION_TARGETS,
+            }),
+    ],
+    ["promotions.findById", () => promotions.findById(ID)],
+    [
+        "promotions.update",
+        () =>
+            promotions.update(ID, {
+                isActive: false,
+                targets: PROMOTION_TARGETS,
+            }),
+    ],
+    [
+        "promotions.listManaged",
+        () =>
+            promotions.listManaged(
+                { userId: ID, hotelId: ID },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    ["promotions.countManaged", () => promotions.countManaged({ userId: ID })],
+    ["promotions.findTargets", () => promotions.findTargets(PROMOTION_TARGETS)],
     ["payments.listOpen", () => payments.listOpen(ID)],
+    ["payments.findByIntentId", () => payments.findByIntentId("pi_test")],
+    ["payments.markPaidIfUnpaid", () => payments.markPaidIfUnpaid(ID)],
+    [
+        "refunds.createRequested",
+        () =>
+            refunds.createRequested([
+                { paymentId: ID, reservationRoomId: ID, amount: "1100.00" },
+            ]),
+    ],
+    [
+        "stripeWebhookEvents.createProcessed",
+        () =>
+            stripeWebhookEvents.createProcessed({
+                stripeEventId: "evt_test",
+                type: "payment_intent.succeeded",
+                payload: { id: "evt_test" },
+                processedAt: STAY.checkIn,
+            }),
+    ],
     [
         "payments.createPending",
         () =>
@@ -1272,6 +1339,10 @@ const QUERIES = [
     [
         "reservations.lockForUpdate",
         () => reservations.lockForUpdate(ID, prisma),
+    ],
+    [
+        "reservations.findForSettlement",
+        () => reservations.findForSettlement(ID),
     ],
     [
         "reservations.listOverdueIds",

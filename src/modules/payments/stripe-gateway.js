@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import { getStripeConfig, isStripeTestKey } from "../../config/stripe.js";
 import { PAYMENT_METHODS } from "../../constants/payment.js";
-import { ServiceUnavailableError } from "../../lib/errors.js";
+import { ServiceUnavailableError, ValidationError } from "../../lib/errors.js";
 import { logger as defaultLogger } from "../../lib/logger.js";
 import { toCents } from "../../utils/money.js";
 
@@ -23,6 +23,11 @@ export const PAYMENT_INTENT_STATUSES = Object.freeze({
     SUCCEEDED: "succeeded",
 });
 
+export const PAYMENT_WEBHOOK_TYPES = Object.freeze({
+    SUCCEEDED: "payment_intent.succeeded",
+    FAILED: "payment_intent.payment_failed",
+});
+
 export class PaymentRefusedError extends Error {
     constructor() {
         super("Stripe refused the request");
@@ -42,6 +47,29 @@ function toIntent(intent) {
         id: intent.id,
         status: intent.status,
         clientSecret: intent.client_secret,
+    });
+}
+
+function toWebhookEvent({ id, type, created, livemode, data }) {
+    const { object } = data;
+    return Object.freeze({
+        id,
+        type,
+        intentId: object.id,
+        payload: {
+            id,
+            type,
+            created,
+            livemode,
+            object: {
+                id: object.id,
+                status: object.status ?? null,
+                amount: object.amount ?? null,
+                currency: object.currency ?? null,
+                metadata: object.metadata ?? {},
+                errorCode: object.last_payment_error?.code ?? null,
+            },
+        },
     });
 }
 
@@ -88,7 +116,32 @@ export function createStripeGateway({
         return callStripe("retrieve", (intents) => intents.retrieve(intentId));
     }
 
+    function constructEvent(rawBody, signature) {
+        const { webhookSecret } = getConfig();
+        if (!webhookSecret) {
+            logger.error("Payment webhook secret is missing");
+            throw createUnavailableError();
+        }
+        const stripe = requireClient();
+        try {
+            return stripe.webhooks.constructEvent(
+                rawBody,
+                signature ?? "",
+                webhookSecret,
+            );
+        } catch (error) {
+            logger.warn("Payment webhook refused", {
+                errorType: error?.type ?? "unknown",
+            });
+            throw new ValidationError("A assinatura do webhook é inválida.");
+        }
+    }
+
     return Object.freeze({
+        parseWebhookEvent(rawBody, signature) {
+            return toWebhookEvent(constructEvent(rawBody, signature));
+        },
+
         createIntent({ paymentId, reservationId, method, amount }) {
             return callStripe("create", (intents) =>
                 intents.create(

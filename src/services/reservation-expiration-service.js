@@ -8,11 +8,13 @@ import {
     isPaymentOverdue,
 } from "../modules/reservations/expiration-rules.js";
 import { reservationRepository as defaultReservationRepository } from "../repositories/reservation-repository.js";
+import { paymentService as defaultPaymentService } from "./payment-service.js";
 
 export function createReservationExpirationService({
     reservationRepository = defaultReservationRepository,
     transactionRunner = defaultTransactionRunner,
     availabilityCache = defaultAvailabilityCache,
+    paymentService = defaultPaymentService,
     clock = () => new Date(),
     batchSize = RESERVATION.expirationBatchSize,
     logger = defaultLogger,
@@ -61,6 +63,19 @@ export function createReservationExpirationService({
         return true;
     }
 
+    async function cancelPayments(reservationIds) {
+        for (const reservationId of reservationIds) {
+            try {
+                await paymentService.cancelOpenPayments(reservationId);
+            } catch (error) {
+                logger.warn("Payments of an expired reservation kept open", {
+                    reservationId,
+                    error: serializeError(error),
+                });
+            }
+        }
+    }
+
     return Object.freeze({
         async hasOverdueReservations() {
             const [overdueId] = await reservationRepository.listOverdueIds(
@@ -75,12 +90,13 @@ export function createReservationExpirationService({
                 clock(),
                 batchSize,
             );
-            let expiredCount = 0;
+            const expiredIds = [];
             let failedCount = 0;
             for (const reservationId of reservationIds) {
                 try {
-                    const isExpired = await expireReservation(reservationId);
-                    expiredCount += isExpired ? 1 : 0;
+                    if (await expireReservation(reservationId)) {
+                        expiredIds.push(reservationId);
+                    }
                 } catch (error) {
                     failedCount += 1;
                     logger.error("Reservation expiration failed", {
@@ -89,6 +105,8 @@ export function createReservationExpirationService({
                     });
                 }
             }
+            const expiredCount = expiredIds.length;
+            await cancelPayments(expiredIds);
             logger.info("Overdue reservations expired", {
                 expiredCount,
                 failedCount,

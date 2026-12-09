@@ -56,3 +56,28 @@ export function isSamePaymentRequest(
         compareAmounts(payment.amount, amount) === 0
     );
 }
+
+export function isReservationSettledBy(payment, reservation, now) {
+    const { status, holdExpiresAt, totalAmount } = reservation;
+    return (
+        status === RESERVATION_STATUSES.PENDING_PAYMENT &&
+        Boolean(holdExpiresAt) &&
+        holdExpiresAt > now &&
+        compareAmounts(payment.amount, totalAmount) === 0
+    );
+}
+
+export function listFullRefunds(payment, rooms) {
+    return rooms
+        .filter(
+            ({ createdAt, cancelledAt, totalPrice }) =>
+                createdAt <= payment.createdAt &&
+                (!cancelledAt || cancelledAt > payment.createdAt) &&
+                compareAmounts(totalPrice, 0) > 0,
+        )
+        .map(({ id, totalPrice }) => ({
+            paymentId: payment.id,
+            reservationRoomId: id,
+            amount: totalPrice,
+        }));
+}

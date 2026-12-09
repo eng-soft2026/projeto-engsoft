@@ -27,7 +27,7 @@ Topologia (`src/modules/jobs/topology.js`, declarada pelo publisher antes da pri
 
 Responsabilidades:
 
-- `reservation.expiration`: cancela reservas não pagas cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis): `PENDING_PAYMENT`, ou `PARTIALLY_CANCELLED` quando os quartos restantes ainda estão `PENDING_PAYMENT`. Reserva e quartos pendentes viram `CANCELLED` (motivo "Prazo de pagamento expirado.", sem autor), até 100 por job, uma transação por reserva com a linha travada e atualização condicional ao status: reserva confirmada antes não é tocada. Depois do commit invalida o cache de disponibilidade. Payload vazio;
+- `reservation.expiration`: cancela reservas não pagas cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis): `PENDING_PAYMENT`, ou `PARTIALLY_CANCELLED` quando os quartos restantes ainda estão `PENDING_PAYMENT`. Reserva e quartos pendentes viram `CANCELLED` (motivo "Prazo de pagamento expirado.", sem autor), até 100 por job, uma transação por reserva com a linha travada e atualização condicional ao status: reserva confirmada antes não é tocada. Depois do commit invalida o cache de disponibilidade e cancela no Stripe os pagamentos em aberto (sem nova tentativa: se falhar, o pagamento tardio é reembolsado pelo webhook, doc 12). Payload vazio;
 - `media.cleanup`: remove do Cloudinary uploads órfãos de cadastros que falharam;
 - `analytics.aggregate`: consolida `DAILY_METRIC` e reconstrói contadores do Redis a partir do MySQL.
 
