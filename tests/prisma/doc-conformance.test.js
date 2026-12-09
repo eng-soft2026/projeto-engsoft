@@ -56,7 +56,7 @@ const DOC_TABLES_BY_SECTION = {
     26: ["SYSTEM_SETTING"],
 };
 
-const PENDING_TABLES = ["REFUND", "PROMOTION"];
+const PENDING_TABLES = ["PROMOTION"];
 
 const DOC_TABLES = Object.values(DOC_TABLES_BY_SECTION).flat();
 const EXISTING_TABLES = DOC_TABLES.filter(

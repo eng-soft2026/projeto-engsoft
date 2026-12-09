@@ -5,6 +5,7 @@ import {
     MIN_INSTALLMENTS,
     PAYMENT_METHODS,
     PAYMENT_STATUSES,
+    REFUND_STATUSES,
     STRIPE_WEBHOOK_EVENT_STATUSES,
 } from "../../src/constants/payment.js";
 import { readPrismaEnumValues } from "../helpers/prisma-schema.js";
@@ -38,10 +39,20 @@ describe("payment constants", () => {
         ]);
     });
 
+    it("lists the refund states of doc 25 §17", () => {
+        expect(Object.values(REFUND_STATUSES).sort()).toEqual([
+            "COMPLETED",
+            "FAILED",
+            "PROCESSING",
+            "REQUESTED",
+        ]);
+    });
+
     it.each([
         ["PaymentMethod", PAYMENT_METHODS],
         ["PaymentStatus", PAYMENT_STATUSES],
         ["StripeWebhookEventStatus", STRIPE_WEBHOOK_EVENT_STATUSES],
+        ["RefundStatus", REFUND_STATUSES],
     ])("matches the %s enum in the Prisma schema", (enumName, values) => {
         expect(Object.values(values).sort()).toEqual(
             readPrismaEnumValues(enumName).sort(),
