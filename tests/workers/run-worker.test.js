@@ -5,9 +5,14 @@ import { jobHandlers } from "../../src/workers/job-handlers.js";
 import { jobSchedules } from "../../src/workers/job-schedules.js";
 import { runWorker } from "../../src/workers/run-worker.js";
 
-const { getRabbitMqChannel, hasOverdueReservations } = vi.hoisted(() => ({
+const {
+    getRabbitMqChannel,
+    hasOverdueReservations,
+    shouldAggregatePreviousDay,
+} = vi.hoisted(() => ({
     getRabbitMqChannel: vi.fn(),
     hasOverdueReservations: vi.fn(async () => false),
+    shouldAggregatePreviousDay: vi.fn(async () => false),
 }));
 
 vi.mock("../../src/lib/rabbitmq.js", () => ({
@@ -17,6 +22,10 @@ vi.mock("../../src/lib/rabbitmq.js", () => ({
 
 vi.mock("../../src/services/reservation-expiration-service.js", () => ({
     reservationExpirationService: { hasOverdueReservations },
+}));
+
+vi.mock("../../src/services/analytics-aggregation-service.js", () => ({
+    analyticsAggregationService: { shouldAggregatePreviousDay },
 }));
 
 function buildContext(isDrained = true) {
@@ -85,6 +94,7 @@ describe("runWorker", () => {
         expect(channel.consume.mock.calls.map(([queue]) => queue)).toEqual([
             "reservation.expiration",
             "email.send",
+            "analytics.aggregate",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });
@@ -95,5 +105,10 @@ describe("runWorker", () => {
         for (const { type } of jobSchedules) {
             expect(registry.types).toContain(type);
         }
+
+        expect(
+            jobSchedules.find(({ type }) => type === "analytics.aggregate")
+                .intervalMs,
+        ).toBe(24 * 60 * 60 * 1000);
     });
 });

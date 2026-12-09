@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PrismaClient } from "../../src/generated/prisma/client.ts";
 import { createTransactionRunner } from "../../src/lib/transaction.js";
 import { createAdminDashboardRepository } from "../../src/repositories/admin-dashboard-repository.js";
+import { createAnalyticsAggregationRepository } from "../../src/repositories/analytics-aggregation-repository.js";
 import { createAmenityRepository } from "../../src/repositories/amenity-repository.js";
 import { createAvailabilityBlockRepository } from "../../src/repositories/availability-block-repository.js";
 import { createAvailabilityRepository } from "../../src/repositories/availability-repository.js";
@@ -100,6 +101,7 @@ const emailDeliveries = createEmailDeliveryRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
 const promotions = createPromotionRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
+const analyticsAggregation = createAnalyticsAggregationRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
 const searchHistory = createSearchHistoryRepository(() => prisma);
 const blocks = createAvailabilityBlockRepository(() => prisma);
@@ -1200,6 +1202,56 @@ const QUERIES = [
     [
         "adminDashboard.findUnitCapacities",
         () => adminDashboard.findUnitCapacities([ID], STAY),
+    ],
+    [
+        "analyticsAggregation.listHotels",
+        () => analyticsAggregation.listHotels(),
+    ],
+    [
+        "analyticsAggregation.listRoomTypes",
+        () => analyticsAggregation.listRoomTypes(),
+    ],
+    [
+        "analyticsAggregation.listCapacityUnits",
+        () => analyticsAggregation.listCapacityUnits(STAY.checkIn),
+    ],
+    [
+        "analyticsAggregation.listReservationItems",
+        () => analyticsAggregation.listReservationItems(STAY.checkIn),
+    ],
+    [
+        "analyticsAggregation.listSoldNights",
+        () => analyticsAggregation.listSoldNights(STAY.checkIn),
+    ],
+    [
+        "analyticsAggregation.listCompletedRefunds",
+        () => analyticsAggregation.listCompletedRefunds(STAY.checkIn),
+    ],
+    [
+        "analyticsAggregation.hasMetricsForDate",
+        () => analyticsAggregation.hasMetricsForDate(STAY.checkIn),
+    ],
+    [
+        "analyticsAggregation.upsertDailyMetrics",
+        () =>
+            analyticsAggregation.upsertDailyMetrics(STAY.checkIn, [
+                {
+                    scopeKey: "platform",
+                    hotelId: null,
+                    unitId: null,
+                    roomTypeId: null,
+                    grossRevenue: "0.00",
+                    netRevenue: "0.00",
+                    platformCommission: "0.00",
+                    serviceFeeRevenue: "0.00",
+                    refundsAmount: "0.00",
+                    reservationsCount: 0,
+                    cancellationsCount: 0,
+                    noShowCount: 0,
+                    completedStays: 0,
+                    occupancyRate: "0.00",
+                },
+            ]),
     ],
     [
         "search.findCandidateUnits without filters or dates",
