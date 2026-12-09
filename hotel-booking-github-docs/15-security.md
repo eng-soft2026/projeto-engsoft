@@ -108,7 +108,9 @@ Administrador possui acesso global.
 
 - validar webhook;
 - idempotência;
-- nunca confirmar pagamento apenas pelo front-end.
+- nunca confirmar pagamento apenas pelo front-end;
+- `STRIPE_SECRET_KEY` só em modo de teste (`sk_test_` ou `rk_test_`): qualquer outra chave é recusada e o pagamento responde `503`;
+- a chave de idempotência do PaymentIntent é o `id` do `PAYMENT` (uma por tentativa); o `clientSecret` só vai na resposta ao dono da reserva, nunca no banco nem no log.
 
 ## CPF e CNPJ
 

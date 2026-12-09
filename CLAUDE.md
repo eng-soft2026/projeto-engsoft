@@ -107,6 +107,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Health: `/api/health` and `/api/health/ready` (MySQL, Redis and RabbitMQ probes in `readinessProbes`).
 - Jobs (doc 24): publish only through `jobPublisher.publish(type, payload)` (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
 - Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
+- Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook confirms.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
 - Pages: customer `src/app/(customer)/`, manager `src/app/(manager)/manager/`, admin `src/app/(admin)/admin/` (layouts authorize). New top-level screen → `navigation-links.js` and doc 18 route map. Redirect targets via `resolveCallbackUrl`.
 

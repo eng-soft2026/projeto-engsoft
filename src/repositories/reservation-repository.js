@@ -132,6 +132,15 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
     },
 });
 
+const RESERVATION_PAYMENT_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    status: true,
+    holdExpiresAt: true,
+    grossAmount: true,
+    totalAmount: true,
+});
+
 const RESERVATION_STATUS_CHANGE_FIELDS = Object.freeze({
     id: true,
     status: true,
@@ -338,6 +347,13 @@ export function createReservationRepository(getClient = getPrisma) {
 
         async lockForUpdate(id, client) {
             await client.$queryRaw`SELECT id FROM reservation WHERE id = ${id} FOR UPDATE`;
+        },
+
+        findForPayment(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_PAYMENT_FIELDS,
+            });
         },
 
         findForCancellation(id, client = getClient()) {

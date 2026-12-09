@@ -80,6 +80,7 @@ RESERVATION_CANNOT_BE_CANCELLED
 RESERVATION_CANNOT_BE_CHANGED
 INVALID_RESERVATION_STATUS
 PAYMENT_FAILED
+PAYMENT_IN_PROGRESS
 REFUND_FAILED
 INVALID_GUEST_DATA
 INVALID_CPF
@@ -494,6 +495,8 @@ POST /api/payments/create-intent
 POST /api/payments/webhook
 POST /api/refunds
 ```
+
+- `POST /api/payments/create-intent` (CUSTOMER dono da reserva; outro `404 RESERVATION_NOT_FOUND`): `{ reservationId, method, installments }` (`method` em `CREDIT_CARD | DEBIT_CARD | PIX`; `installments` de 1 a 12, padrão 1). O valor é sempre o `total_amount` da reserva; valor enviado pelo cliente é ignorado. Só reserva `PENDING_PAYMENT` (`409 INVALID_RESERVATION_STATUS`) com hold ativo (`409 HOLD_EXPIRED`). Mais de 1 parcela só em `CREDIT_CARD` com bruto acima de R$ 1.500,00 (`400`). Grava `PAYMENT` `PENDING` e cria o PaymentIntent no Stripe. `201` com `data: { id, reservationId, method, installments, amount, status, holdExpiresAt, clientSecret }`. Repetir o mesmo pedido responde `200` com o mesmo pagamento; mudar método ou parcelas cancela o anterior no Stripe e cria outro. Pagamento já em processamento ou pago no Stripe: `409 PAYMENT_IN_PROGRESS`. Stripe recusa a forma de pagamento: `409 PAYMENT_FAILED` e a tentativa fica `FAILED`. Stripe indisponível ou sem chave de teste: `503 SERVICE_UNAVAILABLE`. Nunca confirma a reserva (webhook).
 
 ## Regra
 
