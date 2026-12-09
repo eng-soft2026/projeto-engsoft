@@ -364,6 +364,48 @@ describe("managerDashboardService.getDashboard", () => {
 });
 
 describe("managerDashboardService.getAnalyticsDashboard", () => {
+    it("builds the daily series when the cached dashboard has only period totals", async () => {
+        const cached = {
+            period: { from: "2027-03-10", to: "2027-03-12" },
+            filters: { hotelId: null, unitId: null, roomTypeId: null },
+        };
+        const cache = createCache(cached);
+        const repository = createRepository({
+            listAnalyticsRooms: vi.fn().mockResolvedValue([
+                {
+                    status: "CONFIRMED",
+                    grossAmount: "80.00",
+                    platformCommission: "8.00",
+                    reservationId: "reservation-1",
+                    reservation: {
+                        checkIn: new Date("2027-03-10T00:00:00.000Z"),
+                    },
+                },
+            ]),
+            listSoldNights: vi.fn().mockResolvedValue([]),
+        });
+        const { service } = createService({ repository, cache });
+
+        const dashboard = await service.getAnalyticsDashboard(MANAGER, {
+            from: "2027-03-10",
+            to: "2027-03-12",
+        });
+
+        expect(dashboard.daily).toHaveLength(2);
+        expect(dashboard.daily[0]).toMatchObject({
+            date: "2027-03-10",
+            grossAmount: "80.00",
+        });
+        expect(dashboard.daily[1]).toMatchObject({
+            date: "2027-03-11",
+            grossAmount: "0.00",
+            cancellations: 0,
+        });
+        expect(repository.listAnalyticsRooms).toHaveBeenCalledOnce();
+        expect(repository.listSoldNights).toHaveBeenCalledOnce();
+        expect(repository.findUnitCapacities).toHaveBeenCalledOnce();
+    });
+
     it("builds daily metrics with scoped filters and fills the selected range", async () => {
         const repository = createRepository({
             listAnalyticsRooms: vi.fn().mockResolvedValue([
