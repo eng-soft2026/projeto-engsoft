@@ -102,6 +102,8 @@ UNIT_IMAGE_NOT_FOUND
 PRICE_PERIOD_NOT_FOUND
 PRICE_PERIOD_OVERLAP
 PRICE_PERIOD_PAST
+PROMOTION_NOT_FOUND
+PROMOTION_EXPIRED
 GEOCODING_NOT_FOUND
 BLOCK_NOT_FOUND
 BLOCK_OVERLAP
@@ -523,6 +525,14 @@ PATCH /api/manager/promotions/:id
 POST /api/manager/promotions/:id/activate
 POST /api/manager/promotions/:id/deactivate
 ```
+
+- Só `MANAGER`, proprietário ou adicional do hotel da promoção (RN091, RN110). Promoção inexistente ou de hotel alheio `404 PROMOTION_NOT_FOUND`.
+- Corpo do `POST`: `name`, `discountType` (`PERCENTAGE` de 1 a 70, ou `FIXED_AMOUNT` a partir de 1.00, por diária), `discountValue`, `validFrom`, `validUntil`, `stayFrom`, `stayUntil` (`AAAA-MM-DD`, inclusivas), `minimumNights` (padrão 1), `minimumSubtotalAmount` e `usageLimit` (opcionais, `null` = sem limite), `isActive` (padrão `true`) e `targets` (1 a 100 itens `{ type, id }`, `type` em `HOTEL | UNIT | ROOM_TYPE | ROOM`). `validUntil` anterior a hoje ou alvos de hotéis diferentes `400`; alvo inexistente ou alheio `404` do recurso (`HOTEL_NOT_FOUND`, `UNIT_NOT_FOUND`, `ROOM_TYPE_NOT_FOUND`, `ROOM_NOT_FOUND`).
+- Resposta: os mesmos campos mais `id`, `hotelId`, `usageCount`, `status` (`SCHEDULED | ACTIVE | EXPIRED | INACTIVE`, calculado), `targets` com `name` (número, no quarto), `createdAt` e `updatedAt`.
+- `GET`: paginado, mais recentes primeiro, filtro opcional `hotelId` (hotel alheio `404 HOTEL_NOT_FOUND`).
+- `PATCH`: qualquer subconjunto dos campos do `POST`, exceto `isActive`; `targets` substitui o conjunto, no mesmo hotel; `usageLimit` não pode ficar abaixo de `usageCount` (`400`).
+- `activate` e `deactivate` não recebem corpo e são idempotentes. Ativar promoção com a validade encerrada `409 PROMOTION_EXPIRED`.
+- Criar, editar e ativar exigem o hotel em `DRAFT` ou `PUBLISHED` (`409 INVALID_HOTEL_STATUS`); desativar é sempre permitido.
 
 ## Maps / geocoding
 
