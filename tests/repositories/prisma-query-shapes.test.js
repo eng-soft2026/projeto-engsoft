@@ -605,6 +605,13 @@ const QUERIES = [
                 `room-types/${ID}/${ID}`,
             ),
     ],
+    [
+        "reviewMedia.findMany by Cloudinary public ids",
+        () =>
+            mediaReferences.listReferencedPublicIds("REVIEW", [
+                `reviews/${ID}/${ID}`,
+            ]),
+    ],
     ["hotel.lockForUpdate", () => hotels.lockForUpdate(ID, prisma)],
     ["hotelImage.listByOwner", () => hotelImages.listByOwner(ID)],
     ["hotelImage.findById", () => hotelImages.findById(ID)],

@@ -10,11 +10,13 @@ const {
     hasOverdueReservations,
     shouldAggregatePreviousDay,
     hasPendingReminders,
+    isMediaCleanupEnabled,
 } = vi.hoisted(() => ({
     getRabbitMqChannel: vi.fn(),
     hasOverdueReservations: vi.fn(async () => false),
     shouldAggregatePreviousDay: vi.fn(async () => false),
     hasPendingReminders: vi.fn(async () => false),
+    isMediaCleanupEnabled: vi.fn(() => false),
 }));
 
 vi.mock("../../src/lib/rabbitmq.js", () => ({
@@ -32,6 +34,10 @@ vi.mock("../../src/services/analytics-aggregation-service.js", () => ({
 
 vi.mock("../../src/services/checkin-reminder-service.js", () => ({
     checkInReminderService: { hasPendingReminders },
+}));
+
+vi.mock("../../src/services/media-cleanup-service.js", () => ({
+    mediaCleanupService: { isEnabled: isMediaCleanupEnabled },
 }));
 
 function buildContext(isDrained = true) {
@@ -103,6 +109,7 @@ describe("runWorker", () => {
             "analytics.aggregate",
             "notifications.dispatch",
             "checkin.reminder",
+            "media.cleanup",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });
@@ -122,5 +129,9 @@ describe("runWorker", () => {
             jobSchedules.find(({ type }) => type === "checkin.reminder")
                 .intervalMs,
         ).toBe(15 * 60 * 1000);
+        expect(
+            jobSchedules.find(({ type }) => type === "media.cleanup")
+                .intervalMs,
+        ).toBe(24 * 60 * 60 * 1000);
     });
 });

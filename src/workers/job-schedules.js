@@ -2,6 +2,7 @@ import { JOB_TYPES } from "../modules/jobs/job-queues.js";
 import { reservationExpirationService } from "../services/reservation-expiration-service.js";
 import { analyticsAggregationService } from "../services/analytics-aggregation-service.js";
 import { checkInReminderService } from "../services/checkin-reminder-service.js";
+import { mediaCleanupService } from "../services/media-cleanup-service.js";
 
 const MS_PER_MINUTE = 60 * 1000;
 const CHECKIN_REMINDER_INTERVAL_MINUTES = 15;
@@ -24,5 +25,10 @@ export const jobSchedules = Object.freeze([
         type: JOB_TYPES.CHECKIN_REMINDER,
         intervalMs: CHECKIN_REMINDER_INTERVAL_MINUTES * MS_PER_MINUTE,
         shouldPublish: () => checkInReminderService.hasPendingReminders(),
+    }),
+    Object.freeze({
+        type: JOB_TYPES.MEDIA_CLEANUP,
+        intervalMs: MS_PER_DAY,
+        shouldPublish: async () => mediaCleanupService.isEnabled(),
     }),
 ]);

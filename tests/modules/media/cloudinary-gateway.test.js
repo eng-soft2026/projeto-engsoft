@@ -148,4 +148,80 @@ describe("cloudinaryGateway", () => {
         );
         expect(error.cause).toBeUndefined();
     });
+    it("lists uploaded assets by folder prefix with the next cursor", async () => {
+        const resources = vi.fn().mockResolvedValue({
+            resources: [
+                {
+                    public_id: "hotels/h1/a1",
+                    resource_type: "image",
+                    created_at: "2026-01-08T12:00:00Z",
+                },
+            ],
+            next_cursor: "cursor-2",
+        });
+        const gateway = createCloudinaryGateway({
+            getConfig: () => CONFIG,
+            sdk: { api: { resources } },
+        });
+
+        const page = await gateway.listResources({
+            resourceType: "image",
+            prefix: "hotels/",
+            nextCursor: "cursor-1",
+            maxResults: 500,
+        });
+
+        expect(page).toEqual({
+            resources: [
+                {
+                    publicId: "hotels/h1/a1",
+                    resourceType: "image",
+                    createdAt: new Date("2026-01-08T12:00:00Z"),
+                },
+            ],
+            nextCursor: "cursor-2",
+        });
+        expect(resources).toHaveBeenCalledWith({
+            resource_type: "image",
+            type: "upload",
+            prefix: "hotels/",
+            max_results: 500,
+            next_cursor: "cursor-1",
+            cloud_name: "demo-cloud",
+            api_key: "chave-publica",
+            api_secret: "segredo-de-teste",
+        });
+    });
+
+    it("starts the listing without a cursor and hides the SDK rejection", async () => {
+        const resources = vi
+            .fn()
+            .mockResolvedValueOnce({ resources: [] })
+            .mockRejectedValueOnce({
+                request_options: { auth: "chave-publica:segredo-de-teste" },
+                error: { message: "Rate limited", http_code: 420 },
+            });
+        const gateway = createCloudinaryGateway({
+            getConfig: () => CONFIG,
+            sdk: { api: { resources } },
+        });
+        const options = {
+            resourceType: "video",
+            prefix: "reviews/",
+            maxResults: 500,
+        };
+
+        await expect(gateway.listResources(options)).resolves.toEqual({
+            resources: [],
+            nextCursor: null,
+        });
+        expect(resources.mock.calls[0][0]).not.toHaveProperty("next_cursor");
+        const error = await gateway
+            .listResources(options)
+            .catch((reason) => reason);
+        expect(error.message).toBe(
+            "Cloudinary resource listing failed with status 420",
+        );
+        expect(error.cause).toBeUndefined();
+    });
 });
