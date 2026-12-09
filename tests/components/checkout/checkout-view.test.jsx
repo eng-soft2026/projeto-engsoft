@@ -52,6 +52,7 @@ function buildRoom(id, number, maxGuests, roomTypeName) {
         nightGroups: [{ price: "250.00", nightCount: 2, amount: "500.00" }],
         subtotalAmount: "500.00",
         discountAmount: null,
+        promotionName: null,
         serviceFee: "50.00",
         totalPrice: "550.00",
     };
@@ -84,6 +85,7 @@ const CHECKOUT = Object.freeze({
         {
             ...buildRoom(ROOM_B, "102", 2, "Luxo"),
             discountAmount: "20.00",
+            promotionName: "Verão",
             totalPrice: "528.00",
         },
     ],
@@ -224,6 +226,10 @@ describe("CheckoutView", () => {
         expect(within(summary).getByText("R$ 1.000,00")).toBeInTheDocument();
         expect(within(summary).getByText("R$ 98,00")).toBeInTheDocument();
         expect(within(summary).getAllByText("- R$ 20,00")).toHaveLength(2);
+        expect(
+            within(summary).getByText("Desconto (Verão)"),
+        ).toBeInTheDocument();
+        expect(within(summary).getByText("Desconto")).toBeInTheDocument();
         expect(within(summary).getByText("R$ 528,00")).toBeInTheDocument();
         expect(router.replace).not.toHaveBeenCalled();
     });

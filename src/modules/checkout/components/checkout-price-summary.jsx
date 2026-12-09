@@ -17,11 +17,16 @@ function SummaryRow({ label, value, isStrong = false }) {
     );
 }
 
-function DiscountRow({ amount }) {
+function DiscountRow({ amount, promotionName = null }) {
     if (!amount) {
         return null;
     }
-    return <SummaryRow label="Desconto" value={`- ${formatPrice(amount)}`} />;
+    return (
+        <SummaryRow
+            label={promotionName ? `Desconto (${promotionName})` : "Desconto"}
+            value={`- ${formatPrice(amount)}`}
+        />
+    );
 }
 
 function RoomPriceLines({ room }) {
@@ -38,7 +43,10 @@ function RoomPriceLines({ room }) {
                         value={formatPrice(group.amount)}
                     />
                 ))}
-                <DiscountRow amount={room.discountAmount} />
+                <DiscountRow
+                    amount={room.discountAmount}
+                    promotionName={room.promotionName}
+                />
                 <SummaryRow
                     label="Taxa de serviço"
                     value={formatPrice(room.serviceFee)}

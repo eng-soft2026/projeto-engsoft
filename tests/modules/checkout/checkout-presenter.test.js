@@ -95,7 +95,15 @@ describe("checkout presenter", () => {
                 nightCount: 2,
                 rooms: [
                     buildRoomQuote("room-a"),
-                    buildRoomQuote("room-b", { discountAmount: "10.00" }),
+                    buildRoomQuote("room-b", {
+                        discountAmount: "10.00",
+                        promotion: {
+                            id: "promotion-1",
+                            name: "Verão",
+                            discountType: "FIXED_AMOUNT",
+                            discountValue: "5.00",
+                        },
+                    }),
                 ],
                 totals: {
                     subtotalAmount: "1100.00",
@@ -130,10 +138,12 @@ describe("checkout presenter", () => {
             ],
             subtotalAmount: "550.00",
             discountAmount: null,
+            promotionName: null,
             serviceFee: "55.00",
             totalPrice: "605.00",
         });
         expect(checkout.rooms[1].discountAmount).toBe("10.00");
+        expect(checkout.rooms[1].promotionName).toBe("Verão");
         expect(checkout.totals).toEqual({
             subtotalAmount: "1100.00",
             discountAmount: "10.00",

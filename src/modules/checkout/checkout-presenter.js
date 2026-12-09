@@ -46,6 +46,7 @@ function presentRoomQuote(room, roomQuote) {
         nightGroups: groupNightPrices(roomQuote.nights),
         subtotalAmount: roomQuote.subtotalAmount,
         discountAmount: toOptionalDiscount(roomQuote.discountAmount),
+        promotionName: roomQuote.promotion?.name ?? null,
         serviceFee: roomQuote.serviceFee,
         totalPrice: roomQuote.totalPrice,
     };
