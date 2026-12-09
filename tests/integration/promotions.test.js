@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { BUSINESS_TIME_ZONE } from "../../src/constants/time-zone.js";
 import { getPrisma } from "../../src/lib/prisma.js";
 import { createPromotionSchema } from "../../src/schemas/promotion-schemas.js";
+import { homeService } from "../../src/services/home-service.js";
 import { hotelManagerService } from "../../src/services/hotel-manager-service.js";
 import { promotionService } from "../../src/services/promotion-service.js";
 import {
@@ -169,5 +170,46 @@ describe("promotions against MySQL", () => {
                 where: { entityType: "PROMOTION" },
             }),
         ).toBe(0);
+    });
+
+    it("lists open offers of published hotels on the home and drops expired ones", async () => {
+        const { id } = await promotionService.createPromotion(
+            owner,
+            input,
+            CONTEXT,
+        );
+        const prisma = getPrisma();
+
+        expect((await homeService.getHome()).offers).toEqual([]);
+
+        await prisma.hotel.update({
+            where: { id: hotel.id },
+            data: { status: "PUBLISHED" },
+        });
+        expect((await homeService.getHome()).offers).toMatchObject([
+            {
+                id,
+                discountValue: "10.00",
+                validUntil: input.validUntil,
+                hotel: { id: hotel.id, coverImage: null },
+            },
+        ]);
+
+        await prisma.promotion.update({
+            where: { id },
+            data: { usageLimit: 1, usageCount: 1 },
+        });
+        expect((await homeService.getHome()).offers).toEqual([]);
+
+        const today = getCalendarDateInTimeZone(new Date(), BUSINESS_TIME_ZONE);
+        await prisma.promotion.update({
+            where: { id },
+            data: {
+                usageLimit: null,
+                validFrom: calendarDateToDate(addDays(today, -10)),
+                validUntil: calendarDateToDate(addDays(today, -1)),
+            },
+        });
+        expect((await homeService.getHome()).offers).toEqual([]);
     });
 });

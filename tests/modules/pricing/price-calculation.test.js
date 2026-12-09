@@ -5,6 +5,7 @@ import {
     applyNoPromotion,
     calculateReservationTotals,
     calculateRoomQuote,
+    calculateUndiscountedTotal,
     listStayDates,
     resolveBasePrice,
     resolveNightPrice,
@@ -317,5 +318,28 @@ describe("calculateReservationTotals", () => {
 
     it("returns zeros for no items", () => {
         expect(calculateReservationTotals([]).totalAmount).toBe("0.00");
+    });
+});
+
+describe("calculateUndiscountedTotal", () => {
+    it("adds the service fee to the subtotal without the discount", () => {
+        expect(calculateUndiscountedTotal("446.88")).toBe("491.56");
+    });
+
+    it("matches the total of the same quote without a promotion", () => {
+        const stayDates = listStayDates("2026-12-10", "2026-12-12");
+        const quote = calculateRoomQuote(
+            buildRoom({ roomTypePrice: "123.45" }),
+            stayDates,
+            () => ({ promotion: null, discountAmount: "20.00" }),
+        );
+        const withoutPromotion = calculateRoomQuote(
+            buildRoom({ roomTypePrice: "123.45" }),
+            stayDates,
+        );
+
+        expect(calculateUndiscountedTotal(quote.subtotalAmount)).toBe(
+            withoutPromotion.totalPrice,
+        );
     });
 });

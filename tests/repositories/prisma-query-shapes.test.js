@@ -1754,6 +1754,10 @@ const QUERIES = [
         () => jobExecutions.groupByTypeAndStatus(),
     ],
     ["payments.groupByStatus", () => payments.groupByStatus()],
+    [
+        "promotions.listPublicOffers",
+        () => promotions.listPublicOffers({ today: STAY.checkIn, take: 8 }),
+    ],
 ];
 
 describe("repository queries are valid Prisma queries (no database needed)", () => {

@@ -165,6 +165,7 @@ describe("SearchService.search", () => {
                     },
                     availableRoomCount: 1,
                     price: null,
+                    originalPrice: null,
                     rating: { average: null, count: 0 },
                 },
             ],
@@ -465,6 +466,53 @@ describe("SearchService.search", () => {
             ).toEqual([
                 ["a", "250.50"],
                 ["b", "90.00"],
+            ]);
+        });
+
+        it("shows the discounted price and the price without the promotion", async () => {
+            const pricingService = {
+                quoteStay: vi.fn(async () => ({
+                    rooms: [
+                        {
+                            roomId: "a-1",
+                            subtotalAmount: "200.00",
+                            discountAmount: "40.00",
+                            totalPrice: "176.00",
+                        },
+                        {
+                            roomId: "a-2",
+                            subtotalAmount: "190.00",
+                            discountAmount: "0.00",
+                            totalPrice: "209.00",
+                        },
+                        {
+                            roomId: "b-1",
+                            subtotalAmount: "300.00",
+                            discountAmount: "0.00",
+                            totalPrice: "330.00",
+                        },
+                    ],
+                })),
+            };
+            const { service } = createService(
+                [
+                    buildUnitWithRooms("a", ["a-1", "a-2"]),
+                    buildUnitWithRooms("b", ["b-1"]),
+                ],
+                { pricingService },
+            );
+
+            const result = await service.search(STAY_QUERY);
+
+            expect(
+                result.items.map(({ unitId, price, originalPrice }) => [
+                    unitId,
+                    price,
+                    originalPrice,
+                ]),
+            ).toEqual([
+                ["a", "176.00", "220.00"],
+                ["b", "330.00", null],
             ]);
         });
 

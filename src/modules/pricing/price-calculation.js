@@ -87,6 +87,11 @@ function calculateItemAmounts(subtotal, discountAmount) {
     };
 }
 
+export function calculateUndiscountedTotal(subtotalAmount) {
+    const subtotal = floorToCents(subtotalAmount);
+    return toDecimalString(calculateItemAmounts(subtotal, ZERO).total);
+}
+
 export function calculateRoomQuote(
     room,
     stayDates,

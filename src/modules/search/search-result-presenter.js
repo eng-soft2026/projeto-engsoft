@@ -23,15 +23,28 @@ export function countNights({ checkIn, checkOut }) {
     return Math.round(elapsed / MILLISECONDS_PER_DAY);
 }
 
-function presentPrice(totalPrice, nights) {
+function calculatePerNight(totalPrice, nights) {
+    return toDecimalString(floorToCents(floorToCents(totalPrice).div(nights)));
+}
+
+function presentOriginalPrice(originalPrice, nights) {
+    if (!originalPrice) {
+        return { originalTotal: null, originalPerNight: null };
+    }
+    return {
+        originalTotal: toDecimalString(originalPrice),
+        originalPerNight: calculatePerNight(originalPrice, nights),
+    };
+}
+
+function presentPrice({ price: totalPrice, originalPrice }, nights) {
     if (totalPrice === null || !nights) {
         return null;
     }
     return {
         total: toDecimalString(totalPrice),
-        perNight: toDecimalString(
-            floorToCents(floorToCents(totalPrice).div(nights)),
-        ),
+        perNight: calculatePerNight(totalPrice, nights),
+        ...presentOriginalPrice(originalPrice, nights),
         nights,
     };
 }
@@ -63,6 +76,6 @@ export function presentSearchResult(card, query) {
     return {
         ...card,
         href: buildUnitResultHref(card.unitId, query),
-        price: presentPrice(card.price, countNights(query)),
+        price: presentPrice(card, countNights(query)),
     };
 }

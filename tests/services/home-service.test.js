@@ -1,9 +1,36 @@
 import { describe, expect, it, vi } from "vitest";
+import { Decimal } from "../../src/generated/prisma/internal/prismaNamespace.ts";
 import {
+    OFFERS_LIMIT,
     POPULAR_DESTINATIONS_LIMIT,
     createHomeService,
     rankPopularDestinations,
 } from "../../src/services/home-service.js";
+import { createFakeClock } from "../helpers/factories/fake-clock.js";
+
+const NOW = "2026-12-10T01:30:00.000Z";
+
+const HOTEL = Object.freeze({
+    id: "hotel-1",
+    name: "Hotel Atlântico",
+    category: "4 estrelas",
+    images: [],
+});
+
+function buildOffer(overrides = {}) {
+    return {
+        id: "promo-1",
+        name: "Verão",
+        discountType: "PERCENTAGE",
+        discountValue: new Decimal("15"),
+        minimumNights: 2,
+        stayFrom: new Date("2026-12-01T00:00:00.000Z"),
+        stayUntil: new Date("2027-02-28T00:00:00.000Z"),
+        validUntil: new Date("2027-01-31T00:00:00.000Z"),
+        hotel: HOTEL,
+        ...overrides,
+    };
+}
 
 function buildRoom(id, city, state = "SP") {
     return { id, unit: { address: { city, state } } };
@@ -16,14 +43,23 @@ function buildRoomStays(...entries) {
     }));
 }
 
-function createService({ roomStays = [], rooms = [] } = {}) {
+function createService({ roomStays = [], rooms = [], offers = [] } = {}) {
     const homeRepository = {
         countCompletedStaysByRoom: vi.fn().mockResolvedValue(roomStays),
         findRoomCities: vi.fn().mockResolvedValue(rooms),
     };
+    const promotionRepository = {
+        listPublicOffers: vi.fn().mockResolvedValue(offers),
+    };
+    const clock = createFakeClock(NOW);
     return {
-        service: createHomeService({ homeRepository }),
+        service: createHomeService({
+            homeRepository,
+            promotionRepository,
+            clock: clock.now,
+        }),
         homeRepository,
+        promotionRepository,
     };
 }
 
@@ -133,5 +169,78 @@ describe("HomeService.getHome", () => {
 
         expect(popularDestinations).toEqual([]);
         expect(homeRepository.findRoomCities).not.toHaveBeenCalled();
+    });
+});
+
+describe("HomeService.getHome offers", () => {
+    it("lists the open offers of today in the business time zone", async () => {
+        const { service, promotionRepository } = createService({
+            offers: [buildOffer()],
+        });
+
+        const { offers } = await service.getHome();
+
+        expect(promotionRepository.listPublicOffers).toHaveBeenCalledWith({
+            today: new Date("2026-12-09T00:00:00.000Z"),
+            take: OFFERS_LIMIT,
+        });
+        expect(offers).toEqual([
+            {
+                id: "promo-1",
+                name: "Verão",
+                discountType: "PERCENTAGE",
+                discountValue: "15.00",
+                minimumNights: 2,
+                stayFrom: "2026-12-01",
+                stayUntil: "2027-02-28",
+                validUntil: "2027-01-31",
+                hotel: {
+                    id: "hotel-1",
+                    name: "Hotel Atlântico",
+                    category: "4 estrelas",
+                    coverImage: null,
+                },
+            },
+        ]);
+    });
+
+    it("shows the hotel cover and never its other image fields", async () => {
+        const { service } = createService({
+            offers: [
+                buildOffer({
+                    hotel: {
+                        ...HOTEL,
+                        images: [
+                            {
+                                url: "https://img/capa.jpg",
+                                width: 800,
+                                height: 600,
+                            },
+                        ],
+                    },
+                }),
+            ],
+        });
+
+        const { offers } = await service.getHome();
+
+        expect(offers[0].hotel.coverImage).toEqual({
+            url: "https://img/capa.jpg",
+            width: 800,
+            height: 600,
+        });
+    });
+
+    it("skips an offer without a public hotel", async () => {
+        const { service } = createService({
+            offers: [
+                buildOffer({ hotel: null }),
+                buildOffer({ id: "promo-2" }),
+            ],
+        });
+
+        const { offers } = await service.getHome();
+
+        expect(offers.map(({ id }) => id)).toEqual(["promo-2"]);
     });
 });

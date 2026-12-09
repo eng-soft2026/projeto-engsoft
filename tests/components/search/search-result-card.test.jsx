@@ -29,6 +29,27 @@ describe("SearchResultCard", () => {
         ).toBeInTheDocument();
     });
 
+    it("strikes through the price without the promotion", () => {
+        const { unmount } = renderCard(
+            buildSearchResult({
+                price: {
+                    total: "1080.00",
+                    perNight: "360.00",
+                    originalTotal: "1350.00",
+                    originalPerNight: "450.00",
+                    nights: 3,
+                },
+            }),
+        );
+
+        expect(screen.getByText("R$ 450,00").tagName).toBe("S");
+        expect(screen.getByText("R$ 360,00")).toBeInTheDocument();
+        unmount();
+
+        renderCard(buildSearchResult());
+        expect(screen.getByText("R$ 450,00").tagName).not.toBe("S");
+    });
+
     it("asks for dates when there is no price", () => {
         renderCard(buildSearchResult({ price: null }));
 
