@@ -1,10 +1,7 @@
 import { Decimal } from "../../generated/prisma/internal/prismaNamespace.ts";
-import {
-    PLATFORM_COMMISSION_RATE,
-    PRICE_SOURCES,
-    SERVICE_FEE_RATE,
-} from "../../constants/pricing.js";
+import { PRICE_SOURCES } from "../../constants/pricing.js";
 import { ERROR_CODES, ValidationError } from "../../lib/errors.js";
+import { calculatePlatformFees } from "../payments/payment-rules.js";
 import {
     calendarDateToDate,
     dateToCalendarDate,
@@ -79,10 +76,7 @@ export function sumAmounts(values) {
 function calculateItemAmounts(subtotal, discountAmount) {
     const discount = clampDiscount(discountAmount, subtotal);
     const gross = subtotal.minus(discount);
-    const serviceFee = floorToCents(gross.times(SERVICE_FEE_RATE));
-    const platformCommission = floorToCents(
-        gross.times(PLATFORM_COMMISSION_RATE),
-    );
+    const { serviceFee, platformCommission } = calculatePlatformFees(gross);
     return {
         subtotal,
         discount,

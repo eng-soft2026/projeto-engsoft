@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
     assertInstallmentsAllowed,
     assertReservationPayable,
+    calculatePlatformFees,
+    getMaxInstallments,
     isSamePaymentRequest,
+    resolvePaymentExpiresAt,
 } from "../../../src/modules/payments/payment-rules.js";
 
 const NOW = new Date("2026-12-09T12:00:00.000Z");
@@ -29,6 +32,105 @@ describe("assertInstallmentsAllowed (RN062)", () => {
         expect(() =>
             assertInstallmentsAllowed({ method, installments, grossAmount }),
         ).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR" }));
+    });
+});
+
+describe("assertInstallmentsAllowed over the installment range (RN062)", () => {
+    const INSTALLMENTS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+    it.each(INSTALLMENTS)("accepts %i installments over 1500.01", (count) => {
+        expect(() =>
+            assertInstallmentsAllowed({
+                method: "CREDIT_CARD",
+                installments: count,
+                grossAmount: "1500.01",
+            }),
+        ).not.toThrow();
+    });
+
+    it.each(INSTALLMENTS.filter((count) => count > 1))(
+        "refuses %i installments over 1500.00",
+        (count) => {
+            expect(() =>
+                assertInstallmentsAllowed({
+                    method: "CREDIT_CARD",
+                    installments: count,
+                    grossAmount: "1500.00",
+                }),
+            ).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR" }));
+        },
+    );
+});
+
+describe("getMaxInstallments", () => {
+    it.each([
+        ["CREDIT_CARD", "1500.00", 1],
+        ["CREDIT_CARD", "1500.01", 12],
+        ["DEBIT_CARD", "1500.01", 1],
+        ["PIX", "1500.01", 1],
+    ])("allows %s over %s up to %i", (method, grossAmount, expected) => {
+        expect(getMaxInstallments({ method, grossAmount })).toBe(expected);
+    });
+});
+
+describe("calculatePlatformFees (RN060, RN061)", () => {
+    it.each([
+        ["1500.00", "150.00", "150.00"],
+        ["1500.01", "150.00", "150.00"],
+        ["123.49", "12.34", "12.34"],
+        ["0.09", "0.00", "0.00"],
+    ])("charges 10%% rounded down over %s", (gross, serviceFee, commission) => {
+        const fees = calculatePlatformFees(gross);
+
+        expect(fees.serviceFee.toFixed(2)).toBe(serviceFee);
+        expect(fees.platformCommission.toFixed(2)).toBe(commission);
+    });
+});
+
+describe("resolvePaymentExpiresAt", () => {
+    const HOLD = new Date(NOW.getTime() + 10 * 60 * 1000);
+
+    it.each(["CREDIT_CARD", "DEBIT_CARD"])(
+        "has no expiration for %s",
+        (method) => {
+            expect(
+                resolvePaymentExpiresAt({
+                    method,
+                    holdExpiresAt: HOLD,
+                    now: NOW,
+                }),
+            ).toBeNull();
+        },
+    );
+
+    it("makes a PIX expire with the hold", () => {
+        expect(
+            resolvePaymentExpiresAt({
+                method: "PIX",
+                holdExpiresAt: HOLD,
+                now: NOW,
+            }),
+        ).toBe(HOLD);
+    });
+
+    it.each([
+        [60 * 1000, false],
+        [60 * 1000 - 1, true],
+    ])("with %i ms left refuses a PIX: %s", (remainingMs, isRefused) => {
+        const resolve = () =>
+            resolvePaymentExpiresAt({
+                method: "PIX",
+                holdExpiresAt: new Date(NOW.getTime() + remainingMs),
+                now: NOW,
+            });
+
+        if (isRefused) {
+            expect(resolve).toThrow(
+                expect.objectContaining({ code: "PAYMENT_FAILED" }),
+            );
+            return;
+        }
+        expect(resolve()).toEqual(new Date(NOW.getTime() + remainingMs));
     });
 });
 

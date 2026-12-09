@@ -92,6 +92,12 @@ A condição usa o valor bruto da reserva (soma dos itens), não o total com tax
 
 O parcelamento é simulado: `PAYMENT.installments` guarda a escolha e o Stripe (modo de teste) cobra o total de uma vez. Só o cartão de crédito parcela. Crédito e débito usam o mesmo fluxo de cartão no Stripe; a escolha fica em `PAYMENT.method`.
 
+Regras de forma de pagamento, parcelas, comissão e taxa de serviço ficam só em `src/modules/payments/payment-rules.js`.
+
+## PIX
+
+O PaymentIntent PIX expira junto com o hold da reserva (`payment_method_options.pix.expires_at` = `hold_expires_at`). O Stripe exige ao menos 60 s até a expiração (https://docs.stripe.com/payments/pix/accept-a-payment?payment-ui=direct-api); com menos tempo restante no hold, o PIX é recusado (`409 PAYMENT_FAILED`) e o cliente escolhe cartão.
+
 ## Estados de pagamento
 
 ```text

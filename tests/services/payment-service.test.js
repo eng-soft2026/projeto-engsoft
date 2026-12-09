@@ -147,9 +147,38 @@ describe("createPaymentService.createIntent", () => {
             reservationId: INPUT.reservationId,
             method: "CREDIT_CARD",
             amount: "2200.00",
+            expiresAt: null,
         });
         expect(context.payments[0].stripePaymentIntentId).toBe("pi_new");
         expect(context.steps).toEqual(["lock", "read"]);
+    });
+
+    it("makes a PIX expire with the hold", async () => {
+        const context = buildContext();
+
+        await context.createIntent({ ...INPUT, method: "PIX" });
+
+        expect(context.stripeGateway.createIntent).toHaveBeenCalledWith(
+            expect.objectContaining({
+                method: "PIX",
+                expiresAt: HOLD_EXPIRES_AT,
+            }),
+        );
+    });
+
+    it("refuses a PIX when the hold ends in less than a minute", async () => {
+        const context = buildContext({
+            reservation: {
+                holdExpiresAt: new Date("2026-12-09T12:00:59.999Z"),
+            },
+        });
+
+        await expect(
+            context.createIntent({ ...INPUT, method: "PIX" }),
+        ).rejects.toMatchObject({ code: "PAYMENT_FAILED" });
+
+        expect(context.payments).toEqual([]);
+        expect(context.stripeGateway.createIntent).not.toHaveBeenCalled();
     });
 
     it("stores the installments", async () => {

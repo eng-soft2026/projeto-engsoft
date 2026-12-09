@@ -8,6 +8,7 @@ import { toCents } from "../../utils/money.js";
 const CURRENCY = "brl";
 const REQUEST_TIMEOUT_MS = 10 * 1000;
 const MAX_NETWORK_RETRIES = 2;
+const MS_PER_SECOND = 1000;
 
 const REFUSED_ERROR_TYPES = ["StripeInvalidRequestError", "StripeCardError"];
 
@@ -71,6 +72,21 @@ function toWebhookEvent({ id, type, created, livemode, data }) {
             },
         },
     });
+}
+
+function toUnixSeconds(date) {
+    return Math.floor(date.getTime() / MS_PER_SECOND);
+}
+
+function buildMethodOptions(method, expiresAt) {
+    if (method !== PAYMENT_METHODS.PIX || !expiresAt) {
+        return {};
+    }
+    return {
+        payment_method_options: {
+            pix: { expires_at: toUnixSeconds(expiresAt) },
+        },
+    };
 }
 
 function createUnavailableError() {
@@ -142,13 +158,20 @@ export function createStripeGateway({
             return toWebhookEvent(constructEvent(rawBody, signature));
         },
 
-        createIntent({ paymentId, reservationId, method, amount }) {
+        createIntent({
+            paymentId,
+            reservationId,
+            method,
+            amount,
+            expiresAt = null,
+        }) {
             return callStripe("create", (intents) =>
                 intents.create(
                     {
                         amount: toCents(amount),
                         currency: CURRENCY,
                         payment_method_types: [PAYMENT_METHOD_TYPES[method]],
+                        ...buildMethodOptions(method, expiresAt),
                         metadata: { paymentId, reservationId },
                     },
                     { idempotencyKey: paymentId },

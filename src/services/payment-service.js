@@ -6,6 +6,7 @@ import {
     assertInstallmentsAllowed,
     assertReservationPayable,
     isSamePaymentRequest,
+    resolvePaymentExpiresAt,
 } from "../modules/payments/payment-rules.js";
 import {
     PAYMENT_INTENT_STATUSES,
@@ -75,7 +76,8 @@ export function createPaymentService({
             if (!reservation || reservation.userId !== customer.id) {
                 throw createReservationNotFoundError();
             }
-            assertReservationPayable(reservation, clock());
+            const now = clock();
+            assertReservationPayable(reservation, now);
             assertInstallmentsAllowed({
                 method,
                 installments,
@@ -83,6 +85,11 @@ export function createPaymentService({
             });
 
             const { holdExpiresAt, totalAmount: amount } = reservation;
+            const expiresAt = resolvePaymentExpiresAt({
+                method,
+                holdExpiresAt,
+                now,
+            });
             const openPayments = await paymentRepository.listOpen(
                 reservationId,
                 client,
@@ -111,6 +118,7 @@ export function createPaymentService({
             return {
                 payment,
                 holdExpiresAt,
+                expiresAt,
                 isCreated: !reusable,
                 superseded,
             };
@@ -129,13 +137,14 @@ export function createPaymentService({
         await paymentRepository.markCancelledIfPending(payment.id);
     }
 
-    async function createIntentFor(payment) {
+    async function createIntentFor(payment, expiresAt) {
         try {
             return await stripeGateway.createIntent({
                 paymentId: payment.id,
                 reservationId: payment.reservationId,
                 method: payment.method,
                 amount: payment.amount,
+                expiresAt,
             });
         } catch (error) {
             if (error instanceof PaymentRefusedError) {
@@ -146,11 +155,11 @@ export function createPaymentService({
         }
     }
 
-    async function openIntent(payment) {
+    async function openIntent(payment, expiresAt) {
         if (payment.stripePaymentIntentId) {
             return stripeGateway.retrieveIntent(payment.stripePaymentIntentId);
         }
-        const intent = await createIntentFor(payment);
+        const intent = await createIntentFor(payment, expiresAt);
         const isAttached = await paymentRepository.attachIntentIfPending(
             payment.id,
             intent.id,
@@ -188,7 +197,7 @@ export function createPaymentService({
                 if (!claim.payment) {
                     continue;
                 }
-                const intent = await openIntent(claim.payment);
+                const intent = await openIntent(claim.payment, claim.expiresAt);
                 if (UNDERWAY_INTENT_STATUSES.includes(intent.status)) {
                     throw createPaymentInProgressError();
                 }

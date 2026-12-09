@@ -79,6 +79,39 @@ describe("createStripeGateway", () => {
         );
     });
 
+    it("makes a PIX expire at the given time", async () => {
+        const { gateway, paymentIntents } = buildContext();
+
+        await gateway.createIntent({
+            ...PAYMENT,
+            method: "PIX",
+            expiresAt: new Date("2026-12-09T12:10:00.900Z"),
+        });
+
+        expect(paymentIntents.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                payment_method_types: ["pix"],
+                payment_method_options: {
+                    pix: { expires_at: 1796818200 },
+                },
+            }),
+            { idempotencyKey: "payment-1" },
+        );
+    });
+
+    it("ignores an expiration for a card", async () => {
+        const { gateway, paymentIntents } = buildContext();
+
+        await gateway.createIntent({
+            ...PAYMENT,
+            expiresAt: new Date("2026-12-09T12:10:00.000Z"),
+        });
+
+        expect(paymentIntents.create.mock.calls[0][0]).not.toHaveProperty(
+            "payment_method_options",
+        );
+    });
+
     it("creates the client only once", async () => {
         const { gateway, createClient } = buildContext();
 
