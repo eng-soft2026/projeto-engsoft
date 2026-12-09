@@ -1,6 +1,8 @@
 import amqplib from "amqplib";
 import { logger, serializeError } from "./logger.js";
 
+const CONNECTION_TIMEOUT_MS = 5000;
+
 const globalForRabbitMq = globalThis;
 
 function readRabbitMqUrl() {
@@ -24,7 +26,9 @@ function logRabbitMqError(message) {
 }
 
 async function openConnection(onClosed) {
-    const connection = await amqplib.connect(readRabbitMqUrl());
+    const connection = await amqplib.connect(readRabbitMqUrl(), {
+        timeout: CONNECTION_TIMEOUT_MS,
+    });
     connection.on("error", logRabbitMqError("RabbitMQ connection error"));
     connection.on("close", onClosed);
     const channel = await connection.createConfirmChannel();

@@ -3,10 +3,10 @@ import { logger } from "../../../../src/lib/logger.js";
 import { POST } from "../../../../src/app/api/auth/register/route.js";
 import { ConflictError, ERROR_CODES } from "../../../../src/lib/errors.js";
 
-const { createUser } = vi.hoisted(() => ({ createUser: vi.fn() }));
+const { registerUser } = vi.hoisted(() => ({ registerUser: vi.fn() }));
 
 vi.mock("../../../../src/services/user-service.js", () => ({
-    userService: { createUser },
+    userService: { registerUser },
 }));
 
 const VALID_BODY = Object.freeze({
@@ -35,8 +35,8 @@ function createRequest(body, contentType = "application/json") {
 
 describe("POST /api/auth/register", () => {
     beforeEach(() => {
-        createUser.mockReset();
-        createUser.mockResolvedValue(CREATED_USER);
+        registerUser.mockReset();
+        registerUser.mockResolvedValue(CREATED_USER);
     });
 
     it("creates the user and returns 201 with the success envelope", async () => {
@@ -52,7 +52,7 @@ describe("POST /api/auth/register", () => {
     it("passes normalized data with the default CUSTOMER role", async () => {
         await POST(createRequest(VALID_BODY));
 
-        expect(createUser).toHaveBeenCalledWith({
+        expect(registerUser).toHaveBeenCalledWith({
             name: "Ana Souza",
             email: "ana@example.com",
             cpf: "52998224725",
@@ -64,7 +64,7 @@ describe("POST /api/auth/register", () => {
     it("lets a manager register", async () => {
         await POST(createRequest({ ...VALID_BODY, role: "MANAGER" }));
 
-        expect(createUser).toHaveBeenCalledWith(
+        expect(registerUser).toHaveBeenCalledWith(
             expect.objectContaining({ role: "MANAGER" }),
         );
     });
@@ -76,7 +76,7 @@ describe("POST /api/auth/register", () => {
 
         expect(response.status).toBe(400);
         expect((await response.json()).error.code).toBe("VALIDATION_ERROR");
-        expect(createUser).not.toHaveBeenCalled();
+        expect(registerUser).not.toHaveBeenCalled();
     });
 
     it("returns 400 INVALID_CPF for a CPF with wrong check digits", async () => {
@@ -106,11 +106,11 @@ describe("POST /api/auth/register", () => {
         );
 
         expect(response.status).toBe(400);
-        expect(createUser).not.toHaveBeenCalled();
+        expect(registerUser).not.toHaveBeenCalled();
     });
 
     it("returns 409 USER_ALREADY_EXISTS for a taken e-mail or CPF", async () => {
-        createUser.mockRejectedValueOnce(
+        registerUser.mockRejectedValueOnce(
             new ConflictError(
                 ERROR_CODES.USER_ALREADY_EXISTS,
                 "Já existe uma conta com este e-mail ou CPF.",
@@ -125,7 +125,7 @@ describe("POST /api/auth/register", () => {
 
     it("returns 500 INTERNAL_ERROR without details for unexpected errors", async () => {
         vi.spyOn(logger, "error").mockImplementation(() => {});
-        createUser.mockRejectedValueOnce(new Error("connection refused"));
+        registerUser.mockRejectedValueOnce(new Error("connection refused"));
 
         const response = await POST(createRequest(VALID_BODY));
         const body = await response.json();

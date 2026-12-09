@@ -102,7 +102,9 @@ function buildContext({ reservation = {}, payments = [] } = {}) {
             buildIntent({ id, status: "canceled" }),
         ),
     };
+    const logger = { warn: vi.fn() };
     const service = createPaymentService({
+        logger,
         paymentRepository,
         reservationRepository,
         stripeGateway,
@@ -112,9 +114,12 @@ function buildContext({ reservation = {}, payments = [] } = {}) {
     return {
         paymentRepository,
         stripeGateway,
+        logger,
         steps,
         payments: paymentRepository.payments,
         createIntent: (input = INPUT) => service.createIntent(CUSTOMER, input),
+        cancelOpenPayments: () =>
+            service.cancelOpenPayments(INPUT.reservationId),
     };
 }
 
@@ -346,5 +351,56 @@ describe("createPaymentService.createIntent", () => {
         });
 
         expect(context.stripeGateway.createIntent).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("createPaymentService.cancelOpenPayments", () => {
+    it("cancels the open payments at Stripe and leaves the others", async () => {
+        const context = buildContext({
+            payments: [
+                buildPayment({ id: "payment-1", status: "FAILED" }),
+                buildPayment({
+                    id: "payment-2",
+                    stripePaymentIntentId: "pi_open",
+                }),
+                buildPayment({
+                    id: "payment-3",
+                    stripePaymentIntentId: null,
+                }),
+            ],
+        });
+
+        await context.cancelOpenPayments();
+
+        expect(context.stripeGateway.cancelIntent.mock.calls).toEqual([
+            ["pi_open"],
+        ]);
+        expect(context.payments.map(({ status }) => status)).toEqual([
+            "FAILED",
+            "CANCELLED",
+            "CANCELLED",
+        ]);
+    });
+
+    it("keeps open what Stripe could not cancel and goes on", async () => {
+        const context = buildContext({
+            payments: [
+                buildPayment({ id: "payment-1" }),
+                buildPayment({ id: "payment-2" }),
+                buildPayment({ id: "payment-3" }),
+            ],
+        });
+        context.stripeGateway.cancelIntent
+            .mockRejectedValueOnce(new ServiceUnavailableError("indisponível"))
+            .mockResolvedValueOnce(buildIntent({ status: "succeeded" }));
+
+        await context.cancelOpenPayments();
+
+        expect(context.payments.map(({ status }) => status)).toEqual([
+            "PENDING",
+            "PENDING",
+            "CANCELLED",
+        ]);
+        expect(context.logger.warn).toHaveBeenCalledTimes(2);
     });
 });

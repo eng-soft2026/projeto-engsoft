@@ -38,6 +38,10 @@ import * as notificationRead from "../../../src/app/api/notifications/[id]/read/
 import * as notificationsReadAll from "../../../src/app/api/notifications/read-all/route.js";
 import * as managerAnalytics from "../../../src/app/api/manager/analytics/route.js";
 import * as managerDashboard from "../../../src/app/api/manager/dashboard/route.js";
+import * as managerPromotions from "../../../src/app/api/manager/promotions/route.js";
+import * as managerPromotion from "../../../src/app/api/manager/promotions/[id]/route.js";
+import * as managerPromotionActivate from "../../../src/app/api/manager/promotions/[id]/activate/route.js";
+import * as managerPromotionDeactivate from "../../../src/app/api/manager/promotions/[id]/deactivate/route.js";
 import * as media from "../../../src/app/api/media/[id]/route.js";
 import * as mediaSignUpload from "../../../src/app/api/media/sign-upload/route.js";
 import * as reservationHolds from "../../../src/app/api/reservation-holds/route.js";
@@ -141,6 +145,9 @@ vi.mock("../../../src/modules/media/media-service.js", () => ({
 vi.mock("../../../src/services/policy-service.js", () => ({
     policyService: service,
 }));
+vi.mock("../../../src/services/promotion-service.js", () => ({
+    promotionService: service,
+}));
 vi.mock("../../../src/services/reservation-hold-service.js", () => ({
     reservationHoldService: service,
 }));
@@ -216,6 +223,10 @@ const ROUTE_HANDLERS = new Map([
     ["/api/notifications/:id/read", notificationRead],
     ["/api/notifications/read-all", notificationsReadAll],
     ["/api/manager/dashboard", managerDashboard],
+    ["/api/manager/promotions", managerPromotions],
+    ["/api/manager/promotions/:id", managerPromotion],
+    ["/api/manager/promotions/:id/activate", managerPromotionActivate],
+    ["/api/manager/promotions/:id/deactivate", managerPromotionDeactivate],
     ["/api/media/:id", media],
     ["/api/media/sign-upload", mediaSignUpload],
     ["/api/policies/:id", policies],
@@ -329,7 +340,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(110);
+        expect(PROTECTED_ROUTES).toHaveLength(115);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

@@ -3,6 +3,7 @@ export { buildFavoriteListInput } from "./favorite-factory.js";
 export { buildGuest } from "./guest-factory.js";
 export { VALID_CNPJ, buildHotel } from "./hotel-factory.js";
 export { buildPaymentIntentInput } from "./payment-factory.js";
+export { buildPromotionInput } from "./promotion-factory.js";
 export { buildReservationInput } from "./reservation-factory.js";
 export {
     buildReviewCommentInput,

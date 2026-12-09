@@ -22,7 +22,7 @@ npm test                      # vitest (projects unit=node, dom=jsdom)
 npx vitest run <file>         # single file
 npm run test:coverage | test:integration | test:e2e
 npm run lint | format | format:check | build
-npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 (.env from .env.example)
+npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 + Mailpit (.env from .env.example)
 npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | audit:check
 npm run prisma:generate | prisma:validate | prisma:migrate:dev | prisma:migrate:deploy
 ```
@@ -99,7 +99,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Media: no binary through the API. `POST /api/media/sign-upload` signs `public_id` `{hotels|units|room-types|reviews}/{targetId}/{uuid}` (JPG only for galleries, manager; `REVIEW` JPG or video ≤10 s, review author only; wrong role for the scope 403); review media registered by `POST /api/reviews/:id/media` (real metadata, max 4 under the review row lock); Cloudinary secret only in `cloudinary-gateway.js` (inject a fake in tests).
 - Galleries: `createImageGalleryService({ gallery: { scope, ownerField, loadOwner, maxImages, hasCover, assertOwnerIsWritable, create*Error }, imageRepository, ... })` in `src/modules/media/image-gallery.js` and `createImageRepository({ model, ownerField, hasCover })`. Register by `assetId` only; real metadata via `cloudinaryGateway.getResource`, invalid asset destroyed; writes lock the hotel row (`hotelRepository.lockForUpdate`) and recheck access, status, limit, duplicate asset (409 `MEDIA_IN_USE`), cover; positions contiguous 0..n-1; asset destroyed after commit. Hotel: max 10, cover. Unit: no cap, cover. Room type: no cap, no cover, writes refused on inactive type (409 `ROOM_TYPE_INACTIVE`). Responses never carry `cloudinaryPublicId`.
 - Amenities: `PUT` replaces the set; usable amenity = active and global or created by the owner/additional manager; globals seed-only (`GLOBAL_AMENITY_NAMES`). Acceptances `PUT` replaces the set (RN113 in Zod). Policies from the API never `is_system`, deactivated not deleted.
-- Audit: `auditLogger.recordAdminAction(entry, client)` inside `transactionRunner.run`; `AUDIT_LOG` append-only. New table → add its GRANT to `prisma/ops/grant-app-user.sql`.
+- Audit: `auditLogger.recordAdminAction(entry, client)` inside `transactionRunner.run`; manager actions use `recordManagerAction` (no reason). `AUDIT_LOG` append-only. New table → add its GRANT to `prisma/ops/grant-app-user.sql`.
 - Rate limit: `createRateLimiter` (Redis fixed window, fail-open). Login: 5 failures / 15 min per IP + hashed e-mail, only inside credentials `authorize`; 429 `RATE_LIMITED` with `Retry-After`.
 - Password reset: forgot always 200; token hashed (SHA-256), 1 h, single use via `markUsedIfActive` in the password transaction; raw token only in the event.
 - Logging: `logger.{level}(message, context)`, redacted; `serializeError`. Request id from `src/proxy.js`; read with `getCurrentRequestId()`; never generate another.
@@ -107,8 +107,9 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Health: `/api/health` and `/api/health/ready` (MySQL, Redis and RabbitMQ probes in `readinessProbes`).
 - Jobs (doc 24): publish only through `jobPublisher.publish(type, payload)` (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
 - Worker (`src/workers/`, `npm run worker`): a new job adds `{ type, payloadSchema, handle, sensitiveFields? }` to `job-handlers.js`; `handle` must be idempotent, throws `PermanentJobError` to skip the retries and any other error to retry; only `job-processor.js` writes `JOB_EXECUTION`. Periodic jobs go in `job-schedules.js`.
+- E-mail: send only with `emailQueue.enqueue({ userId, template, data })` (`src/modules/notifications/email-queue.js`); a new template goes in `templates/` with its `dataSchema` and returns plain text (`email-layout.js` escapes); only the worker uses `email-service.js` and Nodemailer; secrets in `data` go in `EMAIL_SENSITIVE_FIELDS`.
 - Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
-- Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook confirms.
+- Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook (`payment-webhook-service.js`) confirms, with the event row in the same transaction as its effect.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
 - Pages: customer `src/app/(customer)/`, manager `src/app/(manager)/manager/`, admin `src/app/(admin)/admin/` (layouts authorize). New top-level screen → `navigation-links.js` and doc 18 route map. Redirect targets via `resolveCallbackUrl`.
 

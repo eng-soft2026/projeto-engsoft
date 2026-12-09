@@ -34,6 +34,11 @@ Obrigatórias na aplicação:
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - `NOMINATIM_USER_AGENT` (contato exigido pela política do Nominatim; vazio → geocoding responde 503)
 
+Obrigatórias no worker, além de `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL` e `AUTH_URL` (base dos links dos e-mails):
+
+- `SMTP_HOST`, `SMTP_PORT` (padrão `587`), `SMTP_SECURE` (`true` só para TLS direto, porta 465), `SMTP_USER`, `SMTP_PASS` (com usuário e sem TLS direto, o STARTTLS é obrigatório)
+- `EMAIL_FROM`
+
 Opcionais: `LOG_LEVEL`, `NOMINATIM_BASE_URL`, `MAX_IMAGE_UPLOAD_MB`, `MAX_VIDEO_UPLOAD_MB`, `MAX_REVIEW_VIDEO_SECONDS`, `PORT` (padrão `3000`).
 
 Só no seed: `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_CPF`, `ADMIN_PASSWORD`. Nunca `DEMO_*` em produção.

@@ -49,7 +49,7 @@ No PowerShell, use `Copy-Item .env.example .env`. Para gerar um `AUTH_SECRET`:
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
-3. Suba o MySQL e o Redis:
+3. Suba o MySQL, o Redis, o RabbitMQ e o Mailpit (servidor de e-mail local):
 
 ```bash
 npm run db:up
@@ -68,7 +68,9 @@ npm run db:seed
 npm run dev
 ```
 
-Para parar o banco e o Redis: `npm run db:down`.
+Para enviar os e-mails, rode o worker em outro terminal (`npm run worker`) e leia as mensagens no Mailpit, em http://localhost:8025. Nada é enviado de verdade. Se o seu `.env` já existia, copie as variáveis `SMTP_*` e `EMAIL_FROM` do `.env.example`.
+
+Para parar os serviços: `npm run db:down`.
 
 ## Testes e qualidade
 

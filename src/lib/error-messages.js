@@ -81,6 +81,9 @@ export const ERROR_MESSAGES = Object.freeze({
         "Já existe um período de preço nessas datas para este quarto.",
     [ERROR_CODES.PRICE_PERIOD_PAST]:
         "Períodos já iniciados não podem ser alterados nem excluídos.",
+    [ERROR_CODES.PROMOTION_NOT_FOUND]: "Promoção não encontrada.",
+    [ERROR_CODES.PROMOTION_EXPIRED]:
+        "A validade da promoção terminou. Altere as datas antes de ativar.",
     [ERROR_CODES.GEOCODING_NOT_FOUND]:
         "Não encontramos esse endereço no mapa. Confira os dados.",
     [ERROR_CODES.BLOCK_NOT_FOUND]: "Bloqueio não encontrado.",

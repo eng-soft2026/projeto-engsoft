@@ -93,6 +93,7 @@ describe("runWorker", () => {
 
         expect(channel.consume.mock.calls.map(([queue]) => queue)).toEqual([
             "reservation.expiration",
+            "email.send",
             "analytics.aggregate",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));

@@ -16,6 +16,9 @@ import { createHotelReviewNoteRepository } from "../../src/repositories/hotel-re
 import { createOverbookingRepository } from "../../src/repositories/overbooking-repository.js";
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPaymentRepository } from "../../src/repositories/payment-repository.js";
+import { createPromotionRepository } from "../../src/repositories/promotion-repository.js";
+import { createRefundRepository } from "../../src/repositories/refund-repository.js";
+import { createStripeWebhookEventRepository } from "../../src/repositories/stripe-webhook-event-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
@@ -28,6 +31,7 @@ import { createReviewReportRepository } from "../../src/repositories/review-repo
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
+import { createEmailDeliveryRepository } from "../../src/repositories/email-delivery-repository.js";
 import { createJobExecutionRepository } from "../../src/repositories/job-execution-repository.js";
 import { createNotificationRepository } from "../../src/repositories/notification-repository.js";
 import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
@@ -93,7 +97,9 @@ const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
 const notifications = createNotificationRepository(() => prisma);
 const jobExecutions = createJobExecutionRepository(() => prisma);
+const emailDeliveries = createEmailDeliveryRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
+const promotions = createPromotionRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
 const analyticsAggregation = createAnalyticsAggregationRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
@@ -103,6 +109,8 @@ const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
 const payments = createPaymentRepository(() => prisma);
+const refunds = createRefundRepository(() => prisma);
+const stripeWebhookEvents = createStripeWebhookEventRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
@@ -122,6 +130,10 @@ const DASHBOARD_SCOPE = {
     unitId: ID,
     roomTypeId: ID,
 };
+
+const PROMOTION_TARGETS = ["HOTEL", "UNIT", "ROOM_TYPE", "ROOM"].map(
+    (type) => ({ type, id: ID }),
+);
 
 const NEW_HOTEL_IMAGE = {
     hotelId: ID,
@@ -906,7 +918,64 @@ const QUERIES = [
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
     ["reservations.findForPayment", () => reservations.findForPayment(ID)],
+    [
+        "promotions.create",
+        () =>
+            promotions.create({
+                createdByUserId: ID,
+                name: "Semana do mar",
+                discountType: "PERCENTAGE",
+                discountValue: "10.00",
+                validFrom: STAY.checkIn,
+                validUntil: STAY.checkOut,
+                stayFrom: STAY.checkIn,
+                stayUntil: STAY.checkOut,
+                minimumNights: 1,
+                minimumSubtotalAmount: null,
+                usageLimit: null,
+                isActive: true,
+                targets: PROMOTION_TARGETS,
+            }),
+    ],
+    ["promotions.findById", () => promotions.findById(ID)],
+    [
+        "promotions.update",
+        () =>
+            promotions.update(ID, {
+                isActive: false,
+                targets: PROMOTION_TARGETS,
+            }),
+    ],
+    [
+        "promotions.listManaged",
+        () =>
+            promotions.listManaged(
+                { userId: ID, hotelId: ID },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    ["promotions.countManaged", () => promotions.countManaged({ userId: ID })],
+    ["promotions.findTargets", () => promotions.findTargets(PROMOTION_TARGETS)],
     ["payments.listOpen", () => payments.listOpen(ID)],
+    ["payments.findByIntentId", () => payments.findByIntentId("pi_test")],
+    ["payments.markPaidIfUnpaid", () => payments.markPaidIfUnpaid(ID)],
+    [
+        "refunds.createRequested",
+        () =>
+            refunds.createRequested([
+                { paymentId: ID, reservationRoomId: ID, amount: "1100.00" },
+            ]),
+    ],
+    [
+        "stripeWebhookEvents.createProcessed",
+        () =>
+            stripeWebhookEvents.createProcessed({
+                stripeEventId: "evt_test",
+                type: "payment_intent.succeeded",
+                payload: { id: "evt_test" },
+                processedAt: STAY.checkIn,
+            }),
+    ],
     [
         "payments.createPending",
         () =>
@@ -926,6 +995,32 @@ const QUERIES = [
         () => payments.markCancelledIfPending(ID),
     ],
     ["payments.markFailedIfPending", () => payments.markFailedIfPending(ID)],
+    ["emailDeliveries.findState", () => emailDeliveries.findState(ID)],
+    [
+        "emailDeliveries.startAttempt",
+        () =>
+            emailDeliveries.startAttempt({
+                id: ID,
+                userId: ID,
+                notificationId: ID,
+                recipient: "ana@example.com",
+                subject: "Assunto",
+                attemptCount: 1,
+            }),
+    ],
+    [
+        "emailDeliveries.markSent",
+        () =>
+            emailDeliveries.markSent(ID, new Date("2026-12-09T12:00:00.000Z")),
+    ],
+    [
+        "emailDeliveries.recordFailure",
+        () =>
+            emailDeliveries.recordFailure(ID, {
+                status: "FAILED",
+                lastError: "Error: SMTP down",
+            }),
+    ],
     ["jobExecutions.findState", () => jobExecutions.findState(ID)],
     [
         "jobExecutions.createProcessing",
@@ -1296,6 +1391,10 @@ const QUERIES = [
     [
         "reservations.lockForUpdate",
         () => reservations.lockForUpdate(ID, prisma),
+    ],
+    [
+        "reservations.findForSettlement",
+        () => reservations.findForSettlement(ID),
     ],
     [
         "reservations.listOverdueIds",

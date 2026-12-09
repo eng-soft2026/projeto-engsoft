@@ -102,6 +102,8 @@ UNIT_IMAGE_NOT_FOUND
 PRICE_PERIOD_NOT_FOUND
 PRICE_PERIOD_OVERLAP
 PRICE_PERIOD_PAST
+PROMOTION_NOT_FOUND
+PROMOTION_EXPIRED
 GEOCODING_NOT_FOUND
 BLOCK_NOT_FOUND
 BLOCK_OVERLAP
@@ -497,6 +499,7 @@ POST /api/refunds
 ```
 
 - `POST /api/payments/create-intent` (CUSTOMER dono da reserva; outro `404 RESERVATION_NOT_FOUND`): `{ reservationId, method, installments }` (`method` em `CREDIT_CARD | DEBIT_CARD | PIX`; `installments` de 1 a 12, padrão 1). O valor é sempre o `total_amount` da reserva; valor enviado pelo cliente é ignorado. Só reserva `PENDING_PAYMENT` (`409 INVALID_RESERVATION_STATUS`) com hold ativo (`409 HOLD_EXPIRED`). Mais de 1 parcela só em `CREDIT_CARD` com bruto acima de R$ 1.500,00 (`400`). Grava `PAYMENT` `PENDING` e cria o PaymentIntent no Stripe. `201` com `data: { id, reservationId, method, installments, amount, status, holdExpiresAt, clientSecret }`. Repetir o mesmo pedido responde `200` com o mesmo pagamento; mudar método ou parcelas cancela o anterior no Stripe e cria outro. Pagamento já em processamento ou pago no Stripe: `409 PAYMENT_IN_PROGRESS`. Stripe recusa a forma de pagamento: `409 PAYMENT_FAILED` e a tentativa fica `FAILED`. Stripe indisponível ou sem chave de teste: `503 SERVICE_UNAVAILABLE`. Nunca confirma a reserva (webhook).
+- `POST /api/payments/webhook` (pública, só com assinatura válida do Stripe no header `stripe-signature`, calculada sobre o corpo bruto): `200` com `data: { received: true }` para evento processado, repetido ou ignorado. Assinatura ausente ou inválida `400 VALIDATION_ERROR`; sem `STRIPE_WEBHOOK_SECRET` ou chave de teste `503 SERVICE_UNAVAILABLE`; erro interno `500`, e o Stripe reenvia. Regras no doc 12.
 
 ## Regra
 
@@ -523,6 +526,14 @@ PATCH /api/manager/promotions/:id
 POST /api/manager/promotions/:id/activate
 POST /api/manager/promotions/:id/deactivate
 ```
+
+- Só `MANAGER`, proprietário ou adicional do hotel da promoção (RN091, RN110). Promoção inexistente ou de hotel alheio `404 PROMOTION_NOT_FOUND`.
+- Corpo do `POST`: `name`, `discountType` (`PERCENTAGE` de 1 a 70, ou `FIXED_AMOUNT` a partir de 1.00, por diária), `discountValue`, `validFrom`, `validUntil`, `stayFrom`, `stayUntil` (`AAAA-MM-DD`, inclusivas), `minimumNights` (padrão 1), `minimumSubtotalAmount` e `usageLimit` (opcionais, `null` = sem limite), `isActive` (padrão `true`) e `targets` (1 a 100 itens `{ type, id }`, `type` em `HOTEL | UNIT | ROOM_TYPE | ROOM`). `validUntil` anterior a hoje ou alvos de hotéis diferentes `400`; alvo inexistente ou alheio `404` do recurso (`HOTEL_NOT_FOUND`, `UNIT_NOT_FOUND`, `ROOM_TYPE_NOT_FOUND`, `ROOM_NOT_FOUND`).
+- Resposta: os mesmos campos mais `id`, `hotelId`, `usageCount`, `status` (`SCHEDULED | ACTIVE | EXPIRED | INACTIVE`, calculado), `targets` com `name` (número, no quarto), `createdAt` e `updatedAt`.
+- `GET`: paginado, mais recentes primeiro, filtro opcional `hotelId` (hotel alheio `404 HOTEL_NOT_FOUND`).
+- `PATCH`: qualquer subconjunto dos campos do `POST`, exceto `isActive`; `targets` substitui o conjunto, no mesmo hotel; `usageLimit` não pode ficar abaixo de `usageCount` (`400`).
+- `activate` e `deactivate` não recebem corpo e são idempotentes. Ativar promoção com a validade encerrada `409 PROMOTION_EXPIRED`.
+- Criar, editar e ativar exigem o hotel em `DRAFT` ou `PUBLISHED` (`409 INVALID_HOTEL_STATUS`); desativar é sempre permitido.
 
 ## Maps / geocoding
 

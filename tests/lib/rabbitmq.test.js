@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const connect = vi.fn();
 
 vi.mock("amqplib", () => ({
-    default: { connect: (url) => connect(url) },
+    default: { connect: (...args) => connect(...args) },
 }));
 
 function buildFakeConnection() {
@@ -48,6 +48,7 @@ describe("getRabbitMqChannel", () => {
 
         expect(connect).toHaveBeenCalledWith(
             "amqp://guest:guest@localhost:5672",
+            { timeout: 5000 },
         );
         expect(fake.connection.createConfirmChannel).toHaveBeenCalledTimes(1);
         expect(channel).toBe(fake.channel);

@@ -13,7 +13,7 @@ export const POST = withRequestLogging(
         try {
             const body = await readJsonBody(request);
             const input = parseWithSchema(registerUserSchema, body);
-            const user = await userService.createUser(input);
+            const user = await userService.registerUser(input);
             return jsonSuccess(user, CREATED_STATUS);
         } catch (error) {
             return jsonError(error, request);

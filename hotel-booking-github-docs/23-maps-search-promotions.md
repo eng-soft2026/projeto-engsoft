@@ -131,7 +131,9 @@ is_active
 - reserva guarda snapshot da promoção em `RESERVATION_ROOM`;
 - alterar uma promoção não altera reservas existentes;
 - promoção expirada não pode ser aplicada a novas reservas;
-- gestor só pode criar promoção em recursos sob sua gestão (como proprietário ou gestor adicional).
+- gestor só pode criar promoção em recursos sob sua gestão (como proprietário ou gestor adicional);
+- todos os alvos de uma promoção são do mesmo hotel, e quem gerencia esse hotel gerencia a promoção;
+- criar, editar, ativar e desativar ficam no `AUDIT_LOG` (`PROMOTION`), sem exigir motivo (RN108 vale para ações administrativas).
 
 ## Ordem de preço
 

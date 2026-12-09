@@ -4,7 +4,10 @@ import {
     NotFoundError,
     UnauthorizedError,
 } from "../../src/lib/errors.js";
-import { createUserService } from "../../src/services/user-service.js";
+import {
+    WELCOME_EMAIL_FAILURE_LOG_MESSAGE,
+    createUserService,
+} from "../../src/services/user-service.js";
 
 const PUBLIC_USER = Object.freeze({
     id: "user-1",
@@ -71,12 +74,21 @@ function createUniqueConstraintError() {
 describe("userService", () => {
     let userRepository;
     let passwordHasher;
+    let emailQueue;
+    let logger;
     let userService;
 
     beforeEach(() => {
         userRepository = createFakeUserRepository();
         passwordHasher = createFakePasswordHasher();
-        userService = createUserService({ userRepository, passwordHasher });
+        emailQueue = { enqueue: vi.fn(async () => {}) };
+        logger = { error: vi.fn() };
+        userService = createUserService({
+            userRepository,
+            passwordHasher,
+            emailQueue,
+            logger,
+        });
     });
 
     describe("createUser", () => {
@@ -134,6 +146,46 @@ describe("userService", () => {
             await expect(userService.createUser(NEW_USER)).rejects.toThrow(
                 "db down",
             );
+        });
+    });
+
+    describe("registerUser", () => {
+        it("creates the account and queues the welcome e-mail", async () => {
+            const user = await userService.registerUser(NEW_USER);
+
+            expect(user).toMatchObject({ id: "user-1", role: "CUSTOMER" });
+            expect(emailQueue.enqueue).toHaveBeenCalledWith({
+                userId: "user-1",
+                template: "WELCOME",
+                data: {},
+            });
+        });
+
+        it("keeps the account when the e-mail cannot be queued", async () => {
+            emailQueue.enqueue.mockRejectedValueOnce(new Error("broker down"));
+
+            await expect(
+                userService.registerUser(NEW_USER),
+            ).resolves.toMatchObject({ id: "user-1" });
+            expect(logger.error).toHaveBeenCalledWith(
+                WELCOME_EMAIL_FAILURE_LOG_MESSAGE,
+                expect.objectContaining({ userId: "user-1" }),
+            );
+        });
+
+        it("queues nothing when the account is not created", async () => {
+            userRepository.existsByEmailOrCpf.mockResolvedValueOnce(true);
+
+            await expect(
+                userService.registerUser(NEW_USER),
+            ).rejects.toMatchObject({ code: "USER_ALREADY_EXISTS" });
+            expect(emailQueue.enqueue).not.toHaveBeenCalled();
+        });
+
+        it("sends no e-mail for accounts created by the seed", async () => {
+            await userService.createUser({ ...NEW_USER, role: "ADMIN" });
+
+            expect(emailQueue.enqueue).not.toHaveBeenCalled();
         });
     });
 

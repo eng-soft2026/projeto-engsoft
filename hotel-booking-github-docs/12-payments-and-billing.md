@@ -167,6 +167,11 @@ O valor reembolsável de um quarto é o `total_price` do `ReservationRoom` (valo
 - evitar duplicação de pagamento, reserva ou reembolso;
 - confirmar pagamento somente após evento confiável do servidor.
 
+O evento é gravado em `STRIPE_WEBHOOK_EVENT` (`PROCESSED`) na mesma transação do efeito: repetido, o índice único desfaz a transação e a resposta é `200`; em erro, nada fica gravado e o reenvio do Stripe processa de novo. Outros tipos de evento e pagamentos desconhecidos respondem `200` sem gravar.
+
+- `payment_intent.succeeded`: o `PAYMENT` vira `PAID`, mesmo se estava `FAILED` ou `CANCELLED` (eventos podem chegar fora de ordem). Com a reserva `PENDING_PAYMENT`, prazo válido na hora do processamento, valor igual ao `total_amount` e quartos ainda disponíveis (RN036), reserva e quartos pendentes viram `CONFIRMED`. Senão a reserva não muda e o valor é reembolsado por inteiro: um `REFUND` `REQUESTED` por quarto cobrado, executado depois pelo job `refund.process`.
+- `payment_intent.payment_failed`: o `PAYMENT` `PENDING` vira `FAILED` sem alterar o prazo (RN034) e o PaymentIntent é cancelado no Stripe; nova tentativa passa por `create-intent`. Pagamento já `PAID` não muda.
+
 ## Identificadores externos
 
 ```text

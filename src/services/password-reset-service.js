@@ -3,6 +3,7 @@ import { ERROR_CODES, RateLimitError, ValidationError } from "../lib/errors.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
 import { passwordHasher as defaultPasswordHasher } from "../modules/auth/password-hasher.js";
+import { passwordResetEmailPublisher } from "../modules/auth/password-reset-email.js";
 import {
     buildPasswordResetRequestedEvent,
     noopPasswordResetEventPublisher,
@@ -172,6 +173,7 @@ export const passwordResetService = createPasswordResetService({
     passwordResetTokenRepository: defaultPasswordResetTokenRepository,
     passwordHasher: defaultPasswordHasher,
     transactionRunner: defaultTransactionRunner,
+    eventPublisher: passwordResetEmailPublisher,
     forgotPasswordRateLimiter: defaultForgotPasswordRateLimiter,
     resetPasswordRateLimiter: defaultResetPasswordRateLimiter,
 });
