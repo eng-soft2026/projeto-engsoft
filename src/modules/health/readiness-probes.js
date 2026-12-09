@@ -1,4 +1,5 @@
 import { getPrisma } from "../../lib/prisma.js";
+import { getRabbitMqChannel } from "../../lib/rabbitmq.js";
 import { getRedis } from "../../lib/redis.js";
 
 export async function checkMysql() {
@@ -10,7 +11,12 @@ export async function checkRedis() {
     await client.ping();
 }
 
+export async function checkRabbitMq() {
+    await getRabbitMqChannel();
+}
+
 export const readinessProbes = Object.freeze({
     mysql: checkMysql,
     redis: checkRedis,
+    rabbitmq: checkRabbitMq,
 });
