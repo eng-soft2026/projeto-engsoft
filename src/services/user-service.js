@@ -1,12 +1,18 @@
+import { EMAIL_TEMPLATES } from "../constants/email.js";
 import {
     ConflictError,
     ERROR_CODES,
     NotFoundError,
     UnauthorizedError,
 } from "../lib/errors.js";
+import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { isUniqueConstraintViolation } from "../lib/prisma-errors.js";
 import { passwordHasher as defaultPasswordHasher } from "../modules/auth/password-hasher.js";
+import { emailQueue as defaultEmailQueue } from "../modules/notifications/email-queue.js";
 import { userRepository as defaultUserRepository } from "../repositories/user-repository.js";
+
+export const WELCOME_EMAIL_FAILURE_LOG_MESSAGE =
+    "Welcome e-mail could not be queued";
 
 function createUserAlreadyExistsError() {
     return new ConflictError(
@@ -40,7 +46,12 @@ async function persistUniqueUser(persist) {
     }
 }
 
-export function createUserService({ userRepository, passwordHasher }) {
+export function createUserService({
+    userRepository,
+    passwordHasher,
+    emailQueue = defaultEmailQueue,
+    logger = defaultLogger,
+}) {
     async function assertEmailAvailable(email) {
         const owner = await userRepository.findByEmail(email);
         if (owner) {
@@ -97,6 +108,27 @@ export function createUserService({ userRepository, passwordHasher }) {
         );
     }
 
+    async function queueWelcomeEmail(userId) {
+        try {
+            await emailQueue.enqueue({
+                userId,
+                template: EMAIL_TEMPLATES.WELCOME,
+                data: {},
+            });
+        } catch (error) {
+            logger.error(WELCOME_EMAIL_FAILURE_LOG_MESSAGE, {
+                userId,
+                error: serializeError(error),
+            });
+        }
+    }
+
+    async function registerUser(input) {
+        const user = await createUser(input);
+        await queueWelcomeEmail(user.id);
+        return user;
+    }
+
     async function getProfile(userId) {
         const user = await userRepository.findById(userId);
         if (!user) {
@@ -137,6 +169,7 @@ export function createUserService({ userRepository, passwordHasher }) {
 
     return Object.freeze({
         createUser,
+        registerUser,
         getProfile,
         getProfileByEmail,
         updateProfile,

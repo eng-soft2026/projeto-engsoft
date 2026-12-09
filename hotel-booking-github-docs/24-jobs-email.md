@@ -83,7 +83,7 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 
 - Ordem: grava o status, republica com confirmação do broker e só então faz o ack. Uma mensagem reentregue (`redelivered`) com retry ou DLQ já gravado só é republicada. Uma queda durante o handler executa a mesma tentativa de novo: os handlers devem ser idempotentes.
 - Falha de infraestrutura (MySQL ou broker) não consome tentativa: a mensagem volta para a fila após 5 s.
-- `sensitiveFields` (caminhos como `data.resetUrl`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
+- `sensitiveFields` (caminhos como `data.token`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
 - Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
 
 ### Jobs agendados
@@ -105,6 +105,13 @@ Obrigatória especialmente para:
 Utilizar Nodemailer com SMTP.
 
 `EmailService` recebe um template lógico, mas apenas o worker conhece Nodemailer.
+
+- Publicar: `emailQueue.enqueue({ userId, template, data, notificationId? })` (`src/modules/notifications/email-queue.js`). Cada template tem o seu schema de `data`; payload inválido é recusado antes de ir para a fila. O destinatário é sempre o e-mail atual do usuário no banco, lido pelo worker.
+- Templates em `src/modules/notifications/templates/`, com nomes em `EMAIL_TEMPLATES`. Devolvem texto puro; só `email-layout.js` monta o HTML e escapa todos os dados. Links partem da origem de `AUTH_URL`.
+- `EMAIL_DELIVERY.id` = `jobId`: as tentativas usam a mesma linha e um e-mail `SENT` não é reenviado. Uma queda entre o aceite do SMTP e a gravação de `SENT` ainda pode duplicar o envio.
+- Endereço inválido ou recusa 5xx do destinatário: `FAILED`, sem retry. Qualquer outra falha (SMTP fora do ar, login recusado, configuração ausente): retry, e `FAILED` na tentativa 3.
+- E-mail com prazo vencido não é enviado (`FAILED`): link de senha expirado e "reserva criada" depois do fim do hold.
+- Falha ao publicar nunca desfaz a ação (cadastro, pedido de nova senha): só é registrada no log.
 
 ## Templates mínimos
 
