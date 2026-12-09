@@ -923,6 +923,10 @@ const QUERIES = [
     ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
     ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
     [
+        "notifications.listExistingIds",
+        () => notifications.listExistingIds([ID]),
+    ],
+    [
         "notifications.createManyIfAbsent",
         () =>
             notifications.createManyIfAbsent([
@@ -1418,6 +1422,14 @@ const QUERIES = [
     [
         "reservations.listOverdueIds",
         () => reservations.listOverdueIds(STAY.checkIn, 100),
+    ],
+    [
+        "reservations.listForCheckInReminder",
+        () =>
+            reservations.listForCheckInReminder({
+                from: STAY.checkIn,
+                to: STAY.checkOut,
+            }),
     ],
     [
         "reservations.findForExpiration",

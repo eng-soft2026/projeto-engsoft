@@ -9,10 +9,12 @@ const {
     getRabbitMqChannel,
     hasOverdueReservations,
     shouldAggregatePreviousDay,
+    hasPendingReminders,
 } = vi.hoisted(() => ({
     getRabbitMqChannel: vi.fn(),
     hasOverdueReservations: vi.fn(async () => false),
     shouldAggregatePreviousDay: vi.fn(async () => false),
+    hasPendingReminders: vi.fn(async () => false),
 }));
 
 vi.mock("../../src/lib/rabbitmq.js", () => ({
@@ -26,6 +28,10 @@ vi.mock("../../src/services/reservation-expiration-service.js", () => ({
 
 vi.mock("../../src/services/analytics-aggregation-service.js", () => ({
     analyticsAggregationService: { shouldAggregatePreviousDay },
+}));
+
+vi.mock("../../src/services/checkin-reminder-service.js", () => ({
+    checkInReminderService: { hasPendingReminders },
 }));
 
 function buildContext(isDrained = true) {
@@ -96,6 +102,7 @@ describe("runWorker", () => {
             "email.send",
             "analytics.aggregate",
             "notifications.dispatch",
+            "checkin.reminder",
         ]);
         await vi.waitFor(() => expect(processRef.exit).toHaveBeenCalledWith(0));
     });
@@ -111,5 +118,9 @@ describe("runWorker", () => {
             jobSchedules.find(({ type }) => type === "analytics.aggregate")
                 .intervalMs,
         ).toBe(24 * 60 * 60 * 1000);
+        expect(
+            jobSchedules.find(({ type }) => type === "checkin.reminder")
+                .intervalMs,
+        ).toBe(15 * 60 * 1000);
     });
 });

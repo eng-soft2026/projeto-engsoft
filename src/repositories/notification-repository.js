@@ -63,6 +63,14 @@ export function createNotificationRepository(getClient = getPrisma) {
             return count;
         },
 
+        async listExistingIds(ids, client = getClient()) {
+            const notifications = await client.notification.findMany({
+                where: { id: { in: ids } },
+                select: { id: true },
+            });
+            return notifications.map(({ id }) => id);
+        },
+
         markAllAsRead(userId, client = getClient()) {
             return client.notification.updateMany({
                 where: { userId, isRead: false },

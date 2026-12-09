@@ -3,6 +3,10 @@ import {
     RESERVATION_STATUSES,
 } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
+import {
+    REMINDABLE_RESERVATION_STATUSES,
+    REMINDABLE_ROOM_STATUS,
+} from "../modules/reservations/checkin-reminder-rules.js";
 import { EXPIRABLE_STATUSES } from "../modules/reservations/expiration-rules.js";
 import {
     ENDED_STATUSES,
@@ -139,6 +143,42 @@ const RESERVATION_EXPIRATION_FIELDS = Object.freeze({
     holdExpiresAt: true,
     rooms: {
         select: { status: true, room: { select: { unitId: true } } },
+    },
+});
+
+const RESERVATION_CHECKIN_REMINDER_FIELDS = Object.freeze({
+    id: true,
+    userId: true,
+    code: true,
+    checkIn: true,
+    checkOut: true,
+    totalAmount: true,
+    rooms: {
+        where: { status: REMINDABLE_ROOM_STATUS },
+        select: {
+            room: {
+                select: {
+                    unit: {
+                        select: {
+                            checkInTime: true,
+                            hotel: { select: { name: true } },
+                            address: {
+                                select: {
+                                    street: true,
+                                    number: true,
+                                    complement: true,
+                                    neighborhood: true,
+                                    city: true,
+                                    state: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: { id: "asc" },
+        take: 1,
     },
 });
 
@@ -395,6 +435,18 @@ export function createReservationRepository(getClient = getPrisma) {
                 take: limit,
             });
             return reservations.map(({ id }) => id);
+        },
+
+        listForCheckInReminder({ from, to }, client = getClient()) {
+            return client.reservation.findMany({
+                where: {
+                    status: { in: [...REMINDABLE_RESERVATION_STATUSES] },
+                    checkIn: { gte: from, lte: to },
+                    rooms: { some: { status: REMINDABLE_ROOM_STATUS } },
+                },
+                select: RESERVATION_CHECKIN_REMINDER_FIELDS,
+                orderBy: [{ checkIn: "asc" }, { id: "asc" }],
+            });
         },
 
         findForExpiration(id, client = getClient()) {

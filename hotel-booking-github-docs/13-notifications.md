@@ -52,7 +52,7 @@ Notificar em:
 
 ## Lembrete
 
-Enviar 48 horas antes do check-in.
+Enviar 48 horas antes do check-in, uma vez por reserva (job `checkin.reminder`, doc 24): notificação in-app e e-mail ao cliente.
 
 ## Arquitetura
 

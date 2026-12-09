@@ -29,6 +29,7 @@ Responsabilidades:
 
 - `reservation.expiration`: cancela reservas não pagas cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis): `PENDING_PAYMENT`, ou `PARTIALLY_CANCELLED` quando os quartos restantes ainda estão `PENDING_PAYMENT`. Reserva e quartos pendentes viram `CANCELLED` (motivo "Prazo de pagamento expirado.", sem autor), até 100 por job, uma transação por reserva com a linha travada e atualização condicional ao status: reserva confirmada antes não é tocada. Depois do commit invalida o cache de disponibilidade e cancela no Stripe os pagamentos em aberto (sem nova tentativa: se falhar, o pagamento tardio é reembolsado pelo webhook, doc 12). Payload vazio;
 - `notifications.dispatch`: recebe eventos de domínio (hoje os de hotel, doc 13), grava as notificações in-app e enfileira os e-mails; ids derivados do `jobId` tornam o job idempotente (`jobPublisher.publish(type, payload, { jobId })` aceita um `jobId` fixo);
+- `checkin.reminder`: lembrete de check-in (RN066, RF097) para reservas `CONFIRMED` ou `PARTIALLY_CANCELLED` com quarto `CONFIRMED`, quando faltam até 48 h para o check-in (data + horário de check-in da unidade, fuso `America/Sao_Paulo`). Cria uma notificação in-app `CHECKIN_REMINDER` e enfileira o e-mail `CHECKIN_REMINDER`; os ids da notificação e do job de e-mail derivam do id da reserva, e reserva com a notificação já gravada é ignorada: um lembrete por reserva. Reserva confirmada a menos de 48 h recebe o lembrete na próxima varredura. Payload vazio;
 - `media.cleanup`: remove do Cloudinary uploads órfãos de cadastros que falharam;
 - `analytics.aggregate`: uma vez por dia, consolida somente o dia civil anterior em `DAILY_METRIC` (fuso `America/Sao_Paulo`, sem processar o dia atual), com upsert idempotente; reconstrói contadores do Redis a partir do MySQL.
 
@@ -91,7 +92,7 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 
 ### Jobs agendados
 
-O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. `analytics.aggregate`: verifica uma vez por dia se o dia civil anterior foi processado. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.
+O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. `analytics.aggregate`: verifica uma vez por dia se o dia civil anterior foi processado. `checkin.reminder`: verificação a cada 15 minutos. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.
 
 ## Idempotência
 
