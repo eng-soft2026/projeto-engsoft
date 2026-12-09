@@ -338,7 +338,7 @@ describe("requestRoomRefunds", () => {
                 amount: "1650.00",
                 createdAt: new Date("2026-12-01T10:05:00.000Z"),
                 refunds: [
-                    { reservationRoomId: "other-room", amount: "550.00" },
+                    { reservationRoomId: "other-room", amount: "550.01" },
                 ],
             },
         ]);

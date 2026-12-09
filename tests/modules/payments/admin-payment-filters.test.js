@@ -27,9 +27,10 @@ describe("admin payment filters", () => {
         expect(REFUND_STATUS_OPTIONS.map(({ value }) => value)).toEqual(
             Object.values(REFUND_STATUSES),
         );
-        for (const method of Object.values(PAYMENT_METHODS)) {
-            expect(getPaymentMethodLabel(method)).not.toBe(method);
-        }
+        expect(
+            Object.values(PAYMENT_METHODS).map(getPaymentMethodLabel),
+        ).toEqual(["Cartão de crédito", "Cartão de débito", "PIX"]);
+        expect(getPaymentMethodLabel("UNKNOWN")).toBe("UNKNOWN");
     });
 
     it("uses the danger tone for a refused payment and a failed refund", () => {
