@@ -129,10 +129,9 @@ export function buildDailyMetricRows({
     }
 
     for (const item of reservationItems) {
-        const unit = item.room.unit;
         for (const scope of getItemScopes({
-            hotelId: unit.hotelId,
-            unitId: unit.id,
+            hotelId: item.room.unit.hotelId,
+            unitId: item.room.unitId,
             roomTypeId: item.room.roomTypeId,
         })) {
             addReservationItem(ensureEntry(scope), item);
@@ -141,10 +140,9 @@ export function buildDailyMetricRows({
 
     for (const refund of refunds) {
         const room = refund.reservationRoom.room;
-        const unit = room.unit;
         for (const scope of getItemScopes({
-            hotelId: unit.hotelId,
-            unitId: unit.id,
+            hotelId: room.unit.hotelId,
+            unitId: room.unitId,
             roomTypeId: room.roomTypeId,
         })) {
             const entry = ensureEntry(scope);

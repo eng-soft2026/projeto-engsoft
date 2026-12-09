@@ -93,7 +93,7 @@ describe("analytics aggregation service", () => {
         expect(context.storedMetrics.size).toBe(rowCount);
         expect(
             [...context.storedMetrics.values()].every(
-                ({ date }) => date === DATE,
+                ({ date }) => date.getTime() === DATE.getTime(),
             ),
         ).toBe(true);
         expect(await context.service.shouldAggregatePreviousDay()).toBe(false);
