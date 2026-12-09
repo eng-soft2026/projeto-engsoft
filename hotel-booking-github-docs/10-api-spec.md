@@ -56,6 +56,7 @@ USER_NOT_FOUND
 INVALID_USER_STATUS
 CANNOT_DEACTIVATE_SELF
 HOTEL_NOT_FOUND
+NOTIFICATION_NOT_FOUND
 INVALID_HOTEL_STATUS
 HOTEL_MANAGER_NOT_FOUND
 HOTEL_MANAGER_ALREADY_EXISTS
@@ -127,7 +128,7 @@ FAVORITE_ITEM_ALREADY_EXISTS
 - `INVALID_RESERVATION_STATUS`: a transição não é permitida para o status atual da reserva ou dos seus quartos, ou ainda não chegou o horário dela (no-show antes do check-in, conclusão antes do check-out). Também é devolvido quando o status muda durante a requisição. Responde `409`.
 - `USER_ALREADY_EXISTS`: e-mail ou CPF já cadastrado. Um único código para os dois casos, para não revelar qual dado já existe.
 - `INTERNAL_ERROR`: erro inesperado. A `message` é genérica; detalhes ficam apenas no log do servidor (sem dados sensíveis).
-- `SERVICE_UNAVAILABLE`: uma dependência obrigatória (MySQL, Redis, Nominatim) não respondeu. Usado por `GET /api/health/ready` e pela geocodificação, com status `503`.
+- `SERVICE_UNAVAILABLE`: uma dependência obrigatória (MySQL, Redis, RabbitMQ, Nominatim) não respondeu. Usado por `GET /api/health/ready` e pela geocodificação, com status `503`.
 - `RATE_LIMITED`: muitas tentativas seguidas. Usado por `POST /api/auth/login` depois de 5 falhas na mesma combinação de IP e e-mail em 15 min (doc 15). Responde `429` com o header `Retry-After` (segundos até a janela expirar) e a mensagem "Muitas tentativas de login. Tente novamente em alguns minutos.". Também usado por `POST /api/auth/forgot-password` (5 pedidos por IP e e-mail em 15 min, existindo a conta ou não) e por `POST /api/auth/reset-password` (10 tokens inválidos por IP em 15 min).
 - `INVALID_RESET_TOKEN`: token de recuperação de senha inexistente, expirado, já usado, substituído por um pedido mais novo ou de usuário inativo. Um único código e a mesma mensagem ("Link de recuperação inválido ou expirado. Solicite um novo.") para todos os casos. Responde `400`.
 - `INVALID_MEDIA_TYPE`, `MEDIA_TOO_LARGE` e `VIDEO_TOO_LONG`: arquivo com MIME, extensão, tamanho ou duração fora do doc 22. Respondem `400`.
@@ -416,6 +417,14 @@ DELETE /api/favorite-room-lists/:id/items/:itemId
 - Listas de quartos: mesmas regras e respostas, em tabelas separadas (lista de hotel não aceita quarto e vice-versa; o mesmo nome pode existir nos dois tipos). Item: `{ id, listId, roomId, roomNumber, roomTypeName, isRoomActive, unitId, unitName, hotelId, hotelName, hotelStatus, createdAt }`. `POST /api/favorite-room-lists/:id/items` recebe `{ roomId }`; quarto fora do catálogo público (inativo, não `AVAILABLE`, tipo ou unidade inativos, hotel não `PUBLISHED`) `404 ROOM_NOT_FOUND`; o item continua na lista se o quarto sair do catálogo depois.
 - Não há renomear nem excluir lista.
 
+### Notificações internas
+
+As três rotas exigem uma sessão de usuário ativo (RF095, RF098). As consultas e alterações usam o destinatário da sessão.
+
+- `GET /api/notifications?page=&pageSize=&unreadOnly=`: retorna `data: { items, page, pageSize, total, unreadCount }`. `unreadOnly=true` lista só as não lidas. Omitir o filtro ou enviar `false` lista todas. Outros valores retornam `400 VALIDATION_ERROR`. `total` respeita o filtro, e `unreadCount` conta todas as não lidas do usuário. Ordem por `createdAt` decrescente e `id` decrescente em caso de empate. Cada item contém `id`, `type`, `title`, `message`, `metadata`, `isRead` e `createdAt`.
+- `POST /api/notifications/:id/read`: sem corpo. Marca uma notificação do usuário como lida e retorna `data: { id, isRead: true }`, inclusive quando já está lida. ID inexistente ou de outro destinatário retorna `404 NOTIFICATION_NOT_FOUND`.
+- `POST /api/notifications/read-all`: sem corpo. Marca todas as não lidas do usuário e retorna `data: { updatedCount }` com o número de alterações, inclusive zero.
+
 ### Dashboard do gestor
 
 ```text
@@ -446,6 +455,12 @@ POST /api/admin/review-reports/:id/accept
 POST /api/admin/review-reports/:id/reject
 ```
 
+- `GET /api/admin/analytics` (só `ADMIN`, RF100): `from` e `to` opcionais em par (`AAAA-MM-DD`, início inclusivo e fim exclusivo, até 366 dias). O padrão é o mês corrente em `America/Sao_Paulo`. Retorna `data: { period, global, byHotel }`.
+  - `global` e cada entrada de `byHotel` trazem `reservations { count, cancellations, noShows }`, `revenue { grossAmount, platformCommission, serviceFee, netAmount, averageTicket }`, `occupancy { soldNights, availableNights, rate }`, `refunds` e `overbooking { period, alerts }`. As entradas por hotel incluem `hotelId` e `hotelName`, inclusive para hotéis sem movimento.
+  - Receita e contagem de reservas seguem os itens `CONFIRMED` e `COMPLETED` pelo check-in no período, com uma contagem por reserva em cada escopo. A taxa de serviço é somada dos itens, como a comissão. Cancelamentos e no-shows contam itens pelo check-in. A ocupação usa as noites do período e a capacidade física (RN050).
+  - `global` inclui `users` (últimos 30 dias), `hotels` e `reviewReports` (estado atual), conforme o dashboard administrativo. Os alertas globais e por hotel mantêm a janela das próximas 30 noites com fim exclusivo (RN051).
+  - `refunds` retorna `null` enquanto não houver uma fonte persistida de reembolsos efetivados.
+
 - `GET /api/admin/dashboard`: só `ADMIN` (RF100, RF106, RF069, doc 14), sem parâmetros e sem cache; datas em `America/Sao_Paulo`. `data`: `users { period { from, to }, newCustomers, newManagers }` (contas `CUSTOMER`/`MANAGER` criadas desde 00:00 de hoje − 30 dias), `hotels { underReview, published, blocked }`, `reviewReports { pending }` (denúncias `PENDING`) e `overbooking { period { from, to }, alerts: [{ hotelId, hotelName, unitId, unitName, date, occupied, physicalCapacity }] }` (RN051): noites de `[hoje, hoje + 30)` de qualquer hotel em que a ocupação passa da capacidade física, com as definições da RN050, ordenadas por noite, hotel e unidade.
 - `GET /api/admin/hotels?status=&page=&pageSize=`: apenas `ADMIN`. Lista hotéis (`updatedAt` decrescente) com o resumo do proprietário (sem CPF), usando a paginação do contrato de listas paginadas. O filtro `status` (`DRAFT`, `UNDER_REVIEW`, `PUBLISHED` ou `BLOCKED`) é opcional e combina-se com a paginação; `total` considera somente os hotéis que correspondem ao status informado. Sem `status`, lista todos os status. Com `status=BLOCKED`, cada item traz `lastBlockNote` (`notes` e `createdAt` da última observação de bloqueio, ou `null`).
 - `GET /api/admin/users?role=&q=&page=&pageSize=`: apenas `ADMIN` (doc 14). Lista usuários de todos os papéis (`createdAt` decrescente) com `id`, `name`, `email`, `role`, `isActive`, `createdAt` e `updatedAt`, sem CPF, no contrato de listas paginadas. `role` (`CUSTOMER`, `MANAGER` ou `ADMIN`) e `q` (até 100 caracteres, busca parcial em nome ou e-mail) são opcionais e entram no `total`.
@@ -470,7 +485,7 @@ GET /api/health/ready
 
 - Rotas públicas, sem cache (`Cache-Control: no-store`), usadas como healthcheck do container e do deploy. Seguem o envelope acima.
 - `health` (liveness): não consulta nenhuma dependência e responde `200` com `data: { "status": "ok" }`.
-- `health/ready` (readiness): checa o MySQL (`SELECT 1`) e o Redis (`PING`) em paralelo, cada um com timeout de 2 s. Com tudo `up`, responde `200` com `data: { "status": "ready", "components": { "mysql": "up", "redis": "up" } }`. Com algum componente `down`, responde `503` com `error.code = SERVICE_UNAVAILABLE` e, como exceção ao envelope de erro, também `data: { "status": "not_ready", "components": {...} }`. A resposta nunca traz URL, host, credencial ou mensagem do erro; o componente que falhou vai para o log do servidor (`warn`). O RabbitMQ entra na lista quando existir.
+- `health/ready` (readiness): checa o MySQL (`SELECT 1`), o Redis (`PING`) e o RabbitMQ (abre ou reaproveita o canal de publicação) em paralelo, cada um com timeout de 2 s. Com tudo `up`, responde `200` com `data: { "status": "ready", "components": { "mysql": "up", "redis": "up", "rabbitmq": "up" } }`. Com algum componente `down`, responde `503` com `error.code = SERVICE_UNAVAILABLE` e, como exceção ao envelope de erro, também `data: { "status": "not_ready", "components": {...} }`. A resposta nunca traz URL, host, credencial ou mensagem do erro; o componente que falhou vai para o log do servidor (`warn`).
 
 ### Payments
 

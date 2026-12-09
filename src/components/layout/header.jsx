@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Hotel } from "lucide-react";
 import { LogoutButton } from "./logout-button.jsx";
 import { MobileMenu } from "./mobile-menu.jsx";
+import { NotificationBell } from "./notification-bell.jsx";
+import { NOTIFICATIONS_PATH } from "../../modules/notifications/notification-center.js";
 import { getNavigationItems } from "./navigation-links.js";
 
 function getFirstName(name) {
@@ -13,6 +15,9 @@ export function Header({
     links = getNavigationItems(user?.role),
 }) {
     const isSignedIn = Boolean(user);
+    const menuLinks = links.filter(
+        ({ href }) => !isSignedIn || href !== NOTIFICATIONS_PATH,
+    );
 
     return (
         <header className="border-border bg-surface relative border-b">
@@ -24,34 +29,37 @@ export function Header({
                     <Hotel aria-hidden="true" className="size-6" />
                     Reserva de Hotéis
                 </Link>
-                <nav
-                    aria-label="Navegação principal"
-                    className="hidden md:block"
-                >
-                    <ul className="flex items-center gap-2">
-                        {links.map((link) => (
-                            <li key={link.href}>
-                                <Link
-                                    href={link.href}
-                                    className="rounded-control text-foreground hover:bg-muted px-3 py-2 text-sm font-medium"
-                                >
-                                    {link.label}
-                                </Link>
-                            </li>
-                        ))}
-                        {isSignedIn && (
-                            <>
-                                <li className="text-muted-foreground px-3 text-sm">
-                                    Olá, {getFirstName(user.name)}
+                <div className="flex items-center gap-2">
+                    <nav
+                        aria-label="Navegação principal"
+                        className="hidden md:block"
+                    >
+                        <ul className="flex items-center gap-2">
+                            {menuLinks.map((link) => (
+                                <li key={link.href}>
+                                    <Link
+                                        href={link.href}
+                                        className="rounded-control text-foreground hover:bg-muted px-3 py-2 text-sm font-medium"
+                                    >
+                                        {link.label}
+                                    </Link>
                                 </li>
-                                <li>
-                                    <LogoutButton />
-                                </li>
-                            </>
-                        )}
-                    </ul>
-                </nav>
-                <MobileMenu links={links} isSignedIn={isSignedIn} />
+                            ))}
+                            {isSignedIn && (
+                                <>
+                                    <li className="text-muted-foreground px-3 text-sm">
+                                        Olá, {getFirstName(user.name)}
+                                    </li>
+                                    <li>
+                                        <LogoutButton />
+                                    </li>
+                                </>
+                            )}
+                        </ul>
+                    </nav>
+                    {isSignedIn && <NotificationBell />}
+                    <MobileMenu links={menuLinks} isSignedIn={isSignedIn} />
+                </div>
             </div>
         </header>
     );
