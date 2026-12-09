@@ -146,7 +146,10 @@ describe("createWorkerRunner", () => {
         for (let failure = 0; failure < 7; failure += 1) {
             getChannel.mockRejectedValueOnce(new Error("ECONNREFUSED"));
         }
-        const context = buildContext({ getChannel });
+        const context = buildContext({
+            getChannel,
+            sleep: vi.fn(async () => {}),
+        });
 
         await context.runner.start();
 
