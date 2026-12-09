@@ -1,6 +1,8 @@
 "use client";
 
 import {
+    Bar,
+    BarChart,
     CartesianGrid,
     Line,
     LineChart,
@@ -27,7 +29,9 @@ function AnalyticsTable({ chart }) {
         <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
                 <caption className="sr-only">
-                    {chart.title}: valores diários no período selecionado
+                    {chart.title}:{" "}
+                    {chart.description ??
+                        "valores diários no período selecionado"}
                 </caption>
                 <thead>
                     <tr className="border-border border-b">
@@ -35,7 +39,7 @@ function AnalyticsTable({ chart }) {
                             scope="col"
                             className="text-muted-foreground py-2 pr-4 font-medium"
                         >
-                            Data
+                            {chart.rowLabel ?? "Data"}
                         </th>
                         {chart.tableColumns.map((column) => (
                             <th
@@ -51,14 +55,14 @@ function AnalyticsTable({ chart }) {
                 <tbody>
                     {chart.tableRows.map((row) => (
                         <tr
-                            key={row.date}
+                            key={row.date ?? row.label}
                             className="border-border border-b last:border-0"
                         >
                             <th
                                 scope="row"
                                 className="text-foreground py-2 pr-4 font-normal"
                             >
-                                {row.date}
+                                {row.date ?? row.label}
                             </th>
                             {row.values.map((value) => (
                                 <td
@@ -79,11 +83,13 @@ function AnalyticsTable({ chart }) {
 function AnalyticsTimeSeriesChart({ chart }) {
     const tickFormatter = (value) =>
         formatManagerAnalyticsAxisTick(value, chart.chartKind);
+    const isCategorical = chart.variant === "bar";
+    const ChartComponent = isCategorical ? BarChart : LineChart;
 
     return (
         <div aria-hidden="true" className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-                <LineChart
+                <ChartComponent
                     data={chart.plotRows}
                     margin={{ top: 8, right: 20, bottom: 8, left: 8 }}
                 >
@@ -93,8 +99,10 @@ function AnalyticsTimeSeriesChart({ chart }) {
                         vertical={false}
                     />
                     <XAxis
-                        dataKey="date"
-                        tickFormatter={formatDateTick}
+                        dataKey={chart.labelDataKey ?? "date"}
+                        tickFormatter={
+                            isCategorical ? undefined : formatDateTick
+                        }
                         tick={{ fill: "var(--color-muted-foreground)" }}
                         axisLine={{ stroke: "var(--color-border)" }}
                         tickLine={false}
@@ -115,36 +123,44 @@ function AnalyticsTimeSeriesChart({ chart }) {
                             name,
                         ]}
                     />
-                    {chart.plotColumns.map((column, index) => (
-                        <Line
-                            key={column.dataKey}
-                            dataKey={column.dataKey}
-                            name={column.label}
-                            stroke={
-                                chart.key === "cancellations"
-                                    ? "var(--color-danger)"
-                                    : SERIES_COLORS[
-                                          index % SERIES_COLORS.length
-                                      ]
-                            }
-                            strokeWidth={2}
-                            dot={false}
-                            activeDot={{ r: 4 }}
-                        />
-                    ))}
-                </LineChart>
+                    {chart.plotColumns.map((column, index) => {
+                        const color =
+                            chart.key === "cancellations"
+                                ? "var(--color-danger)"
+                                : SERIES_COLORS[index % SERIES_COLORS.length];
+                        return isCategorical ? (
+                            <Bar
+                                key={column.dataKey}
+                                dataKey={column.dataKey}
+                                name={column.label}
+                                fill={color}
+                            />
+                        ) : (
+                            <Line
+                                key={column.dataKey}
+                                dataKey={column.dataKey}
+                                name={column.label}
+                                stroke={color}
+                                strokeWidth={2}
+                                dot={false}
+                                activeDot={{ r: 4 }}
+                            />
+                        );
+                    })}
+                </ChartComponent>
             </ResponsiveContainer>
         </div>
     );
 }
 
-export function ManagerAnalyticsChart({ chart }) {
+export function AnalyticsChart({ chart }) {
     return (
         <Card className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
                 <CardTitle>{chart.title}</CardTitle>
                 <p className="text-muted-foreground text-sm">
-                    Valores diários no período selecionado
+                    {chart.description ??
+                        "Valores diários no período selecionado"}
                 </p>
             </div>
             <AnalyticsTimeSeriesChart chart={chart} />
