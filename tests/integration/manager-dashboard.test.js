@@ -4,6 +4,7 @@ import { HOTEL_STATUSES } from "../../src/constants/hotel-statuses.js";
 import { USER_ROLES } from "../../src/constants/user-roles.js";
 import { ERROR_CODES } from "../../src/lib/errors.js";
 import { getPrisma } from "../../src/lib/prisma.js";
+import { analyticsService } from "../../src/services/analytics-service.js";
 import { managerDashboardService } from "../../src/services/manager-dashboard-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import { reservationService } from "../../src/services/reservation-service.js";
@@ -29,30 +30,40 @@ function addDays(calendarDate, days) {
     return dateToCalendarDate(date);
 }
 
-async function createPublishedHotelWithRoom(owner) {
+async function createPublishedHotelWithRoom(
+    owner,
+    { withSecondRoom = false } = {},
+) {
     const { hotel, unit } = await createHotelWithUnit(owner);
     const roomType = await createRoomType(owner, hotel.id, {
         name: "Standard",
         maxGuests: 2,
+        ...(withSecondRoom ? { defaultPrice: "100.09" } : {}),
     });
     const room = await createRoom(owner, unit.id, roomType.id, {
         number: "101",
     });
+    const secondRoom = withSecondRoom
+        ? await createRoom(owner, unit.id, roomType.id, { number: "102" })
+        : null;
     await getPrisma().hotel.update({
         where: { id: hotel.id },
         data: { status: HOTEL_STATUSES.PUBLISHED },
     });
-    return { hotel, unit, roomType, room };
+    return { hotel, unit, roomType, room, secondRoom };
 }
 
-async function bookConfirmed(customer, roomId, stay) {
+async function bookConfirmed(customer, roomIds, stay) {
     const hold = await reservationHoldService.createHold(customer, {
-        roomIds: [roomId],
+        roomIds,
         ...stay,
     });
     const { reservation } = await reservationService.createReservation(
         customer,
-        { holdId: hold.holdId, guests: [buildGuest({ roomId })] },
+        {
+            holdId: hold.holdId,
+            guests: roomIds.map((roomId) => buildGuest({ roomId })),
+        },
     );
     await getPrisma().reservationRoom.updateMany({
         where: { reservationId: reservation.id },
@@ -87,9 +98,9 @@ describe("manager dashboard against MySQL", () => {
             checkOut: addDays(today, 12),
         };
         period = { from: stay.checkIn, to: addDays(stay.checkIn, 5) };
-        await bookConfirmed(customer, mine.room.id, stay);
-        await bookConfirmed(customer, theirs.room.id, stay);
-        await bookConfirmed(customer, theirs.room.id, {
+        await bookConfirmed(customer, [mine.room.id], stay);
+        await bookConfirmed(customer, [theirs.room.id], stay);
+        await bookConfirmed(customer, [theirs.room.id], {
             checkIn: stay.checkOut,
             checkOut: addDays(stay.checkOut, 1),
         });
@@ -123,6 +134,95 @@ describe("manager dashboard against MySQL", () => {
 
         expect(dashboard.reservations.count).toBe(2);
         expect(dashboard.occupancy.soldNights).toBe(3);
+    });
+
+    it("reports multi-room revenue and capacity for the filtered hotel", async () => {
+        const customer = await createUser({ role: USER_ROLES.CUSTOMER });
+        const { hotel, unit, roomType, room, secondRoom } =
+            await createPublishedHotelWithRoom(owner, { withSecondRoom: true });
+        const from = period.from;
+        const to = addDays(from, 1);
+        const reservation = await bookConfirmed(
+            customer,
+            [room.id, secondRoom.id],
+            { checkIn: from, checkOut: to },
+        );
+        await bookConfirmed(customer, [room.id], {
+            checkIn: to,
+            checkOut: addDays(to, 1),
+        });
+
+        const prisma = getPrisma();
+        const items = await prisma.reservationRoom.findMany({
+            where: { reservationId: reservation.id },
+            select: { id: true, roomId: true },
+        });
+        await prisma.review.createMany({
+            data: items.map((item) => ({
+                reservationRoomId: item.id,
+                userId: customer.id,
+                overallScore: item.roomId === room.id ? 5 : 1,
+                comment: "Avaliação de teste",
+                isHidden: item.roomId !== room.id,
+            })),
+        });
+        await prisma.roomBlock.create({
+            data: {
+                roomId: secondRoom.id,
+                startAt: calendarDateToDate(from),
+                endAt: calendarDateToDate(to),
+                reason: "Manutenção",
+                createdByUserId: owner.id,
+            },
+        });
+
+        const filters = {
+            hotelId: hotel.id,
+            unitId: unit.id,
+            roomTypeId: roomType.id,
+        };
+        const analytics = await analyticsService.getAnalytics(owner, {
+            ...filters,
+            from,
+            to,
+        });
+
+        expect(analytics.filters).toEqual(filters);
+        expect(analytics.reservations).toEqual({
+            count: 1,
+            cancellations: 0,
+            noShows: 0,
+        });
+        expect(analytics.revenue).toEqual({
+            grossAmount: "200.18",
+            platformCommission: "20.00",
+            netAmount: "180.18",
+            averageTicket: "200.18",
+        });
+        expect(analytics.occupancy).toEqual({
+            soldNights: 2,
+            availableNights: 1,
+            rate: "200.00",
+        });
+        expect(analytics.overbooking.alerts).toEqual([
+            {
+                unitId: unit.id,
+                unitName: unit.name,
+                date: from,
+                occupied: 2,
+                physicalCapacity: 1,
+            },
+        ]);
+        expect(analytics.topRooms).toHaveLength(2);
+        expect(analytics.reviews).toEqual({ average: 5, count: 1 });
+
+        const empty = await analyticsService.getAnalytics(owner, {
+            ...filters,
+            from: addDays(to, 1),
+            to: addDays(to, 2),
+        });
+        expect(empty.revenue.averageTicket).toBe("0.00");
+        expect(empty.reviews).toEqual({ average: 5, count: 1 });
     });
 
     it("refuses a hotel of another manager with 404", async () => {

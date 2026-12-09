@@ -433,6 +433,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only hotels the manager owns or co-manages; filters on other hotels get 404.",
         },
         {
+            path: "/api/manager/analytics",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only hotels the manager owns or co-manages; filters on other hotels get 404.",
+        },
+        {
             path: "/api/media/:id",
             method: "DELETE",
             access: "roles",

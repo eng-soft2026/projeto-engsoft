@@ -32,6 +32,7 @@ import * as blocks from "../../../src/app/api/blocks/[id]/route.js";
 import * as roomBlocks from "../../../src/app/api/rooms/[id]/blocks/route.js";
 import * as unitBlocks from "../../../src/app/api/units/[id]/blocks/route.js";
 import * as geocodingResolveAddress from "../../../src/app/api/geocoding/resolve-address/route.js";
+import * as managerAnalytics from "../../../src/app/api/manager/analytics/route.js";
 import * as managerDashboard from "../../../src/app/api/manager/dashboard/route.js";
 import * as media from "../../../src/app/api/media/[id]/route.js";
 import * as mediaSignUpload from "../../../src/app/api/media/sign-upload/route.js";
@@ -204,6 +205,7 @@ const ROUTE_HANDLERS = new Map([
     ["/api/hotels/:id/submit-review", hotelSubmitReview],
     ["/api/hotels/:id/units", hotelUnits],
     ["/api/geocoding/resolve-address", geocodingResolveAddress],
+    ["/api/manager/analytics", managerAnalytics],
     ["/api/manager/dashboard", managerDashboard],
     ["/api/media/:id", media],
     ["/api/media/sign-upload", mediaSignUpload],
@@ -317,7 +319,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(104);
+        expect(PROTECTED_ROUTES).toHaveLength(105);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
