@@ -46,13 +46,24 @@ function fillMissingDates(analytics) {
     );
 }
 
-function metricColumn(dataKey, label, chartKind) {
+export function metricColumn(dataKey, label, chartKind) {
     return { dataKey, label, chartKind };
 }
 
-function createChart({ key, title, chartKind, daily, columns, plotColumns }) {
+export function createAnalyticsChart({
+    key,
+    title,
+    chartKind,
+    daily,
+    columns,
+    plotColumns,
+    labelDataKey = "date",
+    description,
+    rowLabel,
+    variant = "line",
+}) {
     const plotRows = daily.map((day) => {
-        const row = { date: day.date };
+        const row = { [labelDataKey]: day[labelDataKey] };
         for (const column of plotColumns) {
             row[column.dataKey] =
                 column.chartKind === "currency"
@@ -62,7 +73,9 @@ function createChart({ key, title, chartKind, daily, columns, plotColumns }) {
         return row;
     });
     const tableRows = daily.map((day) => ({
-        date: day.date,
+        ...(labelDataKey === "date"
+            ? { date: day.date }
+            : { label: day[labelDataKey] }),
         values: columns.map((column) => ({
             dataKey: column.dataKey,
             displayValue:
@@ -77,6 +90,10 @@ function createChart({ key, title, chartKind, daily, columns, plotColumns }) {
         key,
         title,
         chartKind,
+        labelDataKey,
+        description,
+        rowLabel,
+        variant,
         plotRows,
         tableRows,
         plotColumns,
@@ -114,7 +131,7 @@ export function buildManagerAnalyticsCharts(analytics) {
     return {
         hasData: true,
         charts: [
-            createChart({
+            createAnalyticsChart({
                 key: "revenue",
                 title: "Receita diária",
                 chartKind: "currency",
@@ -122,7 +139,7 @@ export function buildManagerAnalyticsCharts(analytics) {
                 columns: revenueColumns,
                 plotColumns: revenueColumns,
             }),
-            createChart({
+            createAnalyticsChart({
                 key: "occupancy",
                 title: "Ocupação diária",
                 chartKind: "rate",
@@ -130,7 +147,7 @@ export function buildManagerAnalyticsCharts(analytics) {
                 columns: occupancyColumns,
                 plotColumns: occupancyColumns.slice(0, 1),
             }),
-            createChart({
+            createAnalyticsChart({
                 key: "cancellations",
                 title: "Cancelamentos diários",
                 chartKind: "count",
@@ -138,7 +155,7 @@ export function buildManagerAnalyticsCharts(analytics) {
                 columns: cancellationColumns,
                 plotColumns: cancellationColumns,
             }),
-            createChart({
+            createAnalyticsChart({
                 key: "averageTicket",
                 title: "Ticket médio diário",
                 chartKind: "currency",

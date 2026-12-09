@@ -151,6 +151,26 @@ const RESERVATION_PAYMENT_FIELDS = Object.freeze({
     totalAmount: true,
 });
 
+const RESERVATION_SETTLEMENT_FIELDS = Object.freeze({
+    id: true,
+    status: true,
+    holdExpiresAt: true,
+    totalAmount: true,
+    checkIn: true,
+    checkOut: true,
+    rooms: {
+        select: {
+            id: true,
+            roomId: true,
+            status: true,
+            totalPrice: true,
+            createdAt: true,
+            cancelledAt: true,
+        },
+        orderBy: { id: "asc" },
+    },
+});
+
 const RESERVATION_STATUS_CHANGE_FIELDS = Object.freeze({
     id: true,
     status: true,
@@ -509,6 +529,13 @@ export function createReservationRepository(getClient = getPrisma) {
                 data: { status: nextStatus },
             });
             return count > 0;
+        },
+
+        findForSettlement(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_SETTLEMENT_FIELDS,
+            });
         },
 
         async updateRoomsStatus(

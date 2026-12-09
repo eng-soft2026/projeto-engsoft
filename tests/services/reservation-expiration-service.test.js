@@ -27,16 +27,24 @@ function buildContext(reservations, overrides = {}) {
         cancelPendingRooms: vi.fn(async () => 1),
     };
     const availabilityCache = { invalidateUnits: vi.fn(async () => {}) };
-    const logger = { info: vi.fn(), error: vi.fn() };
+    const paymentService = { cancelOpenPayments: vi.fn(async () => {}) };
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const service = createReservationExpirationService({
         reservationRepository,
         availabilityCache,
+        paymentService,
         transactionRunner: { run: (work) => work(CLIENT) },
         clock: createFakeClock(NOW).now,
         logger,
         ...overrides,
     });
-    return { service, reservationRepository, availabilityCache, logger };
+    return {
+        service,
+        reservationRepository,
+        availabilityCache,
+        paymentService,
+        logger,
+    };
 }
 
 describe("createReservationExpirationService", () => {
@@ -147,6 +155,30 @@ describe("createReservationExpirationService", () => {
         ]);
         expect(context.logger.error).toHaveBeenCalledWith(
             "Reservation expiration failed",
+            expect.objectContaining({ reservationId: "a" }),
+        );
+    });
+
+    it("cancels the open payments only of the expired reservations", async () => {
+        const context = buildContext([
+            buildReservation("a"),
+            buildReservation("b", { status: "CONFIRMED" }),
+            buildReservation("c"),
+        ]);
+        context.paymentService.cancelOpenPayments.mockRejectedValueOnce(
+            new Error("MySQL down"),
+        );
+
+        await expect(
+            context.service.expireOverdueReservations(),
+        ).resolves.toEqual({ expiredCount: 2 });
+
+        expect(context.paymentService.cancelOpenPayments.mock.calls).toEqual([
+            ["a"],
+            ["c"],
+        ]);
+        expect(context.logger.warn).toHaveBeenCalledWith(
+            "Payments of an expired reservation kept open",
             expect.objectContaining({ reservationId: "a" }),
         );
     });

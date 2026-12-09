@@ -16,6 +16,8 @@ import { createOverbookingRepository } from "../../src/repositories/overbooking-
 import { createMediaReferenceRepository } from "../../src/repositories/media-reference-repository.js";
 import { createPaymentRepository } from "../../src/repositories/payment-repository.js";
 import { createPromotionRepository } from "../../src/repositories/promotion-repository.js";
+import { createRefundRepository } from "../../src/repositories/refund-repository.js";
+import { createStripeWebhookEventRepository } from "../../src/repositories/stripe-webhook-event-repository.js";
 import { createPublicCatalogRepository } from "../../src/repositories/public-catalog-repository.js";
 import { createPricingRepository } from "../../src/repositories/pricing-repository.js";
 import { createReservationRepository } from "../../src/repositories/reservation-repository.js";
@@ -103,6 +105,8 @@ const pricing = createPricingRepository(() => prisma);
 const reservations = createReservationRepository(() => prisma);
 const overbooking = createOverbookingRepository(() => prisma);
 const payments = createPaymentRepository(() => prisma);
+const refunds = createRefundRepository(() => prisma);
+const stripeWebhookEvents = createStripeWebhookEventRepository(() => prisma);
 const reviews = createReviewRepository(() => prisma);
 const reviewMedia = createReviewMediaRepository(() => prisma);
 const reviewReplies = createReviewReplyRepository(() => prisma);
@@ -949,6 +953,25 @@ const QUERIES = [
     ["promotions.countManaged", () => promotions.countManaged({ userId: ID })],
     ["promotions.findTargets", () => promotions.findTargets(PROMOTION_TARGETS)],
     ["payments.listOpen", () => payments.listOpen(ID)],
+    ["payments.findByIntentId", () => payments.findByIntentId("pi_test")],
+    ["payments.markPaidIfUnpaid", () => payments.markPaidIfUnpaid(ID)],
+    [
+        "refunds.createRequested",
+        () =>
+            refunds.createRequested([
+                { paymentId: ID, reservationRoomId: ID, amount: "1100.00" },
+            ]),
+    ],
+    [
+        "stripeWebhookEvents.createProcessed",
+        () =>
+            stripeWebhookEvents.createProcessed({
+                stripeEventId: "evt_test",
+                type: "payment_intent.succeeded",
+                payload: { id: "evt_test" },
+                processedAt: STAY.checkIn,
+            }),
+    ],
     [
         "payments.createPending",
         () =>
@@ -1288,6 +1311,10 @@ const QUERIES = [
     [
         "reservations.lockForUpdate",
         () => reservations.lockForUpdate(ID, prisma),
+    ],
+    [
+        "reservations.findForSettlement",
+        () => reservations.findForSettlement(ID),
     ],
     [
         "reservations.listOverdueIds",

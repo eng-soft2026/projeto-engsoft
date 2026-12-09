@@ -11,6 +11,25 @@ const PAYMENT_FIELDS = Object.freeze({
     stripePaymentIntentId: true,
 });
 
+const PAYMENT_WEBHOOK_FIELDS = Object.freeze({
+    ...PAYMENT_FIELDS,
+    createdAt: true,
+    reservation: {
+        select: {
+            userId: true,
+            code: true,
+            rooms: { select: { room: { select: { unitId: true } } }, take: 1 },
+        },
+    },
+});
+
+const UNPAID_STATUSES = [
+    PAYMENT_STATUSES.PENDING,
+    PAYMENT_STATUSES.PROCESSING,
+    PAYMENT_STATUSES.FAILED,
+    PAYMENT_STATUSES.CANCELLED,
+];
+
 const OPEN_STATUSES = [PAYMENT_STATUSES.PENDING, PAYMENT_STATUSES.PROCESSING];
 
 export function createPaymentRepository(getClient = getPrisma) {
@@ -29,6 +48,31 @@ export function createPaymentRepository(getClient = getPrisma) {
                 select: PAYMENT_FIELDS,
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             });
+        },
+
+        async findByIntentId(intentId, client = getClient()) {
+            const found = await client.payment.findUnique({
+                where: { stripePaymentIntentId: intentId },
+                select: PAYMENT_WEBHOOK_FIELDS,
+            });
+            if (!found) {
+                return null;
+            }
+            const { reservation, ...payment } = found;
+            return {
+                ...payment,
+                userId: reservation.userId,
+                reservationCode: reservation.code,
+                unitId: reservation.rooms[0].room.unitId,
+            };
+        },
+
+        async markPaidIfUnpaid(id, client = getClient()) {
+            const { count } = await client.payment.updateMany({
+                where: { id, status: { in: UNPAID_STATUSES } },
+                data: { status: PAYMENT_STATUSES.PAID },
+            });
+            return count > 0;
         },
 
         createPending(

@@ -1,5 +1,6 @@
 import { PAYMENT_STATUSES } from "../constants/payment.js";
 import { ConflictError, ERROR_CODES, NotFoundError } from "../lib/errors.js";
+import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { transactionRunner as defaultTransactionRunner } from "../lib/transaction.js";
 import {
     assertInstallmentsAllowed,
@@ -62,6 +63,7 @@ export function createPaymentService({
     stripeGateway = defaultStripeGateway,
     transactionRunner = defaultTransactionRunner,
     clock = () => new Date(),
+    logger = defaultLogger,
 } = {}) {
     function claimPayment(customer, { reservationId, method, installments }) {
         return transactionRunner.run(async (client) => {
@@ -161,6 +163,22 @@ export function createPaymentService({
     }
 
     return Object.freeze({
+        async cancelOpenPayments(reservationId) {
+            for (const payment of await paymentRepository.listOpen(
+                reservationId,
+            )) {
+                try {
+                    await cancelPayment(payment);
+                } catch (error) {
+                    logger.warn("Open payment not cancelled", {
+                        paymentId: payment.id,
+                        reservationId,
+                        error: serializeError(error),
+                    });
+                }
+            }
+        },
+
         async createIntent(customer, input) {
             for (let attempt = 0; attempt < MAX_CLAIM_ATTEMPTS; attempt += 1) {
                 const claim = await claimPayment(customer, input);
