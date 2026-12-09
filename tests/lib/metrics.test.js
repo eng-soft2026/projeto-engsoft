@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     createAppMetrics,
     HOLD_METRIC_EVENTS,
+    JOB_METRIC_OUTCOMES,
     RESERVATION_METRIC_EVENTS,
 } from "../../src/lib/metrics.js";
 
@@ -154,5 +155,69 @@ describe("createAppMetrics", () => {
             ),
         ).toBeUndefined();
         expect(first.contentType).toContain("text/plain");
+    });
+
+    it("counts job attempts by type and outcome", async () => {
+        const metrics = createAppMetrics();
+
+        metrics.recordJobAttempt("email.send", JOB_METRIC_OUTCOMES.COMPLETED);
+        metrics.recordJobAttempt("email.send", JOB_METRIC_OUTCOMES.COMPLETED);
+        metrics.recordJobAttempt(
+            "email.send",
+            JOB_METRIC_OUTCOMES.RETRY_SCHEDULED,
+        );
+        metrics.recordJobAttempt(
+            "refund.process",
+            JOB_METRIC_OUTCOMES.DEAD_LETTERED,
+        );
+        const text = await metrics.render();
+
+        expect(
+            readSample(
+                text,
+                "hotel_booking_job_attempts_total",
+                'type="email.send",outcome="completed"',
+            ),
+        ).toBe(2);
+        expect(
+            readSample(
+                text,
+                "hotel_booking_job_attempts_total",
+                'type="email.send",outcome="retry_scheduled"',
+            ),
+        ).toBe(1);
+        expect(
+            readSample(
+                text,
+                "hotel_booking_job_attempts_total",
+                'type="refund.process",outcome="dead_lettered"',
+            ),
+        ).toBe(1);
+    });
+
+    it("replaces the dead-letter queue depths at each refresh", async () => {
+        const metrics = createAppMetrics();
+
+        metrics.setDeadLetterQueueDepths([
+            { type: "email.send", count: 2 },
+            { type: "refund.process", count: 1 },
+        ]);
+        metrics.setDeadLetterQueueDepths([{ type: "email.send", count: 5 }]);
+        const text = await metrics.render();
+
+        expect(
+            readSample(
+                text,
+                "hotel_booking_job_dead_letter_messages",
+                'type="email.send"',
+            ),
+        ).toBe(5);
+        expect(
+            readSample(
+                text,
+                "hotel_booking_job_dead_letter_messages",
+                'type="refund.process"',
+            ),
+        ).toBeUndefined();
     });
 });

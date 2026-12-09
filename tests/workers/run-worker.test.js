@@ -54,7 +54,17 @@ function buildContext(isDrained = true) {
         stop: vi.fn(async () => isDrained),
     };
     const scheduler = { start: vi.fn(async () => {}), stop: vi.fn() };
-    return { processRef, runner, scheduler, logger: { info: vi.fn() } };
+    const metricsServer = {
+        start: vi.fn(async () => true),
+        stop: vi.fn(async () => {}),
+    };
+    return {
+        processRef,
+        runner,
+        scheduler,
+        metricsServer,
+        logger: { info: vi.fn() },
+    };
 }
 
 describe("runWorker", () => {
@@ -69,6 +79,8 @@ describe("runWorker", () => {
             context.scheduler.start.mock.invocationCallOrder[0],
         );
         expect(context.runner.stop).not.toHaveBeenCalled();
+        expect(context.metricsServer.start).toHaveBeenCalledTimes(1);
+        expect(context.metricsServer.stop).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -88,6 +100,7 @@ describe("runWorker", () => {
             );
             expect(context.scheduler.stop).toHaveBeenCalledTimes(1);
             expect(context.runner.stop).toHaveBeenCalledTimes(1);
+            expect(context.metricsServer.stop).toHaveBeenCalledTimes(1);
         },
     );
 

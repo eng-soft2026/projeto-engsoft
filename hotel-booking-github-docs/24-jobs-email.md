@@ -92,6 +92,12 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 - DLQ: só `ADMIN` lista os jobs com erro (`GET /api/admin/jobs`, de `JOB_EXECUTION`) e reenfileira um job `DEAD_LETTERED` com motivo e auditoria (`POST /api/admin/jobs/:id/requeue`, doc 10): mesmo `jobId`, `attempt = 1`, registro `PENDING` com `attempts = 0`. Job com payload mascarado não é reenfileirado. Além do worker, só esse reenfileiramento escreve em `JOB_EXECUTION`.
 - Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
 
+### Observabilidade
+
+- Log por transição com `jobId`, `type`, `attempt` e `correlationId`: sucesso `info` (`Job completed`), retry `warn` (`Job retry scheduled`), DLQ `error` (`Job dead-lettered` ou `Invalid job envelope dead-lettered`, com `deadLetterQueue`). Todo `level=error` com `deadLetterQueue` é o alerta de mensagem nova na DLQ.
+- Métricas Prometheus: o worker conta `hotel_booking_job_attempts_total{type,outcome}` (`completed`, `retry_scheduled`, `dead_lettered`) e os demais contadores do seu processo (ex.: holds expirados), servidos em `GET /metrics` por um servidor HTTP próprio, só quando `WORKER_METRICS_PORT` está definido (host `WORKER_METRICS_HOST`, padrão `127.0.0.1`; sem autenticação, só para a rede interna). `GET /api/metrics` (doc 10) traz `hotel_booking_job_dead_letter_messages{type}` (mensagens em `X.dlq`, lidas no RabbitMQ a cada coleta) e `hotel_booking_job_executions{type,status}` (banco).
+- `npm run jobs:report`: relatório em texto de `JOB_EXECUTION` (contagem por tipo e status com total e os 10 `DEAD_LETTERED` mais recentes, sem payload).
+
 ### Jobs agendados
 
 O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. `analytics.aggregate`: verifica uma vez por dia se o dia civil anterior foi processado. `checkin.reminder`: verificação a cada 15 minutos. `media.cleanup`: uma vez por dia, quando o Cloudinary está configurado. `refund.process`: a cada 5 minutos, quando há reembolso `REQUESTED` há mais de 5 min. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.

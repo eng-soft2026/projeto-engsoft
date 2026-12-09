@@ -14,6 +14,12 @@ export const RESERVATION_METRIC_EVENTS = Object.freeze({
     CANCELLED: "cancelled",
 });
 
+export const JOB_METRIC_OUTCOMES = Object.freeze({
+    COMPLETED: "completed",
+    RETRY_SCHEDULED: "retry_scheduled",
+    DEAD_LETTERED: "dead_lettered",
+});
+
 export function createAppMetrics({ registry = new Registry() } = {}) {
     function define(Type, name, help, labelNames, options = {}) {
         return new Type({
@@ -62,6 +68,18 @@ export function createAppMetrics({ registry = new Registry() } = {}) {
         "Stored job executions by job type and status.",
         ["type", "status"],
     );
+    const jobAttempts = define(
+        Counter,
+        "job_attempts_total",
+        "Job attempts finished by the worker, by job type and outcome (completed, retry_scheduled, dead_lettered).",
+        ["type", "outcome"],
+    );
+    const deadLetterMessages = define(
+        Gauge,
+        "job_dead_letter_messages",
+        "Messages waiting in the dead-letter queue of each job type.",
+        ["type"],
+    );
     const payments = define(Gauge, "payments", "Stored payments by status.", [
         "status",
     ]);
@@ -97,6 +115,20 @@ export function createAppMetrics({ registry = new Registry() } = {}) {
 
         recordAvailabilityConflict(code) {
             availabilityConflicts.inc({ code });
+        },
+
+        recordJobAttempt(type, outcome) {
+            jobAttempts.inc({ type, outcome });
+        },
+
+        setDeadLetterQueueDepths(depths) {
+            replaceGauge(
+                deadLetterMessages,
+                depths.map(({ type, count }) => ({
+                    labels: { type },
+                    count,
+                })),
+            );
         },
 
         setJobExecutionCounts(groups) {

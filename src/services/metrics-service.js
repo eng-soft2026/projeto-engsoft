@@ -1,5 +1,6 @@
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
 import { appMetrics as defaultMetrics } from "../lib/metrics.js";
+import { deadLetterQueueStats as defaultDeadLetterQueueStats } from "../modules/jobs/dead-letter-queue-stats.js";
 import { jobExecutionRepository as defaultJobExecutionRepository } from "../repositories/job-execution-repository.js";
 import { paymentRepository as defaultPaymentRepository } from "../repositories/payment-repository.js";
 
@@ -22,6 +23,7 @@ export function createMetricsService({
     metrics = defaultMetrics,
     jobExecutionRepository = defaultJobExecutionRepository,
     paymentRepository = defaultPaymentRepository,
+    deadLetterQueueStats = defaultDeadLetterQueueStats,
     logger = defaultLogger,
 } = {}) {
     async function refreshStoredCounts() {
@@ -41,9 +43,25 @@ export function createMetricsService({
         }
     }
 
+    async function refreshDeadLetterQueueDepths() {
+        try {
+            metrics.setDeadLetterQueueDepths(
+                await deadLetterQueueStats.readDepths(),
+            );
+        } catch (error) {
+            metrics.setDeadLetterQueueDepths([]);
+            logger.warn("Dead-letter queue metrics not refreshed", {
+                error: serializeError(error),
+            });
+        }
+    }
+
     return Object.freeze({
         async renderMetrics() {
-            await refreshStoredCounts();
+            await Promise.all([
+                refreshStoredCounts(),
+                refreshDeadLetterQueueDepths(),
+            ]);
             return {
                 contentType: metrics.contentType,
                 body: await metrics.render(),

@@ -23,7 +23,7 @@ npx vitest run <file>         # single file
 npm run test:coverage | test:integration | test:e2e
 npm run lint | format | format:check | build
 npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 + Mailpit (.env from .env.example)
-npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | audit:check
+npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | jobs:report | audit:check
 npm run prisma:generate | prisma:validate | prisma:migrate:dev | prisma:migrate:deploy
 ```
 

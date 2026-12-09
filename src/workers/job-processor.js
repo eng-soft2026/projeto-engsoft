@@ -3,6 +3,10 @@ import {
     JOB_LAST_ERROR_MAX_LENGTH,
 } from "../constants/job-execution.js";
 import { logger as defaultLogger, serializeError } from "../lib/logger.js";
+import {
+    appMetrics as defaultMetrics,
+    JOB_METRIC_OUTCOMES,
+} from "../lib/metrics.js";
 import { runWithRequestStore } from "../lib/request-store.js";
 import {
     publishJobMessage,
@@ -89,7 +93,12 @@ export function createJobProcessor({
     jobExecutionRepository = defaultJobExecutionRepository,
     clock = () => new Date(),
     logger = defaultLogger,
+    metrics = defaultMetrics,
 }) {
+    function buildLogContext({ jobId, type, attempt, correlationId }) {
+        return { jobId, type, attempt, correlationId };
+    }
+
     function publishRetry(channel, envelope) {
         return publishJobMessage(channel, buildRetryQueueName(envelope.type), {
             ...envelope,
@@ -146,9 +155,7 @@ export function createJobProcessor({
         const { jobId, type, attempt } = envelope;
         const lastError = describeError(error);
         const context = {
-            jobId,
-            type,
-            attempt,
+            ...buildLogContext(envelope),
             error: serializeError(error),
         };
         const isFinal =
@@ -161,7 +168,14 @@ export function createJobProcessor({
             );
             if (isRecorded) {
                 await publishDeadLetter(channel, envelope);
-                logger.error("Job dead-lettered", context);
+                metrics.recordJobAttempt(
+                    type,
+                    JOB_METRIC_OUTCOMES.DEAD_LETTERED,
+                );
+                logger.error("Job dead-lettered", {
+                    ...context,
+                    deadLetterQueue: buildDeadLetterQueueName(type),
+                });
             }
             return;
         }
@@ -175,6 +189,7 @@ export function createJobProcessor({
         );
         if (isRecorded) {
             await publishRetry(channel, envelope);
+            metrics.recordJobAttempt(type, JOB_METRIC_OUTCOMES.RETRY_SCHEDULED);
             logger.warn("Job retry scheduled", context);
         }
     }
@@ -189,11 +204,12 @@ export function createJobProcessor({
             return;
         }
         await jobExecutionRepository.markCompleted(jobId, attempt, clock());
-        logger.info("Job completed", { jobId, type, attempt });
+        metrics.recordJobAttempt(type, JOB_METRIC_OUTCOMES.COMPLETED);
+        logger.info("Job completed", buildLogContext(envelope));
     }
 
     async function processEnvelope(channel, envelope, isRedelivered) {
-        const { jobId, type, attempt } = envelope;
+        const { jobId, attempt } = envelope;
         const state = await jobExecutionRepository.findState(jobId);
         const action = resolveDeliveryAction(state, attempt, isRedelivered);
         if (action === DELIVERY_ACTIONS.RUN) {
@@ -207,9 +223,7 @@ export function createJobProcessor({
             await publishDeadLetter(channel, envelope);
         }
         logger.info("Job delivery not executed", {
-            jobId,
-            type,
-            attempt,
+            ...buildLogContext(envelope),
             action,
         });
     }
@@ -223,7 +237,14 @@ export function createJobProcessor({
                     buildDeadLetterQueueName(queue),
                     message.content,
                 );
-                logger.error("Invalid job envelope dead-lettered", { queue });
+                metrics.recordJobAttempt(
+                    queue,
+                    JOB_METRIC_OUTCOMES.DEAD_LETTERED,
+                );
+                logger.error("Invalid job envelope dead-lettered", {
+                    queue,
+                    deadLetterQueue: buildDeadLetterQueueName(queue),
+                });
                 channel.ack(message);
                 return;
             }
