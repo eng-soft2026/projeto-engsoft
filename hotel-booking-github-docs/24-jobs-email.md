@@ -68,6 +68,24 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 
 `correlationId` é o `requestId` da requisição que publicou o job (`getCurrentRequestId()` de `src/lib/request-store.js`, doc 15); job publicado fora de uma requisição gera um UUID próprio.
 
+## Worker
+
+`npm run worker` (`src/workers/`) consome apenas as filas com handler registrado em `job-handlers.js`, uma mensagem por vez em cada fila. O handler é `{ type, payloadSchema, handle(payload, { jobId, attempt, correlationId }), sensitiveFields? }`; sem `payloadSchema` o registro é recusado.
+
+| Situação | Destino | `JOB_EXECUTION.status` |
+|---|---|---|
+| Sucesso | ack | `COMPLETED` |
+| Erro transitório na tentativa 1 ou 2 | `X.retry` com `attempt + 1` | `RETRY_SCHEDULED` |
+| Erro na tentativa 3 | `X.dlq` | `DEAD_LETTERED` |
+| `PermanentJobError` ou payload inválido | `X.dlq`, sem retry | `DEAD_LETTERED` (motivo em `last_error`) |
+| Envelope inválido | `X.dlq`, conteúdo original | sem registro |
+| Job já finalizado ou tentativa antiga | ack sem executar | não muda |
+
+- Ordem: grava o status, republica com confirmação do broker e só então faz o ack. Uma mensagem reentregue (`redelivered`) com retry ou DLQ já gravado só é republicada. Uma queda durante o handler executa a mesma tentativa de novo: os handlers devem ser idempotentes.
+- Falha de infraestrutura (MySQL ou broker) não consome tentativa: a mensagem volta para a fila após 5 s.
+- `sensitiveFields` (caminhos como `data.resetUrl`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
+- Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
+
 ## Idempotência
 
 Obrigatória especialmente para:

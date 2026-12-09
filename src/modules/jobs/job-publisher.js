@@ -1,11 +1,8 @@
 import { z } from "zod";
 import { getRabbitMqChannel } from "../../lib/rabbitmq.js";
 import { getCurrentRequestId } from "../../lib/request-store.js";
-import {
-    JOB_EXCHANGE,
-    JOB_MAX_ATTEMPTS,
-    JOB_QUEUE_NAMES,
-} from "./job-queues.js";
+import { publishJobMessage } from "./job-message.js";
+import { JOB_MAX_ATTEMPTS, JOB_QUEUE_NAMES } from "./job-queues.js";
 import { assertJobTopology } from "./topology.js";
 
 export const JOB_CORRELATION_ID_MAX_LENGTH = 64;
@@ -56,19 +53,7 @@ export function createJobPublisher({
             const envelope = buildEnvelope(type, payload, options);
             const channel = await getChannel();
             await prepareChannel(channel);
-            channel.publish(
-                JOB_EXCHANGE,
-                envelope.type,
-                Buffer.from(JSON.stringify(envelope)),
-                {
-                    persistent: true,
-                    contentType: "application/json",
-                    messageId: envelope.jobId,
-                    correlationId: envelope.correlationId,
-                    type: envelope.type,
-                },
-            );
-            await channel.waitForConfirms();
+            await publishJobMessage(channel, envelope.type, envelope);
             return envelope;
         },
     });
