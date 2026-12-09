@@ -13,7 +13,8 @@ export function createAnalyticsService({
             topRooms,
             reviews,
             overbooking,
-        } = await managerDashboardService.getDashboard(manager, query);
+            daily,
+        } = await managerDashboardService.getAnalyticsDashboard(manager, query);
         const { count, cancellations, noShows } = reservations;
 
         return {
@@ -25,6 +26,7 @@ export function createAnalyticsService({
             topRooms,
             reviews,
             overbooking,
+            daily,
         };
     }
 

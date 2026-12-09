@@ -17,6 +17,12 @@ export const OCCUPYING_ROOM_STATUSES = Object.freeze([
     RESERVATION_ROOM_STATUSES.NO_SHOW,
 ]);
 
+export const DAILY_ANALYTICS_ROOM_STATUSES = Object.freeze([
+    ...REVENUE_ROOM_STATUSES,
+    RESERVATION_ROOM_STATUSES.CANCELLED,
+    RESERVATION_ROOM_STATUSES.NO_SHOW,
+]);
+
 const BLOCK_PERIOD_FIELDS = Object.freeze({ startAt: true, endAt: true });
 
 export function buildManagedHotelWhere({ userId, hotelId }) {
@@ -51,6 +57,23 @@ export function createManagerDashboardRepository(getClient = getPrisma) {
                 },
                 _count: { _all: true },
                 _sum: { grossAmount: true, platformCommission: true },
+            });
+        },
+
+        listAnalyticsRooms(scope, range, client = getClient()) {
+            return client.reservationRoom.findMany({
+                where: {
+                    status: { in: DAILY_ANALYTICS_ROOM_STATUSES },
+                    room: buildManagedRoomWhere(scope),
+                    reservation: buildCheckInWithin(range),
+                },
+                select: {
+                    status: true,
+                    grossAmount: true,
+                    platformCommission: true,
+                    reservationId: true,
+                    reservation: { select: { checkIn: true } },
+                },
             });
         },
 

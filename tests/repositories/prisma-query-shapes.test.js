@@ -760,6 +760,10 @@ const QUERIES = [
         () => managerDashboard.groupRoomsByStatus({ userId: ID }, STAY),
     ],
     [
+        "managerDashboard.listAnalyticsRooms",
+        () => managerDashboard.listAnalyticsRooms(DASHBOARD_SCOPE, STAY),
+    ],
+    [
         "managerDashboard.countReservations",
         () =>
             managerDashboard.countReservations(DASHBOARD_SCOPE, STAY, [
