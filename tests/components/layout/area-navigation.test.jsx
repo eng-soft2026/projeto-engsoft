@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AreaLayout } from "../../../src/components/layout/area-layout.jsx";
 import { AreaNavigation } from "../../../src/components/layout/area-navigation.jsx";
@@ -29,7 +29,7 @@ describe("AreaNavigation", () => {
         expect(navigation).toBeInTheDocument();
         for (const item of MANAGER_AREA_NAVIGATION) {
             expect(
-                screen.getByRole("link", { name: item.label }),
+                within(navigation).getByRole("link", { name: item.label }),
             ).toHaveAttribute("href", item.href);
         }
     });

@@ -5,8 +5,11 @@ import { managerDashboardCache as defaultManagerDashboardCache } from "../module
 import {
     computeAverageTicket,
     computeOccupancy,
+    computeRate,
+    presentRevenue,
     resolveDefaultPeriod,
 } from "../modules/dashboard/manager-dashboard-rules.js";
+import { evaluateUnitNights } from "../modules/dashboard/unit-night-capacity.js";
 import { canManageHotel } from "../modules/hotels/hotel-access.js";
 import { presentAggregateRating } from "../modules/reviews/review-rating.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
@@ -18,10 +21,10 @@ import { roomTypeRepository as defaultRoomTypeRepository } from "../repositories
 import { unitRepository as defaultUnitRepository } from "../repositories/unit-repository.js";
 import {
     calendarDateToDate,
+    dateToCalendarDate,
     getCalendarDateInTimeZone,
 } from "../utils/calendar-date.js";
 import { Decimal } from "../generated/prisma/internal/prismaNamespace.ts";
-import { toDecimalString } from "../utils/money.js";
 
 function createHotelNotFoundError() {
     return new NotFoundError(
@@ -87,6 +90,107 @@ function buildTopRooms(groups, rooms) {
         });
 }
 
+function listPeriodDates(period) {
+    const dates = [];
+    const end = calendarDateToDate(period.to);
+    const current = calendarDateToDate(period.from);
+    while (current < end) {
+        dates.push(dateToCalendarDate(current));
+        current.setUTCDate(current.getUTCDate() + 1);
+    }
+    return dates;
+}
+
+function createDailyEntry(date) {
+    return {
+        date,
+        grossAmount: new Decimal(0),
+        platformCommission: new Decimal(0),
+        reservationIds: new Set(),
+        cancellations: 0,
+        noShows: 0,
+        soldNights: 0,
+        availableNights: 0,
+    };
+}
+
+function buildDailyAnalytics({ period, roomItems, soldNights, units }) {
+    if (roomItems.length === 0 && soldNights.length === 0) {
+        return [];
+    }
+
+    const dates = listPeriodDates(period);
+    const entries = new Map(
+        dates.map((date) => [date, createDailyEntry(date)]),
+    );
+
+    for (const item of roomItems) {
+        const date = dateToCalendarDate(item.reservation.checkIn);
+        const entry = entries.get(date);
+        if (!entry) {
+            continue;
+        }
+        if (REVENUE_ROOM_STATUSES.includes(item.status)) {
+            entry.grossAmount = entry.grossAmount.plus(item.grossAmount ?? 0);
+            entry.platformCommission = entry.platformCommission.plus(
+                item.platformCommission ?? 0,
+            );
+            entry.reservationIds.add(item.reservationId);
+        }
+        if (item.status === RESERVATION_ROOM_STATUSES.CANCELLED) {
+            entry.cancellations += 1;
+        }
+        if (item.status === RESERVATION_ROOM_STATUSES.NO_SHOW) {
+            entry.noShows += 1;
+        }
+    }
+
+    const range = {
+        checkIn: calendarDateToDate(period.from),
+        checkOut: calendarDateToDate(period.to),
+    };
+    const occupancyByDate = new Map(
+        dates.map((date) => [date, { soldNights: 0, availableNights: 0 }]),
+    );
+    for (const evaluation of evaluateUnitNights({ units, soldNights, range })) {
+        const occupancy = occupancyByDate.get(evaluation.date);
+        if (occupancy) {
+            occupancy.soldNights += evaluation.occupied;
+            occupancy.availableNights += evaluation.physicalCapacity;
+        }
+    }
+
+    return dates.map((date) => {
+        const entry = entries.get(date);
+        const occupancy = occupancyByDate.get(date);
+        const reservationCount = entry.reservationIds.size;
+        const revenue = presentRevenue(
+            entry.grossAmount,
+            entry.platformCommission,
+            reservationCount,
+        );
+        return {
+            date,
+            grossAmount: revenue.grossAmount,
+            platformCommission: revenue.platformCommission,
+            netAmount: revenue.netAmount,
+            reservationCount,
+            averageTicket: computeAverageTicket(
+                entry.grossAmount,
+                reservationCount,
+            ),
+            cancellations: entry.cancellations,
+            noShows: entry.noShows,
+            soldNights: occupancy.soldNights,
+            availableNights: occupancy.availableNights,
+            occupancyRate: computeRate(
+                occupancy.soldNights,
+                occupancy.availableNights,
+            ),
+        };
+    });
+}
+
 export function createManagerDashboardService({
     managerDashboardRepository = defaultManagerDashboardRepository,
     hotelRepository = defaultHotelRepository,
@@ -133,7 +237,7 @@ export function createManagerDashboardService({
         }
     }
 
-    async function loadDashboard(scope, period, today, now) {
+    async function loadDashboard(scope, period, today, now, includeDaily) {
         const range = {
             checkIn: calendarDateToDate(period.from),
             checkOut: calendarDateToDate(period.to),
@@ -147,6 +251,7 @@ export function createManagerDashboardService({
             soldNights,
             units,
             reviewSummary,
+            analyticsRoomItems,
         ] = await Promise.all([
             managerDashboardRepository.groupRoomsByStatus(scope, range),
             managerDashboardRepository.countReservations(
@@ -163,6 +268,9 @@ export function createManagerDashboardService({
             managerDashboardRepository.listSoldNights(scope, range),
             managerDashboardRepository.findUnitCapacities(scope, range),
             managerDashboardRepository.summarizeReviews(scope),
+            includeDaily
+                ? managerDashboardRepository.listAnalyticsRooms(scope, range)
+                : Promise.resolve([]),
         ]);
         const topRooms =
             topRoomGroups.length === 0
@@ -172,7 +280,7 @@ export function createManagerDashboardService({
                   );
         const summary = summarizeStatuses(statusGroups);
         const occupancy = computeOccupancy({ units, soldNights, range });
-        return {
+        const dashboard = {
             period,
             filters: {
                 hotelId: scope.hotelId ?? null,
@@ -186,17 +294,11 @@ export function createManagerDashboardService({
                 pendingPayments,
                 checkInsToday,
             },
-            revenue: {
-                grossAmount: toDecimalString(summary.grossAmount),
-                platformCommission: toDecimalString(summary.platformCommission),
-                netAmount: toDecimalString(
-                    summary.grossAmount.minus(summary.platformCommission),
-                ),
-                averageTicket: computeAverageTicket(
-                    summary.grossAmount,
-                    reservationsCount,
-                ),
-            },
+            revenue: presentRevenue(
+                summary.grossAmount,
+                summary.platformCommission,
+                reservationsCount,
+            ),
             occupancy: {
                 soldNights: occupancy.soldNights,
                 availableNights: occupancy.availableNights,
@@ -206,9 +308,18 @@ export function createManagerDashboardService({
             reviews: presentAggregateRating(reviewSummary),
             overbooking: { alerts: occupancy.overbookingAlerts },
         };
+        if (includeDaily) {
+            dashboard.daily = buildDailyAnalytics({
+                period,
+                roomItems: analyticsRoomItems,
+                soldNights,
+                units,
+            });
+        }
+        return dashboard;
     }
 
-    async function getDashboard(user, query) {
+    async function getDashboard(user, query, { includeDaily = false } = {}) {
         const { hotelId, unitId, roomTypeId } = query;
         await assertHotelAccess(user, hotelId);
         await assertUnitAccess(user, { hotelId, unitId });
@@ -222,15 +333,48 @@ export function createManagerDashboardService({
         const cacheQuery = { hotelId, unitId, roomTypeId, ...period, today };
         const cached = await cache.read(user.id, cacheQuery);
         if (cached.isHit) {
+            if (includeDaily && !Array.isArray(cached.dashboard.daily)) {
+                const scope = { userId: user.id, hotelId, unitId, roomTypeId };
+                const range = {
+                    checkIn: calendarDateToDate(period.from),
+                    checkOut: calendarDateToDate(period.to),
+                };
+                const [roomItems, soldNights, units] = await Promise.all([
+                    managerDashboardRepository.listAnalyticsRooms(scope, range),
+                    managerDashboardRepository.listSoldNights(scope, range),
+                    managerDashboardRepository.findUnitCapacities(scope, range),
+                ]);
+                return {
+                    ...cached.dashboard,
+                    daily: buildDailyAnalytics({
+                        period,
+                        roomItems,
+                        soldNights,
+                        units,
+                    }),
+                };
+            }
             return cached.dashboard;
         }
         const scope = { userId: user.id, hotelId, unitId, roomTypeId };
-        const dashboard = await loadDashboard(scope, period, today, now);
-        await cache.write(user.id, cacheQuery, dashboard);
+        const dashboard = await loadDashboard(
+            scope,
+            period,
+            today,
+            now,
+            includeDaily,
+        );
+        const cacheDashboard = { ...dashboard };
+        delete cacheDashboard.daily;
+        await cache.write(user.id, cacheQuery, cacheDashboard);
         return dashboard;
     }
 
-    return Object.freeze({ getDashboard });
+    async function getAnalyticsDashboard(user, query) {
+        return getDashboard(user, query, { includeDaily: true });
+    }
+
+    return Object.freeze({ getAnalyticsDashboard, getDashboard });
 }
 
 export const managerDashboardService = createManagerDashboardService();

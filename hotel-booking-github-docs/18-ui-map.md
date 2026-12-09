@@ -32,6 +32,7 @@
 ## Gestor
 
 - Dashboard
+- Financeiro (`/manager/finance`: receita bruta, comissão da plataforma e valor líquido por período e hotel; filtros reutilizados do dashboard do gestor)
 - Meus hotéis
 - Criar hotel
 - Editar hotel
@@ -95,6 +96,7 @@ As páginas autenticadas do cliente ficam dentro do grupo `(customer)`; as públ
 O `Header` mostra os links de `getNavigationItems(role)` (`src/components/layout/navigation-links.js`); as áreas do gestor e do administrador têm um menu lateral próprio. As telas por hotel (editar hotel, gestores, regras e políticas, unidades, tipos, quartos, calendário, preços) ficam dentro de `/manager/hotels/[id]` e não entram no menu.
 
 - Visitante: Entrar (`/login`), Cadastrar (`/register`).
+- O sino de notificações no cabeçalho abre `/notifications` para qualquer papel autenticado. A central mostra todas ou só as não lidas, com paginação e ações para marcar uma ou todas como lidas. O contador consulta a API a cada 60 segundos enquanto a aba estiver visível e se atualiza após as ações.
 - Cliente: Minhas reservas (`/reservations`), Favoritos (`/favorites`), Notificações (`/notifications`), Meu perfil (`/profile`).
 - Gestor: Painel do gestor (`/manager`), Notificações, Meu perfil. Menu da área: Painel (`/manager`), Meus hotéis (`/manager/hotels`), Reservas (`/manager/reservations`), Avaliações (`/manager/reviews`, inclui denúncias), Promoções (`/manager/promotions`), Financeiro (`/manager/finance`), Analytics (`/manager/analytics`).
 - Administrador: Painel admin (`/admin`), Notificações, Meu perfil. Menu da área: Painel (`/admin`), Hotéis (`/admin/hotels`, em análise e bloqueados por filtro de status; detalhe somente leitura em `/admin/hotels/:id` com aprovar, solicitar correções, bloquear e desbloquear, sempre com motivo), Usuários (`/admin/users`, inclui gestores), Reservas (`/admin/reservations`), Pagamentos (`/admin/payments`), Reembolsos (`/admin/refunds`), Denúncias (`/admin/reports`), Auditoria (`/admin/audit`), Jobs com erro (`/admin/jobs`), Analytics (`/admin/analytics`).

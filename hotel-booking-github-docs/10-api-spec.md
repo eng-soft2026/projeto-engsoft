@@ -56,6 +56,7 @@ USER_NOT_FOUND
 INVALID_USER_STATUS
 CANNOT_DEACTIVATE_SELF
 HOTEL_NOT_FOUND
+NOTIFICATION_NOT_FOUND
 INVALID_HOTEL_STATUS
 HOTEL_MANAGER_NOT_FOUND
 HOTEL_MANAGER_ALREADY_EXISTS
@@ -416,6 +417,14 @@ DELETE /api/favorite-room-lists/:id/items/:itemId
 - Listas de quartos: mesmas regras e respostas, em tabelas separadas (lista de hotel não aceita quarto e vice-versa; o mesmo nome pode existir nos dois tipos). Item: `{ id, listId, roomId, roomNumber, roomTypeName, isRoomActive, unitId, unitName, hotelId, hotelName, hotelStatus, createdAt }`. `POST /api/favorite-room-lists/:id/items` recebe `{ roomId }`; quarto fora do catálogo público (inativo, não `AVAILABLE`, tipo ou unidade inativos, hotel não `PUBLISHED`) `404 ROOM_NOT_FOUND`; o item continua na lista se o quarto sair do catálogo depois.
 - Não há renomear nem excluir lista.
 
+### Notificações internas
+
+As três rotas exigem uma sessão de usuário ativo (RF095, RF098). As consultas e alterações usam o destinatário da sessão.
+
+- `GET /api/notifications?page=&pageSize=&unreadOnly=`: retorna `data: { items, page, pageSize, total, unreadCount }`. `unreadOnly=true` lista só as não lidas. Omitir o filtro ou enviar `false` lista todas. Outros valores retornam `400 VALIDATION_ERROR`. `total` respeita o filtro, e `unreadCount` conta todas as não lidas do usuário. Ordem por `createdAt` decrescente e `id` decrescente em caso de empate. Cada item contém `id`, `type`, `title`, `message`, `metadata`, `isRead` e `createdAt`.
+- `POST /api/notifications/:id/read`: sem corpo. Marca uma notificação do usuário como lida e retorna `data: { id, isRead: true }`, inclusive quando já está lida. ID inexistente ou de outro destinatário retorna `404 NOTIFICATION_NOT_FOUND`.
+- `POST /api/notifications/read-all`: sem corpo. Marca todas as não lidas do usuário e retorna `data: { updatedCount }` com o número de alterações, inclusive zero.
+
 ### Dashboard do gestor
 
 ```text
@@ -445,6 +454,12 @@ GET /api/admin/review-reports
 POST /api/admin/review-reports/:id/accept
 POST /api/admin/review-reports/:id/reject
 ```
+
+- `GET /api/admin/analytics` (só `ADMIN`, RF100): `from` e `to` opcionais em par (`AAAA-MM-DD`, início inclusivo e fim exclusivo, até 366 dias). O padrão é o mês corrente em `America/Sao_Paulo`. Retorna `data: { period, global, byHotel }`.
+  - `global` e cada entrada de `byHotel` trazem `reservations { count, cancellations, noShows }`, `revenue { grossAmount, platformCommission, serviceFee, netAmount, averageTicket }`, `occupancy { soldNights, availableNights, rate }`, `refunds` e `overbooking { period, alerts }`. As entradas por hotel incluem `hotelId` e `hotelName`, inclusive para hotéis sem movimento.
+  - Receita e contagem de reservas seguem os itens `CONFIRMED` e `COMPLETED` pelo check-in no período, com uma contagem por reserva em cada escopo. A taxa de serviço é somada dos itens, como a comissão. Cancelamentos e no-shows contam itens pelo check-in. A ocupação usa as noites do período e a capacidade física (RN050).
+  - `global` inclui `users` (últimos 30 dias), `hotels` e `reviewReports` (estado atual), conforme o dashboard administrativo. Os alertas globais e por hotel mantêm a janela das próximas 30 noites com fim exclusivo (RN051).
+  - `refunds` retorna `null` enquanto não houver uma fonte persistida de reembolsos efetivados.
 
 - `GET /api/admin/dashboard`: só `ADMIN` (RF100, RF106, RF069, doc 14), sem parâmetros e sem cache; datas em `America/Sao_Paulo`. `data`: `users { period { from, to }, newCustomers, newManagers }` (contas `CUSTOMER`/`MANAGER` criadas desde 00:00 de hoje − 30 dias), `hotels { underReview, published, blocked }`, `reviewReports { pending }` (denúncias `PENDING`) e `overbooking { period { from, to }, alerts: [{ hotelId, hotelName, unitId, unitName, date, occupied, physicalCapacity }] }` (RN051): noites de `[hoje, hoje + 30)` de qualquer hotel em que a ocupação passa da capacidade física, com as definições da RN050, ordenadas por noite, hotel e unidade.
 - `GET /api/admin/hotels?status=&page=&pageSize=`: apenas `ADMIN`. Lista hotéis (`updatedAt` decrescente) com o resumo do proprietário (sem CPF), usando a paginação do contrato de listas paginadas. O filtro `status` (`DRAFT`, `UNDER_REVIEW`, `PUBLISHED` ou `BLOCKED`) é opcional e combina-se com a paginação; `total` considera somente os hotéis que correspondem ao status informado. Sem `status`, lista todos os status. Com `status=BLOCKED`, cada item traz `lastBlockNote` (`notes` e `createdAt` da última observação de bloqueio, ou `null`).
