@@ -24,6 +24,7 @@ export const AUDIT_ENTITY_TYPES = Object.freeze({
     USER: "USER",
     RESERVATION: "RESERVATION",
     REVIEW_REPORT: "REVIEW_REPORT",
+    PROMOTION: "PROMOTION",
 });
 
 export const AUDIT_REASON_MAX_LENGTH = 1000;

@@ -143,7 +143,7 @@ describe("auditLogger.recordAdminAction", () => {
     it("requires an actor with an id", async () => {
         await expect(
             auditLogger.recordAdminAction({ ...ACTION, admin: undefined }),
-        ).rejects.toThrow("An admin actor is required");
+        ).rejects.toThrow("A valid admin actor is required");
     });
 
     it.each([undefined, ""])(
@@ -155,8 +155,35 @@ describe("auditLogger.recordAdminAction", () => {
         },
     );
 
-    it("exposes only recordAdminAction and is frozen", () => {
-        expect(Object.keys(auditLogger)).toEqual(["recordAdminAction"]);
+    it("records a manager action without a reason", async () => {
+        await auditLogger.recordManagerAction({
+            ...ACTION,
+            manager: { id: "manager-1" },
+            entityType: "PROMOTION",
+        });
+
+        expect(auditLogRepository.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: "manager-1",
+                entityType: "PROMOTION",
+                reason: null,
+                result: "SUCCESS",
+            }),
+            undefined,
+        );
+    });
+
+    it("requires a manager with an id", async () => {
+        await expect(
+            auditLogger.recordManagerAction({ ...ACTION, manager: undefined }),
+        ).rejects.toThrow("A valid manager actor is required");
+    });
+
+    it("exposes only the record functions and is frozen", () => {
+        expect(Object.keys(auditLogger)).toEqual([
+            "recordAdminAction",
+            "recordManagerAction",
+        ]);
         expect(Object.isFrozen(auditLogger)).toBe(true);
     });
 

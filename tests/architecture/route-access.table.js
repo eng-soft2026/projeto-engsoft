@@ -460,6 +460,46 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only hotels the manager owns or co-manages; filters on other hotels get 404.",
         },
         {
+            path: "/api/manager/promotions",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only promotions of hotels the manager owns or co-manages; filter on another hotel gets 404.",
+        },
+        {
+            path: "/api/manager/promotions",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Every target must belong to one hotel the manager owns or co-manages; others get 404.",
+        },
+        {
+            path: "/api/manager/promotions/:id",
+            method: "PATCH",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only promotions of hotels the manager owns or co-manages; others get 404.",
+        },
+        {
+            path: "/api/manager/promotions/:id/activate",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only promotions of hotels the manager owns or co-manages; others get 404.",
+        },
+        {
+            path: "/api/manager/promotions/:id/deactivate",
+            method: "POST",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only promotions of hotels the manager owns or co-manages; others get 404.",
+        },
+        {
             path: "/api/manager/analytics",
             method: "GET",
             access: "roles",
