@@ -187,7 +187,7 @@ function toReservationDetail(reservation) {
     };
 }
 
-function toReservationSummary(reservation) {
+export function toReservationSummary(reservation) {
     const unit = findReservationUnit(reservation);
     return {
         id: reservation.id,

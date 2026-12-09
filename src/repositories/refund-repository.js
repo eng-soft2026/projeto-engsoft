@@ -17,6 +17,37 @@ const REFUND_PROCESSING_FIELDS = Object.freeze({
     },
 });
 
+const ADMIN_REFUND_FIELDS = Object.freeze({
+    id: true,
+    paymentId: true,
+    reservationRoomId: true,
+    amount: true,
+    status: true,
+    createdAt: true,
+    updatedAt: true,
+    payment: { select: { method: true } },
+    reservationRoom: {
+        select: {
+            roomNumberSnapshot: true,
+            unitNameSnapshot: true,
+            reservation: { select: { id: true, code: true } },
+            room: {
+                select: {
+                    unit: {
+                        select: { hotel: { select: { id: true, name: true } } },
+                    },
+                },
+            },
+        },
+    },
+});
+
+const ADMIN_LIST_ORDER = Object.freeze([{ createdAt: "desc" }, { id: "desc" }]);
+
+function buildAdminWhere({ status }) {
+    return status ? { status } : {};
+}
+
 const PROCESSABLE_STATUSES = [
     REFUND_STATUSES.REQUESTED,
     REFUND_STATUSES.PROCESSING,
@@ -51,6 +82,20 @@ export function createRefundRepository(
             }
             await client.refund.createMany({ data });
             return data.map(({ id }) => id);
+        },
+
+        listForAdmin(filters, { skip, take }, client = getClient()) {
+            return client.refund.findMany({
+                where: buildAdminWhere(filters),
+                select: ADMIN_REFUND_FIELDS,
+                orderBy: ADMIN_LIST_ORDER,
+                skip,
+                take,
+            });
+        },
+
+        countForAdmin(filters, client = getClient()) {
+            return client.refund.count({ where: buildAdminWhere(filters) });
         },
 
         async findForProcessing(id, client = getClient()) {

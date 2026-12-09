@@ -317,6 +317,11 @@ const RESERVATION_SUMMARY_FIELDS = Object.freeze({
     },
 });
 
+const ADMIN_RESERVATION_SUMMARY_FIELDS = Object.freeze({
+    ...RESERVATION_SUMMARY_FIELDS,
+    user: { select: { id: true, name: true, email: true } },
+});
+
 const CUSTOMER_LIST_ORDER = Object.freeze([
     { createdAt: "desc" },
     { id: "desc" },
@@ -390,6 +395,13 @@ function buildHotelWhere(hotelId, { status, unitId, from, to }) {
         },
         ...(status ? { status } : {}),
         ...(from && to ? { checkIn: { lt: to }, checkOut: { gt: from } } : {}),
+    };
+}
+
+function buildAdminWhere({ status, code }) {
+    return {
+        ...(status ? { status } : {}),
+        ...(code ? { code: { contains: code } } : {}),
     };
 }
 
@@ -643,6 +655,31 @@ export function createReservationRepository(getClient = getPrisma) {
         countByHotel(hotelId, filters, client = getClient()) {
             return client.reservation.count({
                 where: buildHotelWhere(hotelId, filters),
+            });
+        },
+
+        listForAdmin(filters, { skip, take }, client = getClient()) {
+            return client.reservation.findMany({
+                where: buildAdminWhere(filters),
+                select: ADMIN_RESERVATION_SUMMARY_FIELDS,
+                orderBy: CUSTOMER_LIST_ORDER,
+                skip,
+                take,
+            });
+        },
+
+        countForAdmin(filters, client = getClient()) {
+            return client.reservation.count({
+                where: buildAdminWhere(filters),
+            });
+        },
+
+        findCustomer(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: {
+                    user: { select: { id: true, name: true, email: true } },
+                },
             });
         },
 

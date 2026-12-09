@@ -1758,6 +1758,33 @@ const QUERIES = [
         "promotions.listPublicOffers",
         () => promotions.listPublicOffers({ today: STAY.checkIn, take: 8 }),
     ],
+    [
+        "reservations.listForAdmin with status and code",
+        () =>
+            reservations.listForAdmin(
+                { status: "CONFIRMED", code: "ABCD" },
+                { skip: 0, take: 20 },
+            ),
+    ],
+    [
+        "reservations.countForAdmin without filters",
+        () => reservations.countForAdmin({}),
+    ],
+    ["reservations.findCustomer", () => reservations.findCustomer(ID)],
+    [
+        "payments.listForAdmin with status",
+        () => payments.listForAdmin({ status: "PAID" }, { skip: 0, take: 20 }),
+    ],
+    ["payments.countForAdmin without status", () => payments.countForAdmin({})],
+    [
+        "payments.listByReservationForAdmin",
+        () => payments.listByReservationForAdmin(ID),
+    ],
+    [
+        "refunds.listForAdmin with status",
+        () => refunds.listForAdmin({ status: "FAILED" }, { skip: 0, take: 20 }),
+    ],
+    ["refunds.countForAdmin without status", () => refunds.countForAdmin({})],
 ];
 
 describe("repository queries are valid Prisma queries (no database needed)", () => {

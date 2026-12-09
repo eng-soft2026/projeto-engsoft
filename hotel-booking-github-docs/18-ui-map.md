@@ -59,9 +59,9 @@
 - Hotéis bloqueados
 - Usuários
 - Gestores
-- Reservas
-- Pagamentos
-- Reembolsos
+- Reservas (`/admin/reservations?status&code&page`: todas as reservas, mais recentes primeiro, com cliente, hotel, período, status e total; detalhe em `/admin/reservations/[id]` somente leitura com cliente, estadia, quartos, hóspedes, pagamentos e reembolsos de cada pagamento; ação "Alterar reserva" do `PATCH /api/admin/reservations/:id` com motivo obrigatório e confirmação, só quando a alteração é permitida)
+- Pagamentos (`/admin/payments?status&page`: somente leitura, todas as tentativas, mais recentes primeiro, com reserva, método, parcelas, valor e status)
+- Reembolsos (`/admin/refunds?status&page`: somente leitura, mais recentes primeiro, com reserva, hotel, unidade, quarto, valor e status; `FAILED` destaca a falha e aponta para Jobs com erro)
 - Denúncias (`/admin/reports?status&page`: lista paginada por status `PENDING` (padrão), `ACCEPTED` ou `REJECTED`, mais antigas primeiro; cada item mostra hotel, gestor que denunciou, motivo, nota e comentário da avaliação e link para a página pública do hotel; denúncia pendente tem "Ocultar avaliação" (aceita) e "Manter avaliação" (rejeita), com confirmação e motivo obrigatório)
 - Auditoria
 - Analytics global
