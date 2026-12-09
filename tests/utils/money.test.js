@@ -4,6 +4,7 @@ import {
     createDecimalPattern,
     floorToCents,
     formatDecimal,
+    toCents,
     toDecimalString,
 } from "../../src/utils/money.js";
 
@@ -12,6 +13,17 @@ describe("toDecimalString", () => {
         expect(toDecimalString("350")).toBe("350.00");
         expect(toDecimalString("0.1")).toBe("0.10");
         expect(toDecimalString("99999999.99")).toBe("99999999.99");
+    });
+});
+
+describe("toCents", () => {
+    it.each([
+        ["1100.00", 110000],
+        ["0.29", 29],
+        ["1.15", 115],
+        ["12.349", 1234],
+    ])("converts %s to %i integer cents", (value, cents) => {
+        expect(toCents(value)).toBe(cents);
     });
 });
 

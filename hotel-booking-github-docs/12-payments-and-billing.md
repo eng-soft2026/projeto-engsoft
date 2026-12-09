@@ -90,6 +90,8 @@ até 12x sem juros
 
 A condição usa o valor bruto da reserva (soma dos itens), não o total com taxa de serviço.
 
+O parcelamento é simulado: `PAYMENT.installments` guarda a escolha e o Stripe (modo de teste) cobra o total de uma vez. Só o cartão de crédito parcela. Crédito e débito usam o mesmo fluxo de cartão no Stripe; a escolha fica em `PAYMENT.method`.
+
 ## Estados de pagamento
 
 ```text
