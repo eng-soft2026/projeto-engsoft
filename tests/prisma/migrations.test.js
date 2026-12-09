@@ -1202,4 +1202,49 @@ describe("prisma migrations", () => {
             );
         });
     });
+
+    describe("refunds (doc 25 §17, doc 12)", () => {
+        it("creates refund with Decimal money and the doc status", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toMatch(
+                /CREATE TABLE `refund`[\s\S]*?`amount` DECIMAL\(12, 2\) NOT NULL/,
+            );
+            expect(sql).toContain(
+                "`status` ENUM('REQUESTED', 'PROCESSING', 'COMPLETED', 'FAILED') NOT NULL DEFAULT 'REQUESTED'",
+            );
+        });
+
+        it("links each refund to a payment and a reserved room (RN065, RN112)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toMatch(
+                /CREATE TABLE `refund`[\s\S]*?`payment_id` CHAR\(36\) NOT NULL/,
+            );
+            expect(sql).toMatch(
+                /CREATE TABLE `refund`[\s\S]*?`reservation_room_id` CHAR\(36\) NOT NULL/,
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `refund` ADD CONSTRAINT `refund_payment_id_fkey` FOREIGN KEY (`payment_id`) REFERENCES `payment`(`id`) ON DELETE RESTRICT",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `refund` ADD CONSTRAINT `refund_reservation_room_id_fkey` FOREIGN KEY (`reservation_room_id`) REFERENCES `reservation_room`(`id`) ON DELETE RESTRICT",
+            );
+        });
+
+        it("keeps the Stripe refund id unique and optional", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain("`stripe_refund_id` VARCHAR(255) NULL");
+            expect(sql).toContain(
+                "UNIQUE INDEX `refund_stripe_refund_id_key`(`stripe_refund_id`)",
+            );
+        });
+
+        it("keeps the refund amount positive", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `refund` ADD CONSTRAINT `refund_amount_check` CHECK (`amount` > 0);",
+            );
+        });
+    });
 });

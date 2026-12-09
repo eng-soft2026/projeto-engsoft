@@ -19,6 +19,12 @@ media.cleanup
 
 Para cada fila `X` existem `X.retry` (TTL de 30 minutos, com dead-letter exchange de volta para `X`) e `X.dlq`.
 
+Topologia (`src/modules/jobs/topology.js`, declarada pelo publisher antes da primeira publicação em cada canal; idempotente):
+
+- `app.events` é uma exchange `direct` durável; `X`, `X.retry` e `X.dlq` são filas duráveis ligadas a ela com a chave igual ao próprio nome;
+- `X.retry` tem `x-message-ttl` de 1.800.000 ms, `x-dead-letter-exchange = app.events` e `x-dead-letter-routing-key = X`: a mensagem expirada volta para `X`;
+- o job é publicado em `app.events` com chave `X` (`jobPublisher.publish(type, payload)`), em JSON persistente, e o publisher espera a confirmação do broker (confirm channel); o worker (BE-81) republica em `X.retry` ou `X.dlq`.
+
 Responsabilidades:
 
 - `reservation.expiration`: cancela reservas em `PENDING_PAYMENT` cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis);
@@ -58,7 +64,27 @@ correlationId
 createdAt
 ```
 
+O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-publisher.js`): `jobId` UUID, `type` = nome da fila, `payload` objeto, `attempt` de 1 a 3, `correlationId` até 64 caracteres, `createdAt` ISO 8601.
+
 `correlationId` é o `requestId` da requisição que publicou o job (`getCurrentRequestId()` de `src/lib/request-store.js`, doc 15); job publicado fora de uma requisição gera um UUID próprio.
+
+## Worker
+
+`npm run worker` (`src/workers/`) consome apenas as filas com handler registrado em `job-handlers.js`, uma mensagem por vez em cada fila. O handler é `{ type, payloadSchema, handle(payload, { jobId, attempt, correlationId }), sensitiveFields? }`; sem `payloadSchema` o registro é recusado.
+
+| Situação | Destino | `JOB_EXECUTION.status` |
+|---|---|---|
+| Sucesso | ack | `COMPLETED` |
+| Erro transitório na tentativa 1 ou 2 | `X.retry` com `attempt + 1` | `RETRY_SCHEDULED` |
+| Erro na tentativa 3 | `X.dlq` | `DEAD_LETTERED` |
+| `PermanentJobError` ou payload inválido | `X.dlq`, sem retry | `DEAD_LETTERED` (motivo em `last_error`) |
+| Envelope inválido | `X.dlq`, conteúdo original | sem registro |
+| Job já finalizado ou tentativa antiga | ack sem executar | não muda |
+
+- Ordem: grava o status, republica com confirmação do broker e só então faz o ack. Uma mensagem reentregue (`redelivered`) com retry ou DLQ já gravado só é republicada. Uma queda durante o handler executa a mesma tentativa de novo: os handlers devem ser idempotentes.
+- Falha de infraestrutura (MySQL ou broker) não consome tentativa: a mensagem volta para a fila após 5 s.
+- `sensitiveFields` (caminhos como `data.resetUrl`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
+- Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
 
 ## Idempotência
 

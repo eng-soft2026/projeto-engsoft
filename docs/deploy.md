@@ -19,8 +19,8 @@ docker build --target migrate -t hotel-booking-migrate .
 1. MySQL 8.4 e Redis 7 disponíveis.
 2. `docker run --rm --env-file <arquivo fora do repositório> hotel-booking-migrate` (só `DATABASE_URL`, com usuário que pode alterar schema). Falhou: não subir a aplicação.
 3. Primeira vez: grants do usuário da aplicação (`prisma/ops/grant-app-user.sql`) e seed do admin (`npx prisma db seed` na imagem `migrate`, com `ADMIN_*`).
-4. `docker run --env-file <arquivo> -p 3000:3000 hotel-booking`. Readiness em `/api/health/ready` (MySQL + Redis).
-5. Worker (filas, doc 24): processo separado com a mesma imagem e outro comando; o comando é definido em BE-80. Não roda dentro do processo web.
+4. `docker run --env-file <arquivo> -p 3000:3000 hotel-booking`. Readiness em `/api/health/ready` (MySQL + Redis + RabbitMQ).
+5. Worker (filas, doc 24): processo separado com a mesma imagem e outro comando; o comando é definido em BE-81 (a topologia das filas é declarada pelo próprio publisher, BE-80). Não roda dentro do processo web.
 
 ## Variáveis (só nomes; valores no cofre do ambiente)
 
@@ -28,6 +28,7 @@ Obrigatórias na aplicação:
 
 - `DATABASE_URL`
 - `REDIS_URL`
+- `RABBITMQ_URL` (`amqp://`/`amqps://` com usuário próprio, nunca `guest` fora do ambiente local)
 - `AUTH_SECRET`
 - `AUTH_URL` (URL pública; sem ela, `AUTH_TRUST_HOST`, pois o Auth.js recusa o host em produção)
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`

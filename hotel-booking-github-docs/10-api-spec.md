@@ -128,7 +128,7 @@ FAVORITE_ITEM_ALREADY_EXISTS
 - `INVALID_RESERVATION_STATUS`: a transição não é permitida para o status atual da reserva ou dos seus quartos, ou ainda não chegou o horário dela (no-show antes do check-in, conclusão antes do check-out). Também é devolvido quando o status muda durante a requisição. Responde `409`.
 - `USER_ALREADY_EXISTS`: e-mail ou CPF já cadastrado. Um único código para os dois casos, para não revelar qual dado já existe.
 - `INTERNAL_ERROR`: erro inesperado. A `message` é genérica; detalhes ficam apenas no log do servidor (sem dados sensíveis).
-- `SERVICE_UNAVAILABLE`: uma dependência obrigatória (MySQL, Redis, Nominatim) não respondeu. Usado por `GET /api/health/ready` e pela geocodificação, com status `503`.
+- `SERVICE_UNAVAILABLE`: uma dependência obrigatória (MySQL, Redis, RabbitMQ, Nominatim) não respondeu. Usado por `GET /api/health/ready` e pela geocodificação, com status `503`.
 - `RATE_LIMITED`: muitas tentativas seguidas. Usado por `POST /api/auth/login` depois de 5 falhas na mesma combinação de IP e e-mail em 15 min (doc 15). Responde `429` com o header `Retry-After` (segundos até a janela expirar) e a mensagem "Muitas tentativas de login. Tente novamente em alguns minutos.". Também usado por `POST /api/auth/forgot-password` (5 pedidos por IP e e-mail em 15 min, existindo a conta ou não) e por `POST /api/auth/reset-password` (10 tokens inválidos por IP em 15 min).
 - `INVALID_RESET_TOKEN`: token de recuperação de senha inexistente, expirado, já usado, substituído por um pedido mais novo ou de usuário inativo. Um único código e a mesma mensagem ("Link de recuperação inválido ou expirado. Solicite um novo.") para todos os casos. Responde `400`.
 - `INVALID_MEDIA_TYPE`, `MEDIA_TOO_LARGE` e `VIDEO_TOO_LONG`: arquivo com MIME, extensão, tamanho ou duração fora do doc 22. Respondem `400`.
@@ -485,7 +485,7 @@ GET /api/health/ready
 
 - Rotas públicas, sem cache (`Cache-Control: no-store`), usadas como healthcheck do container e do deploy. Seguem o envelope acima.
 - `health` (liveness): não consulta nenhuma dependência e responde `200` com `data: { "status": "ok" }`.
-- `health/ready` (readiness): checa o MySQL (`SELECT 1`) e o Redis (`PING`) em paralelo, cada um com timeout de 2 s. Com tudo `up`, responde `200` com `data: { "status": "ready", "components": { "mysql": "up", "redis": "up" } }`. Com algum componente `down`, responde `503` com `error.code = SERVICE_UNAVAILABLE` e, como exceção ao envelope de erro, também `data: { "status": "not_ready", "components": {...} }`. A resposta nunca traz URL, host, credencial ou mensagem do erro; o componente que falhou vai para o log do servidor (`warn`). O RabbitMQ entra na lista quando existir.
+- `health/ready` (readiness): checa o MySQL (`SELECT 1`), o Redis (`PING`) e o RabbitMQ (abre ou reaproveita o canal de publicação) em paralelo, cada um com timeout de 2 s. Com tudo `up`, responde `200` com `data: { "status": "ready", "components": { "mysql": "up", "redis": "up", "rabbitmq": "up" } }`. Com algum componente `down`, responde `503` com `error.code = SERVICE_UNAVAILABLE` e, como exceção ao envelope de erro, também `data: { "status": "not_ready", "components": {...} }`. A resposta nunca traz URL, host, credencial ou mensagem do erro; o componente que falhou vai para o log do servidor (`warn`).
 
 ### Payments
 

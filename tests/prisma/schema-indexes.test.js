@@ -121,6 +121,7 @@ const RECOMMENDED_INDEXES = [
 
 const PENDING_TABLES = ["payment", "refund", "stripe_webhook_event"];
 const PENDING_TABLES = ["refund", "promotion"];
+const PENDING_TABLES = ["promotion"];
 
 const TABLE_INDEX_PATTERN = /^\s+(UNIQUE )?INDEX `\w+`\(([^)]*)\)/gm;
 const STANDALONE_INDEX_PATTERN =
