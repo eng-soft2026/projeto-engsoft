@@ -29,7 +29,9 @@ Responsabilidades:
 
 - `reservation.expiration`: cancela reservas não pagas cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis): `PENDING_PAYMENT`, ou `PARTIALLY_CANCELLED` quando os quartos restantes ainda estão `PENDING_PAYMENT`. Reserva e quartos pendentes viram `CANCELLED` (motivo "Prazo de pagamento expirado.", sem autor), até 100 por job, uma transação por reserva com a linha travada e atualização condicional ao status: reserva confirmada antes não é tocada. Depois do commit invalida o cache de disponibilidade. Payload vazio;
 - `media.cleanup`: remove do Cloudinary uploads órfãos de cadastros que falharam;
-- `analytics.aggregate`: consolida `DAILY_METRIC` e reconstrói contadores do Redis a partir do MySQL.
+- `analytics.aggregate`: uma vez por dia, consolida somente o dia civil anterior em `DAILY_METRIC` (fuso `America/Sao_Paulo`, sem processar o dia atual), com upsert idempotente; reconstrói contadores do Redis a partir do MySQL.
+
+Na agregação diária, receita e contagens de reservas usam o check-in civil; ocupação usa as noites de hospedagem. Valores financeiros vêm dos itens da reserva. Reembolsos contam quando `REFUND.status = COMPLETED`, pelo dia de `updated_at`.
 
 Cada job é registrado em `JOB_EXECUTION` e cada e-mail em `EMAIL_DELIVERY` (ver `25-database-model.md`).
 
@@ -88,7 +90,7 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 
 ### Jobs agendados
 
-O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.
+O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. `analytics.aggregate`: verifica uma vez por dia se o dia civil anterior foi processado. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.
 
 ## Idempotência
 
