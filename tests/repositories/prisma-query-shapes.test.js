@@ -898,6 +898,10 @@ const QUERIES = [
             }),
     ],
     ["reviewReplies.findReviewHotel", () => reviewReplies.findReviewHotel(ID)],
+    [
+        "reviewReplies.findReplyForNotification",
+        () => reviewReplies.findReplyForNotification(ID),
+    ],
     ["reviewReplies.lockReview", () => reviewReplies.lockReview(ID, prisma)],
     ["reviewReplies.hasManagerReply", () => reviewReplies.hasManagerReply(ID)],
     [

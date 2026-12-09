@@ -46,6 +46,7 @@ import {
     buildReservationCreatedEvent,
     buildReservationRoomCancelledEvent,
     noopReservationEventPublisher,
+    reservationEventPublisher,
 } from "../modules/reservations/reservation-events.js";
 import {
     assertReservationRoomTransition,
@@ -703,7 +704,12 @@ export function createReservationService({
         });
     }
 
-    async function publishCancellationEvents(user, reservation, cancellation) {
+    async function publishCancellationEvents(
+        user,
+        reservation,
+        cancellation,
+        reason,
+    ) {
         const occurredAt = clock();
         await publishEvent(
             buildReservationRoomCancelledEvent({
@@ -713,6 +719,7 @@ export function createReservationService({
                 cancelledByUserId: user.id,
                 cancelledByRole: user.role,
                 reservationStatus: cancellation.reservationStatus,
+                reason,
                 occurredAt,
             }),
         );
@@ -741,7 +748,12 @@ export function createReservationService({
             await availabilityCache.invalidateUnits([
                 findReservationUnit(reservation).id,
             ]);
-            await publishCancellationEvents(user, reservation, cancellation);
+            await publishCancellationEvents(
+                user,
+                reservation,
+                cancellation,
+                input.reason,
+            );
         }
         const detail =
             await reservationRepository.findByIdWithHotel(reservationId);
@@ -1150,4 +1162,6 @@ export function createReservationService({
     });
 }
 
-export const reservationService = createReservationService();
+export const reservationService = createReservationService({
+    reservationEvents: reservationEventPublisher,
+});

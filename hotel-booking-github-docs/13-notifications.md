@@ -80,6 +80,23 @@ E-mails: `HOTEL_SUBMITTED` usa `ADMIN_ALERT` (link para `/admin/hotels/:id`); os
 
 O evento carrega `hotelId`, `actorUserId`, `fromStatus`, `toStatus`, `reason` (nulo quando o gestor envia para análise) e `occurredAt`.
 
+### Eventos de reserva e avaliação
+
+`ReservationService` e `ReviewReplyService` publicam na mesma fila depois do commit (`reservation-events.js`, `review-events.js`), com as mesmas regras de falha, destinatários ativos e idempotência. "Cliente" = titular da reserva ou autor da avaliação. Um usuário que caberia em dois grupos recebe uma notificação só.
+
+```text
+RESERVATION_CREATED         reserva criada                  -> cliente (RESERVATION_CREATED) e gestor (MANAGER_ALERT)
+RESERVATION_ROOM_CANCELLED  quarto ou reserva cancelada     -> cliente (RESERVATION_CANCELLED, com motivo) e gestor (MANAGER_ALERT)
+RESERVATION_CHANGED         estadia ou hóspedes alterados   -> cliente (RESERVATION_CHANGED) e gestor (MANAGER_ALERT)
+OVERBOOKING_LIMIT_REACHED   limite comercial atingido       -> gestor (MANAGER_ALERT) e administradores (ADMIN_ALERT, link /admin)
+REVIEW_REPLIED              hotel respondeu à avaliação     -> autor da avaliação (REVIEW_REPLIED)
+```
+
+- `MANAGER_ALERT`: título, mensagem, detalhes e link sob `/manager` (para a reserva, `/manager/reservations/:id`).
+- O cancelamento diz quem cancelou (cliente, hotel ou administração, RN040) e leva o motivo informado.
+- Reserva criada sem `hold_expires_at` notifica o cliente só in-app (o e-mail precisa do prazo).
+- `REFUND_REQUESTED` não vai para a fila (BE-93 trata reembolsos); eventos de pagamento ainda não têm publisher.
+
 
 ## Implementação de e-mail
 

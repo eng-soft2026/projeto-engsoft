@@ -207,6 +207,18 @@ const CASES = [
         path: `/manager/hotels/${ID}`,
         texts: ["devolveu para rascunho", "Rascunho", "Ajustar cadastro"],
     },
+    {
+        template: "MANAGER_ALERT",
+        data: {
+            title: "Nova reserva",
+            message: "Nova reserva RSV-ABC123 no Hotel Mar.",
+            details: [{ label: "Reserva", value: "RSV-ABC123" }],
+            path: `/manager/reservations/${ID}`,
+        },
+        subject: "Nova reserva",
+        path: `/manager/reservations/${ID}`,
+        texts: ["Nova reserva RSV-ABC123 no Hotel Mar.", "RSV-ABC123"],
+    },
 ];
 
 function render(template, data, recipientName = "Ana Souza") {
@@ -310,6 +322,20 @@ describe("e-mail templates", () => {
 
         expect(render("ADMIN_ALERT", alert).text).toContain(`${APP_URL}/admin`);
         for (const path of ["//example.com", "/administrator", "/login"]) {
+            expect(dataSchema.safeParse({ ...alert, path }).success).toBe(
+                false,
+            );
+        }
+    });
+
+    it("opens the manager home by default and refuses a path outside it", () => {
+        const alert = { title: "Alerta", message: "Mensagem" };
+        const { dataSchema } = emailTemplates.MANAGER_ALERT;
+
+        expect(render("MANAGER_ALERT", alert).text).toContain(
+            `${APP_URL}/manager`,
+        );
+        for (const path of ["//example.com", "/managers", "/admin"]) {
             expect(dataSchema.safeParse({ ...alert, path }).success).toBe(
                 false,
             );

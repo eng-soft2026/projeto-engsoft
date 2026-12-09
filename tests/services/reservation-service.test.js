@@ -1139,6 +1139,7 @@ describe("ReservationService.cancelReservationRoom", () => {
                 cancelledByUserId: CUSTOMER.id,
                 cancelledByRole: "CUSTOMER",
                 reservationStatus: "PARTIALLY_CANCELLED",
+                reason: CANCEL_REASON,
             }),
         );
         expect(reservationEvents.publish).toHaveBeenCalledWith(

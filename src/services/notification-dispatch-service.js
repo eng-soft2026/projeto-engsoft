@@ -3,15 +3,20 @@ import { USER_ROLES } from "../constants/user-roles.js";
 import { HOTEL_EVENT_TYPES } from "../modules/hotels/hotel-events.js";
 import { PermanentJobError } from "../modules/jobs/permanent-job-error.js";
 import { emailQueue as defaultEmailQueue } from "../modules/notifications/email-queue.js";
+import { NOTIFICATION_AUDIENCES } from "../modules/notifications/notification-audiences.js";
+import {
+    buildReservationNotifications,
+    buildReviewRepliedNotifications,
+    hasReservationNotifications,
+} from "../modules/notifications/reservation-notifications.js";
+import { RESERVATION_EVENT_TYPES } from "../modules/reservations/reservation-events.js";
+import { REVIEW_EVENT_TYPES } from "../modules/reviews/review-events.js";
 import { hotelRepository as defaultHotelRepository } from "../repositories/hotel-repository.js";
 import { notificationRepository as defaultNotificationRepository } from "../repositories/notification-repository.js";
+import { reservationRepository as defaultReservationRepository } from "../repositories/reservation-repository.js";
+import { reviewReplyRepository as defaultReviewReplyRepository } from "../repositories/review-reply-repository.js";
 import { userRepository as defaultUserRepository } from "../repositories/user-repository.js";
 import { createDeterministicUuid } from "../utils/deterministic-uuid.js";
-
-export const NOTIFICATION_AUDIENCES = Object.freeze({
-    ADMINS: "ADMINS",
-    HOTEL_MANAGERS: "HOTEL_MANAGERS",
-});
 
 function buildManagerEmail(template, hotel, extraData = {}) {
     return {
@@ -103,45 +108,82 @@ function buildMetadata(event) {
     };
 }
 
+function buildEventMetadata(event) {
+    return Object.fromEntries(
+        Object.entries(event).filter(([key]) => key !== "type"),
+    );
+}
+
+function findEventUnit(reservation, unitId) {
+    const units = reservation.rooms.map(({ room }) => room.unit);
+    return unitId ? units.find(({ id }) => id === unitId) : units[0];
+}
+
 export function createNotificationDispatchService({
     hotelRepository = defaultHotelRepository,
     userRepository = defaultUserRepository,
     notificationRepository = defaultNotificationRepository,
+    reservationRepository = defaultReservationRepository,
+    reviewReplyRepository = defaultReviewReplyRepository,
     emailQueue = defaultEmailQueue,
 } = {}) {
-    async function listRecipientIds(audience, hotel) {
-        const filter =
-            audience === NOTIFICATION_AUDIENCES.ADMINS
-                ? { role: USER_ROLES.ADMIN }
-                : { ids: listHotelManagerIds(hotel) };
-        const users = await userRepository.listActiveIds(filter);
-        return users.map(({ id }) => id);
+    async function listRecipientIds(audience, { hotel, customerId }) {
+        if (audience === NOTIFICATION_AUDIENCES.ADMINS) {
+            return userRepository.listActiveIds({ role: USER_ROLES.ADMIN });
+        }
+        const ids =
+            audience === NOTIFICATION_AUDIENCES.CUSTOMER
+                ? [customerId]
+                : listHotelManagerIds(hotel);
+        return userRepository.listActiveIds({ ids });
     }
 
-    async function dispatchHotelEvent(event, { jobId }) {
-        const definition = HOTEL_NOTIFICATIONS[event.type];
-        if (!definition) {
-            throw new PermanentJobError(`Unknown hotel event ${event.type}`);
+    async function buildDeliveries(groups, context, { jobId, type, metadata }) {
+        const seenUserIds = new Set();
+        const deliveries = [];
+        for (const { audience, title, message, email } of groups) {
+            const users = await listRecipientIds(audience, context);
+            for (const { id: userId } of users) {
+                if (seenUserIds.has(userId)) {
+                    continue;
+                }
+                seenUserIds.add(userId);
+                deliveries.push({
+                    notification: {
+                        id: createDeterministicUuid(
+                            jobId,
+                            userId,
+                            "notification",
+                        ),
+                        userId,
+                        type,
+                        title,
+                        message,
+                        metadata,
+                    },
+                    email,
+                });
+            }
         }
-        const hotel = await hotelRepository.findById(event.hotelId);
-        if (!hotel) {
-            throw new PermanentJobError("Hotel not found");
-        }
-        const recipientIds = await listRecipientIds(definition.audience, hotel);
-        const { title, message, email } = definition.build(hotel, event);
-        const notifications = recipientIds.map((userId) => ({
-            id: createDeterministicUuid(jobId, userId, "notification"),
-            userId,
-            type: event.type,
-            title,
-            message,
-            metadata: buildMetadata(event),
-        }));
-        if (notifications.length === 0) {
+        return deliveries;
+    }
+
+    async function deliver(groups, context, { jobId, type, metadata }) {
+        const deliveries = await buildDeliveries(groups, context, {
+            jobId,
+            type,
+            metadata,
+        });
+        if (deliveries.length === 0) {
             return { recipientCount: 0 };
         }
-        await notificationRepository.createManyIfAbsent(notifications);
-        for (const notification of notifications) {
+        await notificationRepository.createManyIfAbsent(
+            deliveries.map(({ notification }) => notification),
+        );
+        for (const { notification, email } of deliveries) {
+            if (!email) {
+                continue;
+            }
             await emailQueue.enqueue(
                 {
                     userId: notification.userId,
@@ -157,10 +199,105 @@ export function createNotificationDispatchService({
                 },
             );
         }
-        return { recipientCount: notifications.length };
+        return { recipientCount: deliveries.length };
     }
 
-    return Object.freeze({ dispatchHotelEvent });
+    async function dispatchHotelEvent(event, { jobId }) {
+        const definition = HOTEL_NOTIFICATIONS[event.type];
+        if (!definition) {
+            throw new PermanentJobError(`Unknown hotel event ${event.type}`);
+        }
+        const hotel = await hotelRepository.findById(event.hotelId);
+        if (!hotel) {
+            throw new PermanentJobError("Hotel not found");
+        }
+        const content = definition.build(hotel, event);
+        return deliver(
+            [{ audience: definition.audience, ...content }],
+            { hotel },
+            { jobId, type: event.type, metadata: buildMetadata(event) },
+        );
+    }
+
+    async function dispatchReservationEvent(event, { jobId }) {
+        if (!hasReservationNotifications(event.type)) {
+            throw new PermanentJobError(
+                `Unknown reservation event ${event.type}`,
+            );
+        }
+        const reservation = await reservationRepository.findByIdWithHotel(
+            event.reservationId,
+        );
+        const unit = reservation && findEventUnit(reservation, event.unitId);
+        if (!unit) {
+            throw new PermanentJobError("Reservation not found");
+        }
+        const groups = buildReservationNotifications({
+            event,
+            reservation,
+            unit,
+        });
+        return deliver(
+            groups,
+            { hotel: unit.hotel, customerId: reservation.userId },
+            {
+                jobId,
+                type: event.type,
+                metadata: {
+                    ...buildEventMetadata(event),
+                    reservationCode: reservation.code,
+                },
+            },
+        );
+    }
+
+    async function dispatchReviewEvent(event, { jobId }) {
+        if (event.type !== REVIEW_EVENT_TYPES.REPLIED) {
+            throw new PermanentJobError(`Unknown review event ${event.type}`);
+        }
+        const reply = await reviewReplyRepository.findReplyForNotification(
+            event.replyId,
+        );
+        if (!reply) {
+            throw new PermanentJobError("Review reply not found");
+        }
+        return deliver(
+            buildReviewRepliedNotifications(reply),
+            { customerId: reply.reviewAuthorUserId },
+            {
+                jobId,
+                type: event.type,
+                metadata: {
+                    ...buildEventMetadata(event),
+                    reservationId: reply.reservationId,
+                },
+            },
+        );
+    }
+
+    function isEventOf(eventTypes, type) {
+        return Object.values(eventTypes).includes(type);
+    }
+
+    async function dispatchEvent(event, options) {
+        if (isEventOf(HOTEL_EVENT_TYPES, event.type)) {
+            return dispatchHotelEvent(event, options);
+        }
+        if (isEventOf(RESERVATION_EVENT_TYPES, event.type)) {
+            return dispatchReservationEvent(event, options);
+        }
+        if (isEventOf(REVIEW_EVENT_TYPES, event.type)) {
+            return dispatchReviewEvent(event, options);
+        }
+        throw new PermanentJobError(`Unknown event ${event.type}`);
+    }
+
+    return Object.freeze({
+        dispatchEvent,
+        dispatchHotelEvent,
+        dispatchReservationEvent,
+        dispatchReviewEvent,
+    });
 }
 
 export const notificationDispatchService = createNotificationDispatchService();

@@ -1,0 +1,5 @@
+export const NOTIFICATION_AUDIENCES = Object.freeze({
+    ADMINS: "ADMINS",
+    CUSTOMER: "CUSTOMER",
+    HOTEL_MANAGERS: "HOTEL_MANAGERS",
+});

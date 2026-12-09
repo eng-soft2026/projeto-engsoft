@@ -5,6 +5,7 @@ import { canManageHotel } from "../modules/hotels/hotel-access.js";
 import {
     buildReviewRepliedEvent,
     noopReviewEventPublisher,
+    reviewEventPublisher,
 } from "../modules/reviews/review-events.js";
 import { reviewReplyRepository as defaultReviewReplyRepository } from "../repositories/review-reply-repository.js";
 
@@ -92,4 +93,6 @@ export function createReviewReplyService({
     return Object.freeze({ addReply });
 }
 
-export const reviewReplyService = createReviewReplyService();
+export const reviewReplyService = createReviewReplyService({
+    reviewEvents: reviewEventPublisher,
+});
