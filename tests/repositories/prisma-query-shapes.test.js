@@ -26,6 +26,7 @@ import { createReviewReportRepository } from "../../src/repositories/review-repo
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
+import { createNotificationRepository } from "../../src/repositories/notification-repository.js";
 import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
 import { createSearchHistoryRepository } from "../../src/repositories/search-history-repository.js";
@@ -87,6 +88,7 @@ const publicCatalog = createPublicCatalogRepository(() => prisma);
 const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
+const notifications = createNotificationRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
@@ -880,6 +882,19 @@ const QUERIES = [
                 content: "Obrigado pela visita!",
             }),
     ],
+    [
+        "notifications.listForUser",
+        () =>
+            notifications.listForUser(ID, {
+                unreadOnly: true,
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    ["notifications.countForUser", () => notifications.countForUser(ID, true)],
+    ["notifications.findForUser", () => notifications.findForUser(ID, ID)],
+    ["notifications.markAsRead", () => notifications.markAsRead(ID, ID)],
+    ["notifications.markAllAsRead", () => notifications.markAllAsRead(ID)],
     ["reviewReports.hasReportBy", () => reviewReports.hasReportBy(ID, ID)],
     [
         "reviewReports.create",

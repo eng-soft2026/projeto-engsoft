@@ -1,6 +1,27 @@
 export const ROUTE_ACCESS_TABLE = Object.freeze(
     [
         {
+            path: "/api/notifications",
+            method: "GET",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
+            path: "/api/notifications/:id/read",
+            method: "POST",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
+            path: "/api/notifications/read-all",
+            method: "POST",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
             path: "/api/admin/analytics",
             method: "GET",
             access: "roles",

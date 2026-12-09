@@ -56,6 +56,7 @@ USER_NOT_FOUND
 INVALID_USER_STATUS
 CANNOT_DEACTIVATE_SELF
 HOTEL_NOT_FOUND
+NOTIFICATION_NOT_FOUND
 INVALID_HOTEL_STATUS
 HOTEL_MANAGER_NOT_FOUND
 HOTEL_MANAGER_ALREADY_EXISTS
@@ -415,6 +416,14 @@ DELETE /api/favorite-room-lists/:id/items/:itemId
 - `DELETE /api/favorite-hotel-lists/:id/items/:itemId`: remove fisicamente (doc 25 §19), em qualquer status do hotel; item fora da lista `404 FAVORITE_ITEM_NOT_FOUND`. `200` com `data: { item }`.
 - Listas de quartos: mesmas regras e respostas, em tabelas separadas (lista de hotel não aceita quarto e vice-versa; o mesmo nome pode existir nos dois tipos). Item: `{ id, listId, roomId, roomNumber, roomTypeName, isRoomActive, unitId, unitName, hotelId, hotelName, hotelStatus, createdAt }`. `POST /api/favorite-room-lists/:id/items` recebe `{ roomId }`; quarto fora do catálogo público (inativo, não `AVAILABLE`, tipo ou unidade inativos, hotel não `PUBLISHED`) `404 ROOM_NOT_FOUND`; o item continua na lista se o quarto sair do catálogo depois.
 - Não há renomear nem excluir lista.
+
+### Notificações internas
+
+As três rotas exigem uma sessão de usuário ativo (RF095, RF098). As consultas e alterações usam o destinatário da sessão.
+
+- `GET /api/notifications?page=&pageSize=&unreadOnly=`: retorna `data: { items, page, pageSize, total, unreadCount }`. `unreadOnly=true` lista só as não lidas. Omitir o filtro ou enviar `false` lista todas. Outros valores retornam `400 VALIDATION_ERROR`. `total` respeita o filtro, e `unreadCount` conta todas as não lidas do usuário. Ordem por `createdAt` decrescente e `id` decrescente em caso de empate. Cada item contém `id`, `type`, `title`, `message`, `metadata`, `isRead` e `createdAt`.
+- `POST /api/notifications/:id/read`: sem corpo. Marca uma notificação do usuário como lida e retorna `data: { id, isRead: true }`, inclusive quando já está lida. ID inexistente ou de outro destinatário retorna `404 NOTIFICATION_NOT_FOUND`.
+- `POST /api/notifications/read-all`: sem corpo. Marca todas as não lidas do usuário e retorna `data: { updatedCount }` com o número de alterações, inclusive zero.
 
 ### Dashboard do gestor
 
