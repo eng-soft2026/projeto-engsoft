@@ -1,6 +1,33 @@
 export const ROUTE_ACCESS_TABLE = Object.freeze(
     [
         {
+            path: "/api/notifications",
+            method: "GET",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
+            path: "/api/notifications/:id/read",
+            method: "POST",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
+            path: "/api/notifications/read-all",
+            method: "POST",
+            access: "authenticated",
+            resourceAccess:
+                "Only notifications addressed to the authenticated user.",
+        },
+        {
+            path: "/api/admin/analytics",
+            method: "GET",
+            access: "roles",
+            roles: ["ADMIN"],
+        },
+        {
             path: "/api/admin/audit-logs",
             method: "GET",
             access: "roles",
@@ -387,6 +414,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only the hotel owner or an additional manager; others get 404.",
         },
         {
+            path: "/api/hotels/:id/reviews",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only the hotel owner or an additional manager; others get 404. Lists hidden reviews too, with the caller's own report.",
+        },
+        {
             path: "/api/hotels/:id/units",
             method: "GET",
             access: "roles",
@@ -418,6 +453,14 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
         },
         {
             path: "/api/manager/dashboard",
+            method: "GET",
+            access: "roles",
+            roles: ["MANAGER"],
+            resourceAccess:
+                "Only hotels the manager owns or co-manages; filters on other hotels get 404.",
+        },
+        {
+            path: "/api/manager/analytics",
             method: "GET",
             access: "roles",
             roles: ["MANAGER"],
@@ -476,6 +519,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
             access: "public",
             resourceAccess:
                 "Only a published, active hotel; anything else answers 404.",
+        },
+        {
+            path: "/api/public/hotels/:id/reviews",
+            method: "GET",
+            access: "public",
+            resourceAccess:
+                "Only visible reviews of a published, active hotel; anything else answers 404. The session only marks the viewer's own reviews.",
         },
         {
             path: "/api/public/rooms/:id",

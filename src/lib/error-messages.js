@@ -13,6 +13,7 @@ export const ERROR_MESSAGES = Object.freeze({
         "Esta ação não é permitida no status atual do usuário.",
     [ERROR_CODES.CANNOT_DEACTIVATE_SELF]:
         "Você não pode desativar a sua própria conta.",
+    [ERROR_CODES.NOTIFICATION_NOT_FOUND]: "Notificação não encontrada.",
     [ERROR_CODES.HOTEL_NOT_FOUND]: "Hotel não encontrado.",
     [ERROR_CODES.INVALID_HOTEL_STATUS]:
         "Esta ação não é permitida no status atual do hotel.",

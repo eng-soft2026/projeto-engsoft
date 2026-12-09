@@ -768,6 +768,27 @@ describe("ReservationService.getReservation", () => {
         });
     });
 
+    it("tells each room whether it was already reviewed", async () => {
+        const { service, reservationRepository } = createReadService();
+        const stored = buildStoredDetail();
+        stored.rooms.push({
+            ...stored.rooms[0],
+            id: "reservation-room-2",
+            review: { id: "review-1" },
+        });
+        reservationRepository.findByIdWithHotel.mockResolvedValue(stored);
+
+        const reservation = await service.getReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+        );
+
+        expect(reservation.rooms.map(({ review }) => review)).toEqual([
+            null,
+            { id: "review-1" },
+        ]);
+    });
+
     it("closes the refund 24 hours before the check-in time of the unit (RN039)", async () => {
         const { service, reservationRepository } = createReadService();
         const stored = buildStoredDetail();

@@ -95,6 +95,7 @@ const RESERVATION_DETAIL_FIELDS = Object.freeze({
         select: {
             ...RESERVATION_FIELDS.rooms.select,
             ...RESERVATION_UNIT_FIELDS,
+            review: { select: { id: true } },
         },
     },
 });

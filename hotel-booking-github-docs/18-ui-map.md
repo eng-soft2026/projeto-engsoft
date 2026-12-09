@@ -8,7 +8,7 @@
 - Pesquisa
 - Resultados (`/search`: painel de filtros RF034-041 ao lado no desktop e em drawer no mobile, aplicado por botão e voltando à página 1; chips dos filtros ativos e "Limpar filtros", que mantém destino, datas e hóspedes; comodidades do painel = globais ativas; distância pela localização do navegador, arredondada a 3 casas, com raio de 5 a 100 km; preço só com datas; nova pesquisa mantém os filtros; seletor "Ordenar por" RF042-046, padrão relevância, ordenações por preço desabilitadas sem datas, distância pela origem da URL ou pela localização do navegador, com mensagem se negada)
 - Mapa (em `/search`, alternância Lista/Mapa em estado local, padrão lista; marcadores só dos resultados da página atual com coordenadas, os demais ficam só na lista com aviso; clique no marcador abre mini-card com foto, nome, nota, preço por noite e link; tiles e atribuição OpenStreetMap, RF047-048)
-- Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida e cards das unidades com link para `/units/[id]`)
+- Página do hotel (`/hotels/[id]`, sem login, só hotel publicado, 404 nos demais: galeria com a capa primeiro, navegação por botões, miniaturas e setas do teclado; descrição, comodidades, regras de aceite "Permitido/Não permitido" com detalhes, políticas com o tipo, avaliação resumida, cards das unidades com link para `/units/[id]` e seção "Avaliações de hóspedes" (`#avaliacoes`, layout do Penpot): média geral e barras por critério; cards com inicial, "Mariana S.", "Hospedou-se em <mês> <ano>", estrela com a nota, comentário, fotos e vídeos, "Resposta de <hotel>" e comentários do autor; 5 por vez e "Ver todas as N avaliações" carrega as próximas na página; sem botão de editar; o autor logado vê "Adicionar comentário" com até 4 mídias)
 - Página da unidade (`/units/[id]`, sem login, só unidade ativa de hotel publicado: endereço, mapa, telefones, horários, comodidades e quartos; com datas na URL mostra só os quartos livres no período, sem filtrar por hóspedes; links para o hotel e para `/rooms/[id]` mantendo as datas da busca)
 - Página do quarto (`/rooms/[id]`, sem login: fotos do tipo, camas, capacidade, área, andar, comodidades do tipo e do quarto, horários da unidade, preço por noite; com datas na URL mostra o resumo calculado no servidor (noites × preço, taxa, total) e a disponibilidade; "Reservar" adiciona ao carrinho do navegador e mostra "No carrinho"; o carrinho guarda uma estadia de uma unidade, até 20 quartos, e pede confirmação antes de trocar de estadia)
 - Login
@@ -25,13 +25,14 @@
 - Cancelar quarto (no detalhe, por quarto ativo: confirmação com motivo e resumo do reembolso, integral até 24 h antes e nenhum depois ou sem pagamento)
 - Favoritos
 - Listas de favoritos
-- Avaliações
+- Avaliações (no detalhe da reserva, por quarto `COMPLETED` sem avaliação: "Avaliar estadia" abre estrelas 1-5 da nota geral e dos 5 critérios, comentário e até 4 mídias (JPG; MP4, WebM ou MOV de até 10 s, conferidos no navegador); a avaliação é criada antes das mídias, e mídia recusada só gera aviso; quarto avaliado mostra "Avaliada" e link para as avaliações do hotel)
 - Notificações
 - Perfil
 
 ## Gestor
 
 - Dashboard
+- Financeiro (`/manager/finance`: receita bruta, comissão da plataforma e valor líquido por período e hotel; filtros reutilizados do dashboard do gestor)
 - Meus hotéis
 - Criar hotel
 - Editar hotel
@@ -45,8 +46,7 @@
 - Preços
 - Promoções
 - Reservas (`/manager/reservations?hotelId&unitId&status&from&to&page`: lista paginada de um hotel por vez, o primeiro por padrão; período = estadias que passam por ele; detalhe em `/manager/reservations/[id]` com estadia, quartos, hóspedes e valores/situação do pagamento; ações com confirmação: cancelar quarto com motivo, habilitado só até 48 h antes do check-in, no-show a partir do check-in e concluir a partir do check-out; erro do servidor recarrega o estado)
-- Avaliações
-- Denúncias
+- Avaliações e denúncias (`/manager/reviews?hotelId&page`, sem board no Penpot, segue a tela de reservas: um hotel por vez, o primeiro por padrão, 10 por página, mais novas primeiro, inclusive as ocultas; card igual ao da página do hotel com "Oculta na página do hotel" e o status da própria denúncia (em análise, aceita: avaliação oculta, rejeitada: avaliação mantida); "Responder" só sem resposta, só texto, uma por avaliação; "Denunciar" só sem denúncia do gestor, com confirmação e motivo obrigatório; conflito do servidor mostra a mensagem e recarrega)
 - Financeiro
 - Analytics
 - Notificações
@@ -96,6 +96,7 @@ As páginas autenticadas do cliente ficam dentro do grupo `(customer)`; as públ
 O `Header` mostra os links de `getNavigationItems(role)` (`src/components/layout/navigation-links.js`); as áreas do gestor e do administrador têm um menu lateral próprio. As telas por hotel (editar hotel, gestores, regras e políticas, unidades, tipos, quartos, calendário, preços) ficam dentro de `/manager/hotels/[id]` e não entram no menu.
 
 - Visitante: Entrar (`/login`), Cadastrar (`/register`).
+- O sino de notificações no cabeçalho abre `/notifications` para qualquer papel autenticado. A central mostra todas ou só as não lidas, com paginação e ações para marcar uma ou todas como lidas. O contador consulta a API a cada 60 segundos enquanto a aba estiver visível e se atualiza após as ações.
 - Cliente: Minhas reservas (`/reservations`), Favoritos (`/favorites`), Notificações (`/notifications`), Meu perfil (`/profile`).
 - Gestor: Painel do gestor (`/manager`), Notificações, Meu perfil. Menu da área: Painel (`/manager`), Meus hotéis (`/manager/hotels`), Reservas (`/manager/reservations`), Avaliações (`/manager/reviews`, inclui denúncias), Promoções (`/manager/promotions`), Financeiro (`/manager/finance`), Analytics (`/manager/analytics`).
 - Administrador: Painel admin (`/admin`), Notificações, Meu perfil. Menu da área: Painel (`/admin`), Hotéis (`/admin/hotels`, em análise e bloqueados por filtro de status; detalhe somente leitura em `/admin/hotels/:id` com aprovar, solicitar correções, bloquear e desbloquear, sempre com motivo), Usuários (`/admin/users`, inclui gestores), Reservas (`/admin/reservations`), Pagamentos (`/admin/payments`), Reembolsos (`/admin/refunds`), Denúncias (`/admin/reports`), Auditoria (`/admin/audit`), Jobs com erro (`/admin/jobs`), Analytics (`/admin/analytics`).

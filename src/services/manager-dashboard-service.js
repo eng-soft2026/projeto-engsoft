@@ -3,8 +3,8 @@ import { BUSINESS_TIME_ZONE } from "../constants/time-zone.js";
 import { ERROR_CODES, NotFoundError } from "../lib/errors.js";
 import { managerDashboardCache as defaultManagerDashboardCache } from "../modules/dashboard/manager-dashboard-cache.js";
 import {
-    computeAverageTicket,
     computeOccupancy,
+    presentRevenue,
     resolveDefaultPeriod,
 } from "../modules/dashboard/manager-dashboard-rules.js";
 import { canManageHotel } from "../modules/hotels/hotel-access.js";
@@ -21,7 +21,6 @@ import {
     getCalendarDateInTimeZone,
 } from "../utils/calendar-date.js";
 import { Decimal } from "../generated/prisma/internal/prismaNamespace.ts";
-import { toDecimalString } from "../utils/money.js";
 
 function createHotelNotFoundError() {
     return new NotFoundError(
@@ -186,17 +185,11 @@ export function createManagerDashboardService({
                 pendingPayments,
                 checkInsToday,
             },
-            revenue: {
-                grossAmount: toDecimalString(summary.grossAmount),
-                platformCommission: toDecimalString(summary.platformCommission),
-                netAmount: toDecimalString(
-                    summary.grossAmount.minus(summary.platformCommission),
-                ),
-                averageTicket: computeAverageTicket(
-                    summary.grossAmount,
-                    reservationsCount,
-                ),
-            },
+            revenue: presentRevenue(
+                summary.grossAmount,
+                summary.platformCommission,
+                reservationsCount,
+            ),
             occupancy: {
                 soldNights: occupancy.soldNights,
                 availableNights: occupancy.availableNights,

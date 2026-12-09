@@ -74,6 +74,25 @@ describe("Header", () => {
         ).not.toBeInTheDocument();
     });
 
+    it.each(["CUSTOMER", "MANAGER", "ADMIN"])(
+        "shows the notification bell for %s",
+        (role) => {
+            renderWithUser(<Header user={{ ...SIGNED_IN_USER, role }} />);
+
+            expect(
+                screen.getByRole("link", { name: "Notificações" }),
+            ).toHaveAttribute("href", "/notifications");
+        },
+    );
+
+    it("does not show the notification bell to visitors", () => {
+        renderWithUser(<Header />);
+
+        expect(
+            screen.queryByRole("link", { name: "Notificações" }),
+        ).not.toBeInTheDocument();
+    });
+
     it("shows the customer links to a customer", () => {
         renderWithUser(<Header user={SIGNED_IN_USER} />);
 

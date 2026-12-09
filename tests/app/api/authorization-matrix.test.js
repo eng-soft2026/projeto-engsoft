@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminAuditLogs from "../../../src/app/api/admin/audit-logs/route.js";
+import * as adminAnalytics from "../../../src/app/api/admin/analytics/route.js";
 import * as adminDashboard from "../../../src/app/api/admin/dashboard/route.js";
 import * as adminHotelActionsApprove from "../../../src/app/api/admin/hotels/[id]/approve/route.js";
 import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/block/route.js";
@@ -26,11 +27,16 @@ import * as hotelPolicies from "../../../src/app/api/hotels/[id]/policies/route.
 import * as hotelRoomTypes from "../../../src/app/api/hotels/[id]/room-types/route.js";
 import * as hotelSubmitReview from "../../../src/app/api/hotels/[id]/submit-review/route.js";
 import * as hotelReservations from "../../../src/app/api/hotels/[id]/reservations/route.js";
+import * as hotelReviews from "../../../src/app/api/hotels/[id]/reviews/route.js";
 import * as hotelUnits from "../../../src/app/api/hotels/[id]/units/route.js";
 import * as blocks from "../../../src/app/api/blocks/[id]/route.js";
 import * as roomBlocks from "../../../src/app/api/rooms/[id]/blocks/route.js";
 import * as unitBlocks from "../../../src/app/api/units/[id]/blocks/route.js";
 import * as geocodingResolveAddress from "../../../src/app/api/geocoding/resolve-address/route.js";
+import * as notifications from "../../../src/app/api/notifications/route.js";
+import * as notificationRead from "../../../src/app/api/notifications/[id]/read/route.js";
+import * as notificationsReadAll from "../../../src/app/api/notifications/read-all/route.js";
+import * as managerAnalytics from "../../../src/app/api/manager/analytics/route.js";
 import * as managerDashboard from "../../../src/app/api/manager/dashboard/route.js";
 import * as media from "../../../src/app/api/media/[id]/route.js";
 import * as mediaSignUpload from "../../../src/app/api/media/sign-upload/route.js";
@@ -137,6 +143,9 @@ vi.mock("../../../src/services/policy-service.js", () => ({
 vi.mock("../../../src/services/reservation-hold-service.js", () => ({
     reservationHoldService: service,
 }));
+vi.mock("../../../src/services/manager-review-service.js", () => ({
+    managerReviewService: service,
+}));
 vi.mock("../../../src/services/review-media-service.js", () => ({
     reviewMediaService: service,
 }));
@@ -169,6 +178,7 @@ vi.mock("../../../src/services/user-service.js", () => ({
 }));
 
 const ROUTE_HANDLERS = new Map([
+    ["/api/admin/analytics", adminAnalytics],
     ["/api/admin/dashboard", adminDashboard],
     ["/api/admin/hotels", adminHotels],
     ["/api/admin/hotels/:id/approve", adminHotelActionsApprove],
@@ -195,10 +205,15 @@ const ROUTE_HANDLERS = new Map([
     ["/api/hotels/:id/managers/:userId", hotelManager],
     ["/api/hotels/:id/policies", hotelPolicies],
     ["/api/hotels/:id/reservations", hotelReservations],
+    ["/api/hotels/:id/reviews", hotelReviews],
     ["/api/hotels/:id/room-types", hotelRoomTypes],
     ["/api/hotels/:id/submit-review", hotelSubmitReview],
     ["/api/hotels/:id/units", hotelUnits],
     ["/api/geocoding/resolve-address", geocodingResolveAddress],
+    ["/api/manager/analytics", managerAnalytics],
+    ["/api/notifications", notifications],
+    ["/api/notifications/:id/read", notificationRead],
+    ["/api/notifications/read-all", notificationsReadAll],
     ["/api/manager/dashboard", managerDashboard],
     ["/api/media/:id", media],
     ["/api/media/sign-upload", mediaSignUpload],
@@ -312,7 +327,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(103);
+        expect(PROTECTED_ROUTES).toHaveLength(109);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),

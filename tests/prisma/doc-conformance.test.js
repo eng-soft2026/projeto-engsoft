@@ -68,6 +68,7 @@ const PENDING_TABLES = [
     "REFUND",
     "DAILY_METRIC",
 ];
+const PENDING_TABLES = ["REFUND", "PROMOTION"];
 
 const DOC_TABLES = Object.values(DOC_TABLES_BY_SECTION).flat();
 const EXISTING_TABLES = DOC_TABLES.filter(

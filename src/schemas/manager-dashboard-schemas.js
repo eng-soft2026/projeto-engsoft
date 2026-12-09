@@ -26,17 +26,8 @@ function countPeriodDays({ from, to }) {
     );
 }
 
-export const managerDashboardQuerySchema = z
+export const analyticsPeriodQuerySchema = z
     .object({
-        hotelId: z
-            .uuid({ error: "Identificador de hotel inválido." })
-            .optional(),
-        unitId: z
-            .uuid({ error: "Identificador de unidade inválido." })
-            .optional(),
-        roomTypeId: z
-            .uuid({ error: "Identificador de tipo de acomodação inválido." })
-            .optional(),
         from: createPeriodDateSchema("inicial"),
         to: createPeriodDateSchema("final"),
     })
@@ -59,3 +50,16 @@ export const managerDashboardQuerySchema = z
             path: ["to"],
         },
     );
+
+export const managerDashboardQuerySchema =
+    analyticsPeriodQuerySchema.safeExtend({
+        hotelId: z
+            .uuid({ error: "Identificador de hotel inválido." })
+            .optional(),
+        unitId: z
+            .uuid({ error: "Identificador de unidade inválido." })
+            .optional(),
+        roomTypeId: z
+            .uuid({ error: "Identificador de tipo de acomodação inválido." })
+            .optional(),
+    });

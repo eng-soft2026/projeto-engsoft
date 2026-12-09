@@ -1068,6 +1068,137 @@ describe("prisma migrations", () => {
             );
             expect(sql).toContain(
                 "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_promotion_id_fkey` FOREIGN KEY (`promotion_id`) REFERENCES `promotion`(`id`) ON DELETE RESTRICT",
+    describe("daily_metric (doc 25 §24, doc 14)", () => {
+        it("stores the day, the scope and the zeroed metrics", () => {
+            const body = readTableBody("daily_metric");
+
+            expect(body).toContain("`date` DATE NOT NULL");
+            expect(body).toContain("`scope_key` VARCHAR(120) NOT NULL");
+            for (const column of ["hotel_id", "unit_id", "room_type_id"]) {
+                expect(body).toContain(`\`${column}\` CHAR(36) NULL`);
+            }
+            for (const column of [
+                "gross_revenue",
+                "net_revenue",
+                "platform_commission",
+                "service_fee_revenue",
+                "refunds_amount",
+            ]) {
+                expect(body).toContain(
+                    `\`${column}\` DECIMAL(12, 2) NOT NULL DEFAULT 0`,
+                );
+            }
+            for (const column of [
+                "reservations_count",
+                "cancellations_count",
+                "no_show_count",
+                "completed_stays",
+            ]) {
+                expect(body).toContain(
+                    `\`${column}\` INTEGER UNSIGNED NOT NULL DEFAULT 0`,
+                );
+            }
+            expect(body).toContain(
+                "`occupancy_rate` DECIMAL(5, 2) NOT NULL DEFAULT 0",
+            );
+            expect(body).toContain("`updated_at` DATETIME(3) NOT NULL");
+        });
+
+        it("keeps one row per day and scope for an idempotent upsert", () => {
+            const body = readTableBody("daily_metric");
+
+            expect(body).toContain(
+                "UNIQUE INDEX `daily_metric_date_scope_key_key`(`date`, `scope_key`)",
+            );
+            expect(body).toContain(
+                "INDEX `daily_metric_hotel_id_date_idx`(`hotel_id`, `date`)",
+            );
+        });
+
+        it("keeps the CHECKs for non-negative amounts and a 0-100 occupancy", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_amounts_check` CHECK (`gross_revenue` >= 0 AND `net_revenue` >= 0 AND `platform_commission` >= 0 AND `service_fee_revenue` >= 0 AND `refunds_amount` >= 0);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `daily_metric` ADD CONSTRAINT `daily_metric_occupancy_rate_check` CHECK (`occupancy_rate` BETWEEN 0 AND 100);",
+            );
+        });
+
+        it("keeps the daily metric foreign keys as RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            for (const [column, target] of [
+                ["hotel_id", "hotel"],
+                ["unit_id", "hotel_unit"],
+                ["room_type_id", "room_type"],
+            ]) {
+                expect(sql).toContain(
+                    `ALTER TABLE \`daily_metric\` ADD CONSTRAINT \`daily_metric_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
+                );
+            }
+        });
+    });
+
+    describe("payments (doc 25 §16, doc 12)", () => {
+        it("creates payment with Decimal money and the doc enums", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toMatch(
+                /CREATE TABLE `payment`[\s\S]*?`amount` DECIMAL\(12, 2\) NOT NULL/,
+            );
+            expect(sql).toContain(
+                "`method` ENUM('CREDIT_CARD', 'DEBIT_CARD', 'PIX') NOT NULL",
+            );
+            expect(sql).toContain(
+                "`status` ENUM('PENDING', 'PROCESSING', 'PAID', 'FAILED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED') NOT NULL DEFAULT 'PENDING'",
+            );
+            expect(sql).toContain(
+                "`installments` TINYINT UNSIGNED NOT NULL DEFAULT 1",
+            );
+        });
+
+        it("keeps the Stripe payment intent unique and optional", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "`stripe_payment_intent_id` VARCHAR(255) NULL",
+            );
+            expect(sql).toContain(
+                "UNIQUE INDEX `payment_stripe_payment_intent_id_key`(`stripe_payment_intent_id`)",
+            );
+        });
+
+        it("keeps installments between 1 and 12 and the amount positive", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_installments_check` CHECK (`installments` BETWEEN 1 AND 12);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_amount_check` CHECK (`amount` > 0);",
+            );
+        });
+
+        it("keeps one row per Stripe event for idempotent webhooks (RNF015, RNF016)", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain("`stripe_event_id` VARCHAR(255) NOT NULL");
+            expect(sql).toContain(
+                "UNIQUE INDEX `stripe_webhook_event_stripe_event_id_key`(`stripe_event_id`)",
+            );
+            expect(sql).toContain(
+                "`status` ENUM('RECEIVED', 'PROCESSED', 'FAILED') NOT NULL DEFAULT 'RECEIVED'",
+            );
+            expect(sql).toMatch(
+                /CREATE TABLE `stripe_webhook_event`[\s\S]*?`payload` JSON NOT NULL/,
+            );
+        });
+
+        it("keeps the payment foreign key as RESTRICT", () => {
+            expect(readAllMigrationsSql()).toContain(
+                "ALTER TABLE `payment` ADD CONSTRAINT `payment_reservation_id_fkey` FOREIGN KEY (`reservation_id`) REFERENCES `reservation`(`id`) ON DELETE RESTRICT",
             );
         });
     });

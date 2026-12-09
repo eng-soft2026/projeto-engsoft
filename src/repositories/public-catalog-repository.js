@@ -189,6 +189,13 @@ export function createPublicCatalogRepository(getClient = getPrisma) {
             });
         },
 
+        findPublishedHotelId(id, client = getClient()) {
+            return client.hotel.findFirst({
+                where: { id, ...PUBLISHED_HOTEL_WHERE },
+                select: { id: true },
+            });
+        },
+
         findPublishedUnit(id, client = getClient()) {
             return client.hotelUnit.findFirst({
                 where: { id, ...PUBLIC_UNIT_WHERE },

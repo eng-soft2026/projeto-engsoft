@@ -36,6 +36,21 @@ export function computeAverageTicket(grossAmount, reservationsCount) {
     );
 }
 
+export function presentRevenue(
+    grossAmount,
+    platformCommission,
+    reservationsCount,
+) {
+    return {
+        grossAmount: toDecimalString(grossAmount),
+        platformCommission: toDecimalString(platformCommission),
+        netAmount: toDecimalString(
+            new Decimal(grossAmount).minus(platformCommission),
+        ),
+        averageTicket: computeAverageTicket(grossAmount, reservationsCount),
+    };
+}
+
 export function computeOccupancy({ units, soldNights, range }) {
     const evaluations = evaluateUnitNights({ units, soldNights, range });
     const availableNights = evaluations.reduce(
