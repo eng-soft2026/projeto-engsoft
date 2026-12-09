@@ -4,6 +4,7 @@ import { BUSINESS_TIME_ZONE } from "../../src/constants/time-zone.js";
 import { USER_ROLES } from "../../src/constants/user-roles.js";
 import { getPrisma } from "../../src/lib/prisma.js";
 import { stripeGateway } from "../../src/modules/payments/stripe-gateway.js";
+import { reservationExpirationService } from "../../src/services/reservation-expiration-service.js";
 import { reservationHoldService } from "../../src/services/reservation-hold-service.js";
 import { reservationService } from "../../src/services/reservation-service.js";
 import {
@@ -190,6 +191,24 @@ describe("POST /api/payments/webhook against MySQL", () => {
             "REQUESTED",
             "REQUESTED",
         ]);
+    });
+
+    it("cancels the payment of an expired reservation and refunds a late approval", async () => {
+        await expireDeadline();
+
+        await reservationExpirationService.expireOverdueReservations();
+
+        expect(stripeGateway.cancelIntent).toHaveBeenCalledWith("pi_1");
+        const expired = await readStored();
+        expect(expired.status).toBe("CANCELLED");
+        expect(expired.payments[0].status).toBe("CANCELLED");
+
+        expect(await sendEvent({ id: "evt_1" })).toBe(200);
+
+        const late = await readStored();
+        expect(late.status).toBe("CANCELLED");
+        expect(late.payments[0].status).toBe("PAID");
+        expect(late.payments[0].refunds).toHaveLength(2);
     });
 
     it("keeps the deadline after a refusal and accepts a late approval", async () => {
