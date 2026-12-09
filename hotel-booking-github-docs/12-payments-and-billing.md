@@ -165,6 +165,8 @@ Reserva com múltiplos quartos deve permitir reembolso apenas do `ReservationRoo
 
 O valor reembolsável de um quarto é o `total_price` do `ReservationRoom` (valor bruto do item + taxa de serviço do item), já calculado por item e gravado como snapshot.
 
+A soma dos `REFUND.amount` de um `PAYMENT`, em qualquer status (um `FAILED` pode ser reenfileirado), nunca passa do `PAYMENT.amount`; cada valor é arredondado para baixo em centavos. No cancelamento ou na alteração, um reembolso que passaria do saldo pago responde `409 REFUND_FAILED` e nada é gravado. No webhook o reembolso integral reparte o valor pago entre os quartos cobrados, na ordem dos itens, até esgotá-lo.
+
 ## Processamento do reembolso
 
 - O `REFUND` (`REQUESTED`, valor = `total_price` do item) é gravado na mesma transação do cancelamento ou da alteração, no primeiro `PAYMENT` `PAID` da reserva criado depois do item e sem reembolso desse item; item sem pagamento pago não gera linha. O webhook grava os seus pela regra acima.

@@ -65,4 +65,31 @@ describe("listFullRefunds (RN112)", () => {
             },
         ]);
     });
+
+    it("never refunds more than the payment amount, rounded down (RF093)", () => {
+        const room = {
+            totalPrice: "700.005",
+            createdAt: BEFORE,
+            cancelledAt: null,
+        };
+
+        const refunds = listFullRefunds(PAYMENT, [
+            { ...room, id: "first" },
+            { ...room, id: "second" },
+            { ...room, id: "third" },
+        ]);
+
+        expect(refunds).toEqual([
+            {
+                paymentId: "payment-1",
+                reservationRoomId: "first",
+                amount: "700.00",
+            },
+            {
+                paymentId: "payment-1",
+                reservationRoomId: "second",
+                amount: "400.00",
+            },
+        ]);
+    });
 });

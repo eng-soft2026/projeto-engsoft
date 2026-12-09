@@ -275,6 +275,47 @@ describe("reservation cancellation and change matrix against MySQL", () => {
         );
     });
 
+    it("refunds room by room up to the paid amount and refuses the excess with 409 (RF093)", async () => {
+        const reservation = await createConfirmedReservation([
+            standardRoom.id,
+            suiteRoom.id,
+        ]);
+        const [firstRoom, secondRoom] = reservation.rooms;
+        const payment = await getPrisma().payment.create({
+            data: {
+                reservationId: reservation.id,
+                method: "CREDIT_CARD",
+                status: "PAID",
+                amount: firstRoom.totalPrice,
+                stripePaymentIntentId: "pi_integration_partial",
+            },
+        });
+        const service = buildService({
+            refunds: createRefundService({
+                jobPublisher: { publish: vi.fn(async () => {}) },
+            }),
+        });
+        setNoticeBeforeCheckIn({ hours: 72 });
+
+        await cancelRoom(service, customer, reservation, firstRoom.id);
+        await expect(
+            cancelRoom(service, customer, reservation, secondRoom.id),
+        ).rejects.toMatchObject({ code: ERROR_CODES.REFUND_FAILED });
+
+        const refunds = await getPrisma().refund.findMany({
+            where: { paymentId: payment.id },
+        });
+        expect(
+            refunds.map(({ reservationRoomId }) => reservationRoomId),
+        ).toEqual([firstRoom.id]);
+        expect(refunds[0].amount.toFixed(2)).toBe(firstRoom.totalPrice);
+        const stored = await readStored(reservation.id);
+        expect(stored.status).toBe("PARTIALLY_CANCELLED");
+        expect(stored.rooms.find(({ id }) => id === secondRoom.id).status).toBe(
+            "CONFIRMED",
+        );
+    });
+
     it("refuses the manager cancellation with 47 h 59 min of notice and keeps the room (RN040)", async () => {
         const reservation = await createConfirmedReservation([standardRoom.id]);
         setNoticeBeforeCheckIn({ hours: 47, minutes: 59 });

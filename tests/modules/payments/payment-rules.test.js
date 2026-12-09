@@ -1,15 +1,27 @@
 import { describe, expect, it } from "vitest";
+import { ConflictError } from "../../../src/lib/errors.js";
 import {
+    assertRefundWithinBalance,
     assignRoomRefunds,
     assertInstallmentsAllowed,
     assertReservationPayable,
     calculatePlatformFees,
     getMaxInstallments,
+    getRefundableBalance,
     isSamePaymentRequest,
     resolvePaymentExpiresAt,
 } from "../../../src/modules/payments/payment-rules.js";
 
 const NOW = new Date("2026-12-09T12:00:00.000Z");
+
+function expectRefundConflict(action) {
+    expect(action).toThrow(ConflictError);
+    try {
+        action();
+    } catch (error) {
+        expect(error.code).toBe("REFUND_FAILED");
+    }
+}
 
 describe("assertInstallmentsAllowed (RN062)", () => {
     it.each([
@@ -190,12 +202,14 @@ describe("assignRoomRefunds (RN065)", () => {
         amount: "1100.00",
     });
 
-    function buildPayment(id, createdAt, refundedRoomIds = []) {
+    function buildPayment(id, createdAt, refundedRoomIds = [], amount) {
         return {
             id,
+            amount: amount ?? "2200.00",
             createdAt: new Date(createdAt),
             refunds: refundedRoomIds.map((reservationRoomId) => ({
                 reservationRoomId,
+                amount: "1100.00",
             })),
         };
     }
@@ -241,5 +255,76 @@ describe("assignRoomRefunds (RN065)", () => {
                 [{ ...ROOM, amount: "0.00" }],
             ),
         ).toEqual([]);
+    });
+
+    it("accepts successive partial refunds up to the paid amount (RF093)", () => {
+        const payments = [
+            buildPayment("paid", "2026-12-01T10:05:00.000Z", ["room-0"]),
+        ];
+
+        expect(assignRoomRefunds(payments, [ROOM])).toEqual([
+            {
+                paymentId: "paid",
+                reservationRoomId: "room-1",
+                amount: "1100.00",
+            },
+        ]);
+    });
+
+    it("refuses with 409 a refund that takes the sum above the paid amount", () => {
+        const payments = [
+            buildPayment(
+                "paid",
+                "2026-12-01T10:05:00.000Z",
+                ["room-0", "room-2"],
+                "2200.00",
+            ),
+        ];
+
+        expectRefundConflict(() => assignRoomRefunds(payments, [ROOM]));
+    });
+
+    it("counts every room of the same request against the paid amount", () => {
+        const payments = [buildPayment("paid", "2026-12-01T10:05:00.000Z")];
+        const rooms = ["room-1", "room-2", "room-3"].map(
+            (reservationRoomId) => ({ ...ROOM, reservationRoomId }),
+        );
+
+        expectRefundConflict(() => assignRoomRefunds(payments, rooms));
+        expect(assignRoomRefunds(payments, rooms.slice(0, 2))).toHaveLength(2);
+    });
+
+    it("rounds the refund down to cents (DT020)", () => {
+        const payments = [buildPayment("paid", "2026-12-01T10:05:00.000Z")];
+
+        expect(
+            assignRoomRefunds(payments, [{ ...ROOM, amount: "1100.009" }]),
+        ).toEqual([
+            {
+                paymentId: "paid",
+                reservationRoomId: "room-1",
+                amount: "1100.00",
+            },
+        ]);
+    });
+});
+
+describe("refundable balance (RF093)", () => {
+    it("subtracts every refund of the payment from the paid amount", () => {
+        const balance = getRefundableBalance({
+            amount: "2200.00",
+            refunds: [{ amount: "1100.00" }, { amount: "550.50" }],
+        });
+
+        expect(balance.toFixed(2)).toBe("549.50");
+    });
+
+    it("accepts the exact balance and refuses one cent above it", () => {
+        expect(() =>
+            assertRefundWithinBalance("549.50", "549.50"),
+        ).not.toThrow();
+        expectRefundConflict(() =>
+            assertRefundWithinBalance("549.51", "549.50"),
+        );
     });
 });

@@ -16,7 +16,11 @@ import {
     ERROR_CODES,
     ValidationError,
 } from "../../lib/errors.js";
-import { compareAmounts, floorToCents } from "../../utils/money.js";
+import {
+    compareAmounts,
+    floorToCents,
+    toDecimalString,
+} from "../../utils/money.js";
 
 export function calculatePlatformFees(grossAmount) {
     const gross = new Decimal(grossAmount);
@@ -103,19 +107,47 @@ export function isReservationSettledBy(payment, reservation, now) {
     );
 }
 
+function isChargedBy(payment, room) {
+    return (
+        room.createdAt <= payment.createdAt &&
+        (!room.cancelledAt || room.cancelledAt > payment.createdAt) &&
+        compareAmounts(room.totalPrice, 0) > 0
+    );
+}
+
 export function listFullRefunds(payment, rooms) {
-    return rooms
-        .filter(
-            ({ createdAt, cancelledAt, totalPrice }) =>
-                createdAt <= payment.createdAt &&
-                (!cancelledAt || cancelledAt > payment.createdAt) &&
-                compareAmounts(totalPrice, 0) > 0,
-        )
-        .map(({ id, totalPrice }) => ({
+    const refunds = [];
+    let remaining = floorToCents(payment.amount);
+    for (const room of rooms.filter((item) => isChargedBy(payment, item))) {
+        const amount = Decimal.min(floorToCents(room.totalPrice), remaining);
+        if (amount.lte(0)) {
+            break;
+        }
+        refunds.push({
             paymentId: payment.id,
-            reservationRoomId: id,
-            amount: totalPrice,
-        }));
+            reservationRoomId: room.id,
+            amount: toDecimalString(amount),
+        });
+        remaining = remaining.minus(amount);
+    }
+    return refunds;
+}
+
+export function getRefundableBalance(payment) {
+    const refunded = payment.refunds.reduce(
+        (total, refund) => total.plus(refund.amount),
+        new Decimal(0),
+    );
+    return floorToCents(payment.amount).minus(refunded);
+}
+
+export function assertRefundWithinBalance(amount, balance) {
+    if (compareAmounts(amount, balance) > 0) {
+        throw new ConflictError(
+            ERROR_CODES.REFUND_FAILED,
+            "O valor do reembolso excede o valor pago.",
+        );
+    }
 }
 
 function hasRoomRefund(payment, reservationRoomId) {
@@ -124,17 +156,36 @@ function hasRoomRefund(payment, reservationRoomId) {
     );
 }
 
+function findPaymentOfRoom(paidPayments, { reservationRoomId, createdAt }) {
+    return paidPayments.find(
+        (candidate) =>
+            candidate.createdAt >= createdAt &&
+            !hasRoomRefund(candidate, reservationRoomId),
+    );
+}
+
 export function assignRoomRefunds(paidPayments, rooms) {
-    return rooms
-        .filter(({ amount }) => compareAmounts(amount, 0) > 0)
-        .flatMap(({ reservationRoomId, createdAt, amount }) => {
-            const payment = paidPayments.find(
-                (candidate) =>
-                    candidate.createdAt >= createdAt &&
-                    !hasRoomRefund(candidate, reservationRoomId),
-            );
-            return payment
-                ? [{ paymentId: payment.id, reservationRoomId, amount }]
-                : [];
-        });
+    const balances = new Map(
+        paidPayments.map((payment) => [
+            payment.id,
+            getRefundableBalance(payment),
+        ]),
+    );
+    return rooms.flatMap((room) => {
+        const amount = floorToCents(room.amount);
+        const payment = amount.gt(0) && findPaymentOfRoom(paidPayments, room);
+        if (!payment) {
+            return [];
+        }
+        const balance = balances.get(payment.id);
+        assertRefundWithinBalance(amount, balance);
+        balances.set(payment.id, balance.minus(amount));
+        return [
+            {
+                paymentId: payment.id,
+                reservationRoomId: room.reservationRoomId,
+                amount: toDecimalString(amount),
+            },
+        ];
+    });
 }

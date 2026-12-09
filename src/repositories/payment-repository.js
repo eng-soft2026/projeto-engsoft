@@ -50,21 +50,15 @@ export function createPaymentRepository(getClient = getPrisma) {
             });
         },
 
-        listPaidWithRoomRefunds(
-            reservationId,
-            reservationRoomIds,
-            client = getClient(),
-        ) {
+        listPaidWithRefunds(reservationId, client = getClient()) {
             return client.payment.findMany({
                 where: { reservationId, status: PAYMENT_STATUSES.PAID },
                 select: {
                     id: true,
+                    amount: true,
                     createdAt: true,
                     refunds: {
-                        where: {
-                            reservationRoomId: { in: reservationRoomIds },
-                        },
-                        select: { reservationRoomId: true },
+                        select: { reservationRoomId: true, amount: true },
                     },
                 },
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],

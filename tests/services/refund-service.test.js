@@ -37,7 +37,7 @@ function buildContext({ refund = buildRefund(), stripeRefunds = [] } = {}) {
     );
     const open = ["REQUESTED", "PROCESSING", "FAILED"];
     const dependencies = {
-        paymentRepository: { listPaidWithRoomRefunds: vi.fn(async () => []) },
+        paymentRepository: { listPaidWithRefunds: vi.fn(async () => []) },
         refundRepository: {
             createRequested: vi.fn(async (refunds) =>
                 refunds.map((_, index) => `refund-${index + 1}`),
@@ -272,14 +272,16 @@ describe("requestRoomRefunds", () => {
 
     it("creates one requested refund on the payment that paid the room", async () => {
         const context = buildContext();
-        context.paymentRepository.listPaidWithRoomRefunds.mockResolvedValue([
+        context.paymentRepository.listPaidWithRefunds.mockResolvedValue([
             {
                 id: "payment-before",
+                amount: "1100.00",
                 createdAt: new Date("2026-11-30T10:00:00.000Z"),
                 refunds: [],
             },
             {
                 id: "payment-1",
+                amount: "1100.00",
                 createdAt: new Date("2026-12-01T10:05:00.000Z"),
                 refunds: [],
             },
@@ -290,8 +292,8 @@ describe("requestRoomRefunds", () => {
         ).resolves.toEqual(["refund-1"]);
 
         expect(
-            context.paymentRepository.listPaidWithRoomRefunds,
-        ).toHaveBeenCalledWith(RESERVATION_ID, [ROOM_ID], CLIENT);
+            context.paymentRepository.listPaidWithRefunds,
+        ).toHaveBeenCalledWith(RESERVATION_ID, CLIENT);
         expect(context.refundRepository.createRequested).toHaveBeenCalledWith(
             [
                 {
@@ -306,11 +308,12 @@ describe("requestRoomRefunds", () => {
 
     it("does not request the room again on a payment that already refunds it", async () => {
         const context = buildContext();
-        context.paymentRepository.listPaidWithRoomRefunds.mockResolvedValue([
+        context.paymentRepository.listPaidWithRefunds.mockResolvedValue([
             {
                 id: "payment-1",
+                amount: "1100.00",
                 createdAt: new Date("2026-12-01T10:05:00.000Z"),
-                refunds: [{ reservationRoomId: ROOM_ID }],
+                refunds: [{ reservationRoomId: ROOM_ID, amount: "1100.00" }],
             },
         ]);
 
@@ -327,6 +330,28 @@ describe("requestRoomRefunds", () => {
         expect(context.logger.warn).toHaveBeenCalled();
     });
 
+    it("refuses with 409 and writes nothing when the refunds pass the paid amount (RF093)", async () => {
+        const context = buildContext();
+        context.paymentRepository.listPaidWithRefunds.mockResolvedValue([
+            {
+                id: "payment-1",
+                amount: "1650.00",
+                createdAt: new Date("2026-12-01T10:05:00.000Z"),
+                refunds: [
+                    { reservationRoomId: "other-room", amount: "550.00" },
+                ],
+            },
+        ]);
+
+        await expect(
+            context.service.requestRoomRefunds(RESERVATION_ID, [ROOM], CLIENT),
+        ).rejects.toMatchObject({
+            name: "ConflictError",
+            code: "REFUND_FAILED",
+        });
+        expect(context.refundRepository.createRequested).not.toHaveBeenCalled();
+    });
+
     it("does nothing without rooms", async () => {
         const context = buildContext();
 
@@ -334,7 +359,7 @@ describe("requestRoomRefunds", () => {
             context.service.requestRoomRefunds(RESERVATION_ID, [], CLIENT),
         ).resolves.toEqual([]);
         expect(
-            context.paymentRepository.listPaidWithRoomRefunds,
+            context.paymentRepository.listPaidWithRefunds,
         ).not.toHaveBeenCalled();
     });
 });

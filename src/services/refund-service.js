@@ -59,9 +59,8 @@ export function createRefundService({
         if (rooms.length === 0) {
             return [];
         }
-        const paidPayments = await paymentRepository.listPaidWithRoomRefunds(
+        const paidPayments = await paymentRepository.listPaidWithRefunds(
             reservationId,
-            rooms.map(({ reservationRoomId }) => reservationRoomId),
             client,
         );
         const refunds = assignRoomRefunds(paidPayments, rooms);

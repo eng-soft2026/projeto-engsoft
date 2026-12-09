@@ -1015,10 +1015,7 @@ const QUERIES = [
                 take: 100,
             }),
     ],
-    [
-        "payments.listPaidWithRoomRefunds",
-        () => payments.listPaidWithRoomRefunds(ID, [ID]),
-    ],
+    ["payments.listPaidWithRefunds", () => payments.listPaidWithRefunds(ID)],
     [
         "stripeWebhookEvents.createProcessed",
         () =>
