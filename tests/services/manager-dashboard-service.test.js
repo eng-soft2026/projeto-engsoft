@@ -32,6 +32,7 @@ function createRepository(overrides = {}) {
                 buildStatusGroup("NO_SHOW", 1, "200.00", "20.00"),
                 buildStatusGroup("PENDING_PAYMENT", 4, "800.00", "80.00"),
             ]),
+        listAnalyticsRooms: vi.fn().mockResolvedValue([]),
         countReservations: vi.fn().mockResolvedValue(3),
         countPendingPayments: vi.fn().mockResolvedValue(2),
         countCheckIns: vi.fn().mockResolvedValue(1),
@@ -359,5 +360,135 @@ describe("managerDashboardService.getDashboard", () => {
             expect.objectContaining({ from: "2027-03-01" }),
             dashboard,
         );
+    });
+});
+
+describe("managerDashboardService.getAnalyticsDashboard", () => {
+    it("builds daily metrics with scoped filters and fills the selected range", async () => {
+        const repository = createRepository({
+            listAnalyticsRooms: vi.fn().mockResolvedValue([
+                {
+                    status: "CONFIRMED",
+                    grossAmount: "101.25",
+                    platformCommission: "10.13",
+                    reservationId: "reservation-1",
+                    reservation: {
+                        checkIn: new Date("2027-03-10T00:00:00.000Z"),
+                    },
+                },
+                {
+                    status: "CONFIRMED",
+                    grossAmount: "50.00",
+                    platformCommission: "5.00",
+                    reservationId: "reservation-1",
+                    reservation: {
+                        checkIn: new Date("2027-03-10T00:00:00.000Z"),
+                    },
+                },
+                {
+                    status: "CANCELLED",
+                    grossAmount: "60.00",
+                    platformCommission: "6.00",
+                    reservationId: "reservation-2",
+                    reservation: {
+                        checkIn: new Date("2027-03-12T00:00:00.000Z"),
+                    },
+                },
+                {
+                    status: "CANCELLED",
+                    grossAmount: "60.00",
+                    platformCommission: "6.00",
+                    reservationId: "reservation-2",
+                    reservation: {
+                        checkIn: new Date("2027-03-12T00:00:00.000Z"),
+                    },
+                },
+                {
+                    status: "NO_SHOW",
+                    grossAmount: "60.00",
+                    platformCommission: "6.00",
+                    reservationId: "reservation-3",
+                    reservation: {
+                        checkIn: new Date("2027-03-12T00:00:00.000Z"),
+                    },
+                },
+            ]),
+            listSoldNights: vi.fn().mockResolvedValue([
+                {
+                    unitId: UNIT_ID,
+                    stayDate: new Date("2027-03-10T00:00:00.000Z"),
+                },
+            ]),
+        });
+        const { service } = createService({ repository });
+        const filters = {
+            hotelId: HOTEL_ID,
+            unitId: UNIT_ID,
+            roomTypeId: ROOM_TYPE_ID,
+            from: "2027-03-10",
+            to: "2027-03-13",
+        };
+
+        const dashboard = await service.getAnalyticsDashboard(MANAGER, filters);
+
+        const scope = {
+            userId: MANAGER.id,
+            hotelId: HOTEL_ID,
+            unitId: UNIT_ID,
+            roomTypeId: ROOM_TYPE_ID,
+        };
+        const range = {
+            checkIn: new Date("2027-03-10T00:00:00.000Z"),
+            checkOut: new Date("2027-03-13T00:00:00.000Z"),
+        };
+        expect(repository.listAnalyticsRooms).toHaveBeenCalledWith(
+            scope,
+            range,
+        );
+        expect(repository.listSoldNights).toHaveBeenLastCalledWith(
+            scope,
+            range,
+        );
+        expect(dashboard.daily).toEqual([
+            expect.objectContaining({
+                date: "2027-03-10",
+                grossAmount: "151.25",
+                platformCommission: "15.13",
+                netAmount: "136.12",
+                reservationCount: 1,
+                averageTicket: "151.25",
+                soldNights: 1,
+                availableNights: 1,
+                occupancyRate: "100.00",
+            }),
+            expect.objectContaining({
+                date: "2027-03-11",
+                grossAmount: "0.00",
+                cancellations: 0,
+                soldNights: 0,
+                availableNights: 1,
+            }),
+            expect.objectContaining({
+                date: "2027-03-12",
+                grossAmount: "0.00",
+                cancellations: 2,
+                noShows: 1,
+            }),
+        ]);
+    });
+
+    it("returns an empty daily series when the selected period has no records", async () => {
+        const repository = createRepository({
+            listAnalyticsRooms: vi.fn().mockResolvedValue([]),
+            listSoldNights: vi.fn().mockResolvedValue([]),
+        });
+        const { service } = createService({ repository });
+
+        const dashboard = await service.getAnalyticsDashboard(MANAGER, {
+            from: "2027-03-10",
+            to: "2027-03-13",
+        });
+
+        expect(dashboard.daily).toEqual([]);
     });
 });
