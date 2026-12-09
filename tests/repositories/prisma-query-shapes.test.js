@@ -1734,6 +1734,21 @@ const QUERIES = [
                 client.hotel.findUnique({ where: { id: ID } }),
             ),
     ],
+    [
+        "promotions.listApplicable",
+        () =>
+            promotions.listApplicable({
+                targetIds: {
+                    hotelIds: [ID],
+                    unitIds: [ID],
+                    roomTypeIds: [ID],
+                    roomIds: [ID],
+                },
+                today: STAY.checkIn,
+                firstNight: STAY.checkIn,
+                lastNight: STAY.checkOut,
+            }),
+    ],
 ];
 
 describe("repository queries are valid Prisma queries (no database needed)", () => {

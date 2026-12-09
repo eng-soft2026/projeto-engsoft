@@ -48,6 +48,64 @@ const PROMOTION_FIELDS = Object.freeze({
     },
 });
 
+const APPLICABLE_PROMOTION_FIELDS = Object.freeze({
+    id: true,
+    name: true,
+    discountType: true,
+    discountValue: true,
+    validFrom: true,
+    validUntil: true,
+    stayFrom: true,
+    stayUntil: true,
+    minimumNights: true,
+    minimumSubtotalAmount: true,
+    usageLimit: true,
+    usageCount: true,
+    isActive: true,
+    hotels: { select: { hotelId: true } },
+    units: { select: { unitId: true } },
+    roomTypes: { select: { roomTypeId: true } },
+    rooms: { select: { roomId: true } },
+});
+
+function toApplicablePromotion({
+    hotels,
+    units,
+    roomTypes,
+    rooms,
+    ...promotion
+}) {
+    return {
+        ...promotion,
+        targets: {
+            hotelIds: hotels.map(({ hotelId }) => hotelId),
+            unitIds: units.map(({ unitId }) => unitId),
+            roomTypeIds: roomTypes.map(({ roomTypeId }) => roomTypeId),
+            roomIds: rooms.map(({ roomId }) => roomId),
+        },
+    };
+}
+
+function buildApplicableWhere({ targetIds, today, firstNight, lastNight }) {
+    return {
+        isActive: true,
+        validFrom: { lte: today },
+        validUntil: { gte: today },
+        stayFrom: { lte: firstNight },
+        stayUntil: { gte: lastNight },
+        OR: [
+            { hotels: { some: { hotelId: { in: targetIds.hotelIds } } } },
+            { units: { some: { unitId: { in: targetIds.unitIds } } } },
+            {
+                roomTypes: {
+                    some: { roomTypeId: { in: targetIds.roomTypeIds } },
+                },
+            },
+            { rooms: { some: { roomId: { in: targetIds.roomIds } } } },
+        ],
+    };
+}
+
 function toHotelTarget({ id, name }) {
     return { type: PROMOTION_TARGET_TYPES.HOTEL, id, name, hotelId: id };
 }
@@ -169,6 +227,15 @@ export function createPromotionRepository(getClient = getPrisma) {
 
         countManaged(scope, client = getClient()) {
             return client.promotion.count({ where: buildManagedWhere(scope) });
+        },
+
+        async listApplicable(criteria, client = getClient()) {
+            const promotions = await client.promotion.findMany({
+                where: buildApplicableWhere(criteria),
+                select: APPLICABLE_PROMOTION_FIELDS,
+                orderBy: { id: "asc" },
+            });
+            return promotions.map(toApplicablePromotion);
         },
 
         async findTargets(targets, client = getClient()) {

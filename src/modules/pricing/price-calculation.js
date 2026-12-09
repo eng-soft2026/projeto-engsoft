@@ -97,19 +97,26 @@ export function calculateRoomQuote(
         return { stayDate, price: floorToCents(price), source };
     });
     const subtotal = sumAmounts(nights.map((night) => night.price));
-    const { promotion, discountAmount } = applyPromotion({
+    const {
+        promotion,
+        discountAmount,
+        nightDiscounts = [],
+    } = applyPromotion({
+        room,
         roomId: room.roomId,
         stayDates,
         subtotalAmount: subtotal,
+        nights,
     });
     const amounts = calculateItemAmounts(subtotal, discountAmount);
     return {
         roomId: room.roomId,
         basePrice: toDecimalString(resolveBasePrice(room).price),
-        nights: nights.map((night) => ({
+        nights: nights.map((night, index) => ({
             stayDate: night.stayDate,
             appliedPrice: toDecimalString(night.price),
             priceSource: night.source,
+            discountAmount: toDecimalString(nightDiscounts[index] ?? ZERO),
         })),
         promotion,
         subtotalAmount: toDecimalString(amounts.subtotal),

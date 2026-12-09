@@ -44,15 +44,24 @@ const BOOKING_ROOMS = [
     },
 ];
 
+const PRICING_ROOM_TYPE_ID = "abababab-abab-4bab-8bab-abababababab";
+const PRICING_HOTEL_ID = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
+
 const PRICING_ROOMS = [
     {
         id: ROOM_A,
+        unitId: UNIT_ID,
+        roomTypeId: PRICING_ROOM_TYPE_ID,
+        unit: { hotelId: PRICING_HOTEL_ID },
         roomType: { defaultPrice: new Decimal("200.00") },
         priceHistory: [],
         pricePeriods: [],
     },
     {
         id: ROOM_B,
+        unitId: UNIT_ID,
+        roomTypeId: PRICING_ROOM_TYPE_ID,
+        unit: { hotelId: PRICING_HOTEL_ID },
         roomType: { defaultPrice: new Decimal("150.50") },
         priceHistory: [{ price: new Decimal("180.00") }],
         pricePeriods: [],
@@ -149,6 +158,9 @@ function createService(overrides = {}) {
         pricingService: createPricingService({
             pricingRepository: {
                 findRoomsForPricing: vi.fn().mockResolvedValue(PRICING_ROOMS),
+            },
+            promotionRepository: {
+                listApplicable: vi.fn().mockResolvedValue([]),
             },
         }),
         transactionRunner: createTransactionRunner(reservationRepository),
@@ -1464,6 +1476,9 @@ function createChangeService({
         pricingService: createPricingService({
             pricingRepository: {
                 findRoomsForPricing: vi.fn().mockResolvedValue(PRICING_ROOMS),
+            },
+            promotionRepository: {
+                listApplicable: vi.fn().mockResolvedValue([]),
             },
         }),
         transactionRunner: {

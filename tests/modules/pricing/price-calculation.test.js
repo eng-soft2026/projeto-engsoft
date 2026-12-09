@@ -142,16 +142,19 @@ describe("calculateRoomQuote", () => {
                 stayDate: "2026-12-10",
                 appliedPrice: "300.00",
                 priceSource: PRICE_SOURCES.ROOM,
+                discountAmount: "0.00",
             },
             {
                 stayDate: "2026-12-11",
                 appliedPrice: "450.00",
                 priceSource: PRICE_SOURCES.PERIOD,
+                discountAmount: "0.00",
             },
             {
                 stayDate: "2026-12-12",
                 appliedPrice: "300.00",
                 priceSource: PRICE_SOURCES.ROOM,
+                discountAmount: "0.00",
             },
         ]);
         expect(quote).toMatchObject({
@@ -254,6 +257,30 @@ describe("calculateRoomQuote", () => {
 
         expect(quote.discountAmount).toBe("0.00");
         expect(quote.grossAmount).toBe("100.00");
+    });
+
+    it("passes the room and its night prices to the promotion and keeps the night discounts", () => {
+        const room = buildRoom({ roomTypePrice: "100.00" });
+        const applyPromotion = ({ room: pricedRoom, nights }) => ({
+            promotion: { id: pricedRoom.roomId },
+            discountAmount: "15.00",
+            nightDiscounts: nights.map((night, index) =>
+                night.price.times(index === 0 ? "0.10" : "0.05"),
+            ),
+        });
+
+        const quote = calculateRoomQuote(
+            room,
+            ["2026-12-10", "2026-12-11"],
+            applyPromotion,
+        );
+
+        expect(quote.promotion).toEqual({ id: ROOM_ID });
+        expect(quote.nights.map((night) => night.discountAmount)).toEqual([
+            "10.00",
+            "5.00",
+        ]);
+        expect(quote.discountAmount).toBe("15.00");
     });
 
     it("has no promotion by default", () => {

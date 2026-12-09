@@ -3,6 +3,9 @@ import { getPrisma } from "../lib/prisma.js";
 function buildRoomPricingFields(range) {
     return {
         id: true,
+        unitId: true,
+        roomTypeId: true,
+        unit: { select: { hotelId: true } },
         roomType: { select: { defaultPrice: true } },
         priceHistory: {
             where: { validUntil: null },
