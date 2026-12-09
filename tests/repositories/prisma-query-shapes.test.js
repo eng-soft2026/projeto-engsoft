@@ -27,6 +27,7 @@ import { createReviewReportRepository } from "../../src/repositories/review-repo
 import { createReviewRepository } from "../../src/repositories/review-repository.js";
 import { createPasswordResetTokenRepository } from "../../src/repositories/password-reset-token-repository.js";
 import { createHomeRepository } from "../../src/repositories/home-repository.js";
+import { createJobExecutionRepository } from "../../src/repositories/job-execution-repository.js";
 import { createNotificationRepository } from "../../src/repositories/notification-repository.js";
 import { createManagerDashboardRepository } from "../../src/repositories/manager-dashboard-repository.js";
 import { createSearchRepository } from "../../src/repositories/search-repository.js";
@@ -90,6 +91,7 @@ const availability = createAvailabilityRepository(() => prisma);
 const search = createSearchRepository(() => prisma);
 const home = createHomeRepository(() => prisma);
 const notifications = createNotificationRepository(() => prisma);
+const jobExecutions = createJobExecutionRepository(() => prisma);
 const managerDashboard = createManagerDashboardRepository(() => prisma);
 const adminDashboard = createAdminDashboardRepository(() => prisma);
 const searchMetrics = createSearchMetricsRepository(() => prisma);
@@ -922,6 +924,44 @@ const QUERIES = [
         () => payments.markCancelledIfPending(ID),
     ],
     ["payments.markFailedIfPending", () => payments.markFailedIfPending(ID)],
+    ["jobExecutions.findState", () => jobExecutions.findState(ID)],
+    [
+        "jobExecutions.createProcessing",
+        () =>
+            jobExecutions.createProcessing({
+                id: ID,
+                type: "email.send",
+                attempts: 1,
+                payload: { template: "WELCOME" },
+                correlationId: "req-shape",
+                scheduledAt: new Date("2026-12-09T12:00:00.000Z"),
+            }),
+    ],
+    ["jobExecutions.markProcessing", () => jobExecutions.markProcessing(ID, 1)],
+    [
+        "jobExecutions.markCompleted",
+        () =>
+            jobExecutions.markCompleted(
+                ID,
+                1,
+                new Date("2026-12-09T12:00:00.000Z"),
+            ),
+    ],
+    [
+        "jobExecutions.markRetryScheduled",
+        () =>
+            jobExecutions.markRetryScheduled(ID, 1, {
+                lastError: "Error: SMTP down",
+                scheduledAt: new Date("2026-12-09T12:30:00.000Z"),
+            }),
+    ],
+    [
+        "jobExecutions.markDeadLettered",
+        () =>
+            jobExecutions.markDeadLettered(ID, 1, {
+                lastError: "Error: SMTP down",
+            }),
+    ],
     ["reviewReports.hasReportBy", () => reviewReports.hasReportBy(ID, ID)],
     [
         "reviewReports.create",

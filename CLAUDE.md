@@ -23,7 +23,7 @@ npx vitest run <file>         # single file
 npm run test:coverage | test:integration | test:e2e
 npm run lint | format | format:check | build
 npm run db:up | db:down       # docker MySQL 8.4 + Redis 7 + RabbitMQ 4 (.env from .env.example)
-npm run db:seed | db:seed:demo | db:grant | db:check | smoke | audit:check
+npm run db:seed | db:seed:demo | db:grant | db:check | smoke | worker | audit:check
 npm run prisma:generate | prisma:validate | prisma:migrate:dev | prisma:migrate:deploy
 ```
 
@@ -106,6 +106,7 @@ Modular monolith, Next.js, JavaScript only (DT002). Server Components by default
 - Geocoding (`src/modules/maps/`): only the backend calls Nominatim (`nominatim-gateway.js`, injected fake in tests); `geocodingService.geocodeAddress(address)` (Redis cache, global 1 req/s slot) for internal use, `resolveAddress(user, address)` adds the per-user limit. Not found 404 `GEOCODING_NOT_FOUND`, unavailable 503 `ServiceUnavailableError`.
 - Health: `/api/health` and `/api/health/ready` (MySQL, Redis and RabbitMQ probes in `readinessProbes`).
 - Jobs (doc 24): publish only through `jobPublisher.publish(type, payload)` (`src/modules/jobs/job-publisher.js`, Zod envelope, confirm channel, topology asserted once per channel); queue names from `JOB_TYPES`; connection via `getRabbitMqChannel()` from `src/lib/rabbitmq.js` only; tests inject fake `getChannel`/`assertTopology`.
+- Worker (`src/workers/`, `npm run worker`): a new job adds `{ type, payloadSchema, handle, sensitiveFields? }` to `job-handlers.js`; `handle` must be idempotent, throws `PermanentJobError` to skip the retries and any other error to retry; only `job-processor.js` writes `JOB_EXECUTION`.
 - Design: Penpot file "Projeto Resort" (penpot MCP; plugin must be connected) is the visual reference; check its board before building or changing a screen it covers.
 - Payments (`src/modules/payments/`): Stripe only through `stripe-gateway.js` (test keys only, fake in tests); rules in `payment-rules.js`; amounts come from the reservation; no Stripe call inside a transaction; only the webhook confirms.
 - UI: `src/components/ui/` and `globals.css` tokens only (no raw colors), `lucide-react`, `sonner`. Relative imports (no `@/`). Forms: `useApiForm` + `apiFetch` + `resolveErrorMessage`; controls in `FormField` with `isInvalid`; `FormError`; `ConfirmDialog` for admin actions; `Pagination`. Client calls `/api` routes, not Server Actions.
