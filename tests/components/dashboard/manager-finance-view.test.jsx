@@ -21,16 +21,20 @@ describe("ManagerFinanceView", () => {
     it("formats the amounts returned by analytics as BRL", () => {
         render(<ManagerFinanceView dashboard={dashboard()} />);
 
-        const rows = screen.getByRole("definition list");
-        expect(
-            within(rows).getByText("Receita bruta").nextSibling,
-        ).toHaveTextContent("R$ 12.345,60");
-        expect(
-            within(rows).getByText("Comissão da plataforma").nextSibling,
-        ).toHaveTextContent("R$ 1.234,56");
-        expect(
-            within(rows).getByText("Valor líquido").nextSibling,
-        ).toHaveTextContent("R$ 11.111,04");
+        const section = screen
+            .getByRole("heading", { name: "Resumo financeiro" })
+            .closest("section");
+        const expectRow = (label, value) => {
+            const term = within(section).getByText(label, { selector: "dt" });
+            const row = term.parentElement.parentElement;
+            expect(
+                within(row).getByText(value, { selector: "dd" }),
+            ).toBeInTheDocument();
+        };
+
+        expectRow("Receita bruta", "R$ 12.345,60");
+        expectRow("Comissão da plataforma", "R$ 1.234,56");
+        expectRow("Valor líquido", "R$ 11.111,04");
     });
 
     it("uses the API values without recalculating the total", () => {
