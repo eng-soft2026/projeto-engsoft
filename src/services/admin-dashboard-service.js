@@ -39,8 +39,8 @@ export function createAdminDashboardService({
         return listOverbookingAlerts({ units, soldNights, range });
     }
 
-    async function getDashboard() {
-        const today = getCalendarDateInTimeZone(clock(), BUSINESS_TIME_ZONE);
+    async function getDashboard(now = clock()) {
+        const today = getCalendarDateInTimeZone(now, BUSINESS_TIME_ZONE);
         const windows = resolveAdminDashboardWindows(today);
         const since = zonedDateTimeToDate(
             windows.newUsers.from,

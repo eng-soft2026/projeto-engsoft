@@ -1009,6 +1009,18 @@ const QUERIES = [
         () => adminDashboard.listSoldNights(STAY),
     ],
     [
+        "adminDashboard.listAnalyticsHotels",
+        () => adminDashboard.listAnalyticsHotels(),
+    ],
+    [
+        "adminDashboard.listAnalyticsItems",
+        () => adminDashboard.listAnalyticsItems(STAY),
+    ],
+    [
+        "adminDashboard.listUnitCapacities",
+        () => adminDashboard.listUnitCapacities(STAY),
+    ],
+    [
         "adminDashboard.findUnitCapacities",
         () => adminDashboard.findUnitCapacities([ID], STAY),
     ],

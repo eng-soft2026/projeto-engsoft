@@ -51,30 +51,63 @@ export function createAdminDashboardRepository(getClient = getPrisma) {
         },
 
         findUnitCapacities(unitIds, range, client = getClient()) {
-            const overlap = buildOverlapWhere(range);
-            return client.hotelUnit.findMany({
-                where: { id: { in: unitIds } },
-                select: {
-                    id: true,
-                    name: true,
-                    hotel: { select: { id: true, name: true } },
-                    blocks: { where: overlap, select: BLOCK_PERIOD_FIELDS },
-                    rooms: {
-                        where: {
-                            isActive: true,
-                            status: ROOM_STATUSES.AVAILABLE,
-                            roomType: { isActive: true },
-                        },
-                        select: {
-                            id: true,
-                            blocks: {
-                                where: overlap,
-                                select: BLOCK_PERIOD_FIELDS,
-                            },
-                        },
+            return findUnitCapacities(client, { id: { in: unitIds } }, range);
+        },
+
+        listUnitCapacities(range, client = getClient()) {
+            return findUnitCapacities(client, {}, range);
+        },
+
+        listAnalyticsHotels(client = getClient()) {
+            return client.hotel.findMany({
+                select: { id: true, name: true },
+                orderBy: [{ name: "asc" }, { id: "asc" }],
+            });
+        },
+
+        listAnalyticsItems(range, client = getClient()) {
+            return client.reservationRoom.findMany({
+                where: {
+                    reservation: {
+                        checkIn: { gte: range.checkIn, lt: range.checkOut },
                     },
                 },
+                select: {
+                    reservationId: true,
+                    status: true,
+                    grossAmount: true,
+                    platformCommission: true,
+                    serviceFee: true,
+                    room: { select: { unit: { select: { hotelId: true } } } },
+                },
             });
+        },
+    });
+}
+
+function findUnitCapacities(client, where, range) {
+    const overlap = buildOverlapWhere(range);
+    return client.hotelUnit.findMany({
+        where,
+        select: {
+            id: true,
+            name: true,
+            hotel: { select: { id: true, name: true } },
+            blocks: { where: overlap, select: BLOCK_PERIOD_FIELDS },
+            rooms: {
+                where: {
+                    isActive: true,
+                    status: ROOM_STATUSES.AVAILABLE,
+                    roomType: { isActive: true },
+                },
+                select: {
+                    id: true,
+                    blocks: {
+                        where: overlap,
+                        select: BLOCK_PERIOD_FIELDS,
+                    },
+                },
+            },
         },
     });
 }

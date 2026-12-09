@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as adminAuditLogs from "../../../src/app/api/admin/audit-logs/route.js";
+import * as adminAnalytics from "../../../src/app/api/admin/analytics/route.js";
 import * as adminDashboard from "../../../src/app/api/admin/dashboard/route.js";
 import * as adminHotelActionsApprove from "../../../src/app/api/admin/hotels/[id]/approve/route.js";
 import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/block/route.js";
@@ -174,6 +175,7 @@ vi.mock("../../../src/services/user-service.js", () => ({
 }));
 
 const ROUTE_HANDLERS = new Map([
+    ["/api/admin/analytics", adminAnalytics],
     ["/api/admin/dashboard", adminDashboard],
     ["/api/admin/hotels", adminHotels],
     ["/api/admin/hotels/:id/approve", adminHotelActionsApprove],
@@ -319,7 +321,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(105);
+        expect(PROTECTED_ROUTES).toHaveLength(106);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
