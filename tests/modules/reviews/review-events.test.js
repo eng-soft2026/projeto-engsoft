@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
     buildReviewRepliedEvent,
     createReviewEventPublisher,
+    noopReviewEventPublisher,
 } from "../../../src/modules/reviews/review-events.js";
 
 const REVIEW_ID = "11111111-1111-4111-8111-111111111111";
@@ -52,5 +53,19 @@ describe("createReviewEventPublisher (doc 13)", () => {
             publisher.publish(buildEvent({ replyId: "reply-1" })),
         ).rejects.toThrow();
         expect(jobPublisher.publish).not.toHaveBeenCalled();
+    });
+});
+
+describe("review event defaults", () => {
+    it("stamps occurredAt with the current time when omitted", () => {
+        const event = buildEvent({ occurredAt: undefined });
+
+        expect(event.occurredAt).toBeInstanceOf(Date);
+    });
+
+    it("lets the noop publisher accept any event without effects", async () => {
+        await expect(
+            noopReviewEventPublisher.publish({ type: "ANY" }),
+        ).resolves.toBeUndefined();
     });
 });

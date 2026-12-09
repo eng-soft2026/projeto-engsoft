@@ -90,3 +90,12 @@ describe("admin payment filters", () => {
         );
     });
 });
+
+describe("unknown payment and refund statuses", () => {
+    it("falls back to the raw status and a neutral tone", () => {
+        expect(getPaymentStatusLabel("UNKNOWN")).toBe("UNKNOWN");
+        expect(getPaymentStatusTone("UNKNOWN")).toBe("neutral");
+        expect(getRefundStatusLabel("UNKNOWN")).toBe("UNKNOWN");
+        expect(getRefundStatusTone("UNKNOWN")).toBe("neutral");
+    });
+});

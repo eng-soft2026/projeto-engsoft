@@ -206,3 +206,24 @@ describe("jobEnvelopeSchema", () => {
         ).toBe(false);
     });
 });
+
+describe("createJobPublisher defaults", () => {
+    it("generates a UUID job id and stamps the current time", async () => {
+        const channel = createFakeChannel();
+        const publisher = createJobPublisher({
+            getChannel: vi.fn(async () => channel),
+            assertTopology: vi.fn(async () => {}),
+            getCorrelationId: () => REQUEST_ID,
+        });
+        const before = Date.now();
+
+        const envelope = await publisher.publish("email.send", {
+            template: "WELCOME",
+        });
+
+        expect(envelope.jobId).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+        );
+        expect(Date.parse(envelope.createdAt)).toBeGreaterThanOrEqual(before);
+    });
+});

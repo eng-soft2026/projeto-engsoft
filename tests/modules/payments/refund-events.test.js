@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
     buildRefundUpdatedEvent,
     createRefundEventPublisher,
+    noopRefundEventPublisher,
     refundEventPayloadSchema,
 } from "../../../src/modules/payments/refund-events.js";
 import { createDeterministicUuid } from "../../../src/utils/deterministic-uuid.js";
@@ -77,5 +78,22 @@ describe("refund events", () => {
                 occurredAt: "2026-12-09T12:00:00.000Z",
             }).success,
         ).toBe(false);
+    });
+});
+
+describe("refund event defaults", () => {
+    it("stamps occurredAt with the current time when omitted", () => {
+        const event = buildRefundUpdatedEvent({
+            refund: REFUND,
+            status: "COMPLETED",
+        });
+
+        expect(event.occurredAt).toBeInstanceOf(Date);
+    });
+
+    it("lets the noop publisher accept any event without effects", async () => {
+        await expect(
+            noopRefundEventPublisher.publish({ type: "ANY" }),
+        ).resolves.toBeUndefined();
     });
 });

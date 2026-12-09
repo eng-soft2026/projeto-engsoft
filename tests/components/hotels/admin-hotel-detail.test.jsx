@@ -211,3 +211,51 @@ describe("AdminAmenitiesSection", () => {
         ).toBeInTheDocument();
     });
 });
+
+describe("admin hotel detail fallbacks", () => {
+    it("treats a hotel without the managers list as having none", () => {
+        render(<AdminHotelSummary hotel={{ ...HOTEL, managers: undefined }} />);
+
+        expect(screen.getByText("Nenhum")).toBeInTheDocument();
+    });
+
+    it("shows a room with its own price that is inactive and not accessible", () => {
+        const room = {
+            ...UNIT.rooms[0],
+            price: "300.00",
+            effectivePrice: "300.00",
+            isAccessible: false,
+            isActive: false,
+        };
+
+        render(<AdminUnitsSection units={[{ ...UNIT, rooms: [room] }]} />);
+
+        const rooms = screen.getByRole("list", {
+            name: "Quartos de Unidade Centro",
+        });
+        expect(rooms).toHaveTextContent("preço próprio");
+        expect(rooms).not.toHaveTextContent("Acessível");
+        expect(within(rooms).getByText("Inativo")).toBeInTheDocument();
+    });
+
+    it("shows the room type description when there is one", () => {
+        render(
+            <AdminRoomTypesSection
+                roomTypes={[
+                    {
+                        id: "type-1",
+                        name: "Standard",
+                        description: "Vista para o jardim.",
+                        maxGuests: 2,
+                        areaM2: "20.50",
+                        defaultPrice: "250.00",
+                        isActive: true,
+                        beds: [{ bedType: "DOUBLE", quantity: 1 }],
+                    },
+                ]}
+            />,
+        );
+
+        expect(screen.getByText("Vista para o jardim.")).toBeInTheDocument();
+    });
+});

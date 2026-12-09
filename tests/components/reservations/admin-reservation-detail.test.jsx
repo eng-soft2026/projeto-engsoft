@@ -173,6 +173,14 @@ describe("AdminReservationDetail", () => {
         ).toBeInTheDocument();
     });
 
+    it("falls back when the hotel and unit are missing", () => {
+        renderDetail({
+            reservation: buildReservation({ hotel: null, unit: null }),
+        });
+
+        expect(screen.getByText(/^Hotel indisponível/)).toBeInTheDocument();
+    });
+
     it("says when there is no payment", () => {
         renderDetail({ payments: [] });
 

@@ -137,6 +137,19 @@ describe("buildSearchFormValues", () => {
             rooms: 1,
         });
     });
+
+    it("leaves the text and dates empty when the search has none", () => {
+        expect(
+            buildSearchFormValues({ adults: 1, children: 0, rooms: 1 }),
+        ).toEqual({
+            destination: "",
+            checkIn: "",
+            checkOut: "",
+            adults: 1,
+            children: 0,
+            rooms: 1,
+        });
+    });
 });
 
 describe("formatResultCount", () => {

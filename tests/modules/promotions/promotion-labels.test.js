@@ -68,3 +68,12 @@ describe("promotion labels", () => {
         );
     });
 });
+
+describe("getPromotionStatusBadge fallback", () => {
+    it("shows an unknown status as inactive", () => {
+        expect(getPromotionStatusBadge("UNKNOWN")).toEqual({
+            label: "Inativa",
+            tone: "neutral",
+        });
+    });
+});

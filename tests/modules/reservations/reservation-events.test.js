@@ -6,6 +6,7 @@ import {
     buildReservationCreatedEvent,
     buildReservationRoomCancelledEvent,
     createReservationEventPublisher,
+    noopReservationEventPublisher,
 } from "../../../src/modules/reservations/reservation-events.js";
 
 const RESERVATION_ID = "11111111-1111-4111-8111-111111111111";
@@ -159,5 +160,54 @@ describe("createReservationEventPublisher (doc 13)", () => {
             ),
         ).rejects.toThrow();
         expect(jobPublisher.publish).not.toHaveBeenCalled();
+    });
+});
+
+describe("reservation event defaults", () => {
+    it("stamps occurredAt with the current time when omitted", () => {
+        const before = Date.now();
+        const events = [
+            buildReservationCreatedEvent({
+                reservationId: RESERVATION_ID,
+                userId: CUSTOMER_ID,
+                code: "AB12CD34",
+            }),
+            buildReservationRoomCancelledEvent({
+                reservationId: RESERVATION_ID,
+                reservationRoomId: ROOM_ITEM_ID,
+                userId: CUSTOMER_ID,
+                cancelledByUserId: MANAGER_ID,
+                cancelledByRole: "MANAGER",
+                reservationStatus: "CANCELLED",
+            }),
+            buildReservationChangedEvent({
+                reservationId: RESERVATION_ID,
+                userId: CUSTOMER_ID,
+                changeType: "GUESTS",
+                reservationStatus: "CONFIRMED",
+            }),
+            buildRefundRequestedEvent({
+                reservationId: RESERVATION_ID,
+                reservationRoomId: ROOM_ITEM_ID,
+                userId: CUSTOMER_ID,
+                amount: "100.00",
+            }),
+            buildOverbookingLimitReachedEvent({
+                unitId: UNIT_ID,
+                reservationId: RESERVATION_ID,
+                nights: [new Date("2026-12-10T00:00:00.000Z")],
+            }),
+        ];
+
+        for (const event of events) {
+            expect(event.occurredAt).toBeInstanceOf(Date);
+            expect(event.occurredAt.getTime()).toBeGreaterThanOrEqual(before);
+        }
+    });
+
+    it("lets the noop publisher accept any event without effects", async () => {
+        await expect(
+            noopReservationEventPublisher.publish({ type: "ANY" }),
+        ).resolves.toBeUndefined();
     });
 });
