@@ -31,4 +31,13 @@ describe("readAdminAnalyticsQuery", () => {
             filters: { from: "2026-12-01", to: "2027-01-01" },
         });
     });
+
+    it("ignores non-text date query values", () => {
+        expect(
+            readAdminAnalyticsQuery({
+                from: ["2026-12-01"],
+                to: ["2027-01-01"],
+            }),
+        ).toEqual({ filters: { from: undefined, to: undefined } });
+    });
 });

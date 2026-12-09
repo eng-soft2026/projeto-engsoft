@@ -81,4 +81,12 @@ describe("buildAdminAnalyticsCharts", () => {
             charts: [],
         });
     });
+
+    it("keeps the global scope when there are no hotel rows", () => {
+        const result = buildAdminAnalyticsCharts({ global: scope() });
+
+        expect(result.hasData).toBe(true);
+        expect(result.charts[0].plotRows).toHaveLength(1);
+        expect(result.charts[0].plotRows[0].scope).toBe("Todos os hotéis");
+    });
 });

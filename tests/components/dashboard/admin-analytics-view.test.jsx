@@ -75,4 +75,19 @@ describe("AdminAnalyticsView", () => {
             }),
         ).toBeInTheDocument();
     });
+
+    it("shows the empty state without a global summary", () => {
+        render(
+            <AdminAnalyticsView
+                analytics={{
+                    period: { from: "2026-12-01", to: "2027-01-01" },
+                }}
+            />,
+        );
+
+        expect(
+            screen.getByText("Nenhum dado analítico no período"),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId("bar-chart")).not.toBeInTheDocument();
+    });
 });
