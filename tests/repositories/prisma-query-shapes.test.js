@@ -1000,6 +1000,25 @@ const QUERIES = [
                 { paymentId: ID, reservationRoomId: ID, amount: "1100.00" },
             ]),
     ],
+    ["refunds.findForProcessing", () => refunds.findForProcessing(ID)],
+    ["refunds.markProcessingIfOpen", () => refunds.markProcessingIfOpen(ID)],
+    [
+        "refunds.markCompletedIfOpen",
+        () => refunds.markCompletedIfOpen(ID, "re_test"),
+    ],
+    ["refunds.markFailedIfOpen", () => refunds.markFailedIfOpen(ID)],
+    [
+        "refunds.listRequestedIds",
+        () =>
+            refunds.listRequestedIds({
+                createdBefore: STAY.checkIn,
+                take: 100,
+            }),
+    ],
+    [
+        "payments.listPaidWithRoomRefunds",
+        () => payments.listPaidWithRoomRefunds(ID, [ID]),
+    ],
     [
         "stripeWebhookEvents.createProcessed",
         () =>

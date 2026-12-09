@@ -63,6 +63,7 @@ import { availabilityService as defaultAvailabilityService } from "./availabilit
 import { overbookingService as defaultOverbookingService } from "./overbooking-service.js";
 import { pricingService as defaultPricingService } from "./pricing-service.js";
 import { reservationHoldService as defaultReservationHoldService } from "./reservation-hold-service.js";
+import { noopRefundService, refundService } from "./refund-service.js";
 import {
     calendarDateToDate,
     dateToCalendarDate,
@@ -281,6 +282,14 @@ function resolveRefundAmount(room, isRefundable) {
     return toDecimalString(room.totalPrice);
 }
 
+function toRefundRequest(room, amount) {
+    return {
+        reservationRoomId: room.id,
+        createdAt: room.createdAt,
+        amount,
+    };
+}
+
 function toGuestData(guest) {
     return {
         fullName: guest.fullName,
@@ -344,6 +353,7 @@ export function createReservationService({
     transactionRunner = defaultTransactionRunner,
     auditLogger = defaultAuditLogger,
     reservationEvents = noopReservationEventPublisher,
+    refunds = noopRefundService,
     availabilityCache = defaultAvailabilityCache,
     generateCode = generateReservationCode,
     clock = () => new Date(),
@@ -693,12 +703,21 @@ export function createReservationService({
                 status,
                 client,
             );
+            const refundAmount = resolveRefundAmount(room, isRefundable);
+            const refundIds = refundAmount
+                ? await refunds.requestRoomRefunds(
+                      reservation.id,
+                      [toRefundRequest(room, refundAmount)],
+                      client,
+                  )
+                : [];
             return {
                 reservation,
                 cancellation: {
                     reservationRoomId: room.id,
                     reservationStatus: status,
-                    refundAmount: resolveRefundAmount(room, isRefundable),
+                    refundAmount,
+                    refundIds,
                 },
             };
         });
@@ -748,6 +767,7 @@ export function createReservationService({
             await availabilityCache.invalidateUnits([
                 findReservationUnit(reservation).id,
             ]);
+            await refunds.dispatchRefunds(cancellation.refundIds);
             await publishCancellationEvents(
                 user,
                 reservation,
@@ -838,10 +858,10 @@ export function createReservationService({
         }
     }
 
-    function listRefunds(activeRooms) {
+    function listRefundableRooms(activeRooms) {
         return activeRooms
             .map((room) => ({
-                reservationRoomId: room.id,
+                room,
                 amount: resolveRefundAmount(room, true),
             }))
             .filter(({ amount }) => amount !== null);
@@ -917,9 +937,21 @@ export function createReservationService({
             },
             client,
         );
+        const refundableRooms = listRefundableRooms(activeRooms);
+        const refundIds = await refunds.requestRoomRefunds(
+            reservation.id,
+            refundableRooms.map(({ room, amount }) =>
+                toRefundRequest(room, amount),
+            ),
+            client,
+        );
         return {
             reservationStatus: RESERVATION_STATUSES.PENDING_PAYMENT,
-            refunds: listRefunds(activeRooms),
+            refunds: refundableRooms.map(({ room, amount }) => ({
+                reservationRoomId: room.id,
+                amount,
+            })),
+            refundIds,
             unitId: rooms[0].unit.id,
             limitReachedNights,
         };
@@ -1070,6 +1102,7 @@ export function createReservationService({
                 findReservationUnit(reservation).id,
             ]);
         }
+        await refunds.dispatchRefunds(change.refundIds);
         await publishChangeEvents(reservation, changeType, change);
         const detail =
             await reservationRepository.findByIdWithHotel(reservationId);
@@ -1164,4 +1197,5 @@ export function createReservationService({
 
 export const reservationService = createReservationService({
     reservationEvents: reservationEventPublisher,
+    refunds: refundService,
 });

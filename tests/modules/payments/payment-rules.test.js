@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    assignRoomRefunds,
     assertInstallmentsAllowed,
     assertReservationPayable,
     calculatePlatformFees,
@@ -179,5 +180,66 @@ describe("isSamePaymentRequest", () => {
         expect(
             isSamePaymentRequest(payment, { ...payment, amount: "2200.01" }),
         ).toBe(false);
+    });
+});
+
+describe("assignRoomRefunds (RN065)", () => {
+    const ROOM = Object.freeze({
+        reservationRoomId: "room-1",
+        createdAt: new Date("2026-12-01T10:00:00.000Z"),
+        amount: "1100.00",
+    });
+
+    function buildPayment(id, createdAt, refundedRoomIds = []) {
+        return {
+            id,
+            createdAt: new Date(createdAt),
+            refunds: refundedRoomIds.map((reservationRoomId) => ({
+                reservationRoomId,
+            })),
+        };
+    }
+
+    it("refunds the room total on the first paid payment made after it", () => {
+        const payments = [
+            buildPayment("older", "2026-11-30T10:00:00.000Z"),
+            buildPayment("paid", "2026-12-01T10:05:00.000Z"),
+            buildPayment("later", "2026-12-02T10:05:00.000Z"),
+        ];
+
+        expect(assignRoomRefunds(payments, [ROOM])).toEqual([
+            {
+                paymentId: "paid",
+                reservationRoomId: "room-1",
+                amount: "1100.00",
+            },
+        ]);
+    });
+
+    it("skips a payment that already refunds the room", () => {
+        const payments = [
+            buildPayment("late", "2026-12-01T10:05:00.000Z", ["room-1"]),
+            buildPayment("paid", "2026-12-01T10:06:00.000Z"),
+        ];
+
+        expect(assignRoomRefunds(payments, [ROOM])).toEqual([
+            {
+                paymentId: "paid",
+                reservationRoomId: "room-1",
+                amount: "1100.00",
+            },
+        ]);
+    });
+
+    it("leaves out a room without a paid payment or with a zero amount", () => {
+        const payments = [buildPayment("older", "2026-11-30T10:00:00.000Z")];
+
+        expect(assignRoomRefunds(payments, [ROOM])).toEqual([]);
+        expect(
+            assignRoomRefunds(
+                [buildPayment("paid", "2026-12-01T10:05:00.000Z")],
+                [{ ...ROOM, amount: "0.00" }],
+            ),
+        ).toEqual([]);
     });
 });

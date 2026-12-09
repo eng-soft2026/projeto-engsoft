@@ -115,6 +115,7 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
             id: true,
             status: true,
             totalPrice: true,
+            createdAt: true,
             room: {
                 select: {
                     unit: {
@@ -255,6 +256,7 @@ const RESERVATION_CHANGE_FIELDS = Object.freeze({
             roomNumberSnapshot: true,
             status: true,
             totalPrice: true,
+            createdAt: true,
             room: {
                 select: {
                     roomType: { select: { maxGuests: true } },

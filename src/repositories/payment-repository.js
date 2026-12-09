@@ -50,6 +50,27 @@ export function createPaymentRepository(getClient = getPrisma) {
             });
         },
 
+        listPaidWithRoomRefunds(
+            reservationId,
+            reservationRoomIds,
+            client = getClient(),
+        ) {
+            return client.payment.findMany({
+                where: { reservationId, status: PAYMENT_STATUSES.PAID },
+                select: {
+                    id: true,
+                    createdAt: true,
+                    refunds: {
+                        where: {
+                            reservationRoomId: { in: reservationRoomIds },
+                        },
+                        select: { reservationRoomId: true },
+                    },
+                },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            });
+        },
+
         async findByIntentId(intentId, client = getClient()) {
             const found = await client.payment.findUnique({
                 where: { stripePaymentIntentId: intentId },

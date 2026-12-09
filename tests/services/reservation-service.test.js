@@ -986,11 +986,23 @@ function hoursBeforeCheckIn(hours, minutes = 0) {
     return new Date(new Date(CHECK_IN_INSTANT).getTime() - offset);
 }
 
+const ROOM_ITEM_CREATED_AT = new Date("2026-12-01T10:00:00.000Z");
+
+function createRefundRequester() {
+    return {
+        requestRoomRefunds: vi.fn(async (_reservationId, rooms) =>
+            rooms.map(({ reservationRoomId }) => `refund-${reservationRoomId}`),
+        ),
+        dispatchRefunds: vi.fn(async () => {}),
+    };
+}
+
 function buildCancellableRoom(id, status = "CONFIRMED") {
     return {
         id,
         status,
         totalPrice: new Decimal("440.00"),
+        createdAt: ROOM_ITEM_CREATED_AT,
         room: {
             unit: {
                 id: UNIT_ID,
@@ -1033,10 +1045,12 @@ function createCancellationService({
     };
     const reservationEvents = { publish: vi.fn() };
     const availabilityCache = createAvailabilityCache();
+    const refunds = createRefundRequester();
     const service = createReservationService({
         reservationRepository,
         transactionRunner,
         reservationEvents,
+        refunds,
         availabilityCache,
         clock: clock.now,
         logger: { error: vi.fn() },
@@ -1045,6 +1059,7 @@ function createCancellationService({
         service,
         reservationRepository,
         reservationEvents,
+        refunds,
         availabilityCache,
         clock,
     };
@@ -1150,6 +1165,46 @@ describe("ReservationService.cancelReservationRoom", () => {
                 amount: "440.00",
             }),
         );
+    });
+
+    it("creates the refund inside the transaction and queues it after the commit (RF092)", async () => {
+        const { service, refunds } = createCancellationService();
+
+        await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(refunds.requestRoomRefunds).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            [
+                {
+                    reservationRoomId: ROOM_ITEM_A,
+                    createdAt: ROOM_ITEM_CREATED_AT,
+                    amount: "440.00",
+                },
+            ],
+            { transaction: true },
+        );
+        expect(refunds.dispatchRefunds).toHaveBeenCalledWith([
+            `refund-${ROOM_ITEM_A}`,
+        ]);
+    });
+
+    it("creates no refund when the customer cancels less than 24 hours before check-in", async () => {
+        const { service, refunds } = createCancellationService({
+            now: hoursBeforeCheckIn(23),
+        });
+
+        await service.cancelReservationRoom(
+            CUSTOMER,
+            RESERVATION_ID,
+            cancelInput(),
+        );
+
+        expect(refunds.requestRoomRefunds).not.toHaveBeenCalled();
+        expect(refunds.dispatchRefunds).toHaveBeenCalledWith([]);
     });
 
     it.each([
@@ -1345,6 +1400,7 @@ function buildChangeRoom(id, roomId, number, status = "CONFIRMED") {
         roomNumberSnapshot: number,
         status,
         totalPrice: new Decimal("440.00"),
+        createdAt: ROOM_ITEM_CREATED_AT,
         room: {
             roomType: { maxGuests: 2 },
             unit: { id: UNIT_ID, checkInTime: UNIT.checkInTime },
@@ -1399,6 +1455,7 @@ function createChangeService({
     const availabilityService = { assertRoomsAvailable: vi.fn() };
     const reservationEvents = { publish: vi.fn() };
     const availabilityCache = createAvailabilityCache();
+    const refunds = createRefundRequester();
     const service = createReservationService({
         reservationRepository,
         availabilityService,
@@ -1414,6 +1471,7 @@ function createChangeService({
         },
         auditLogger,
         reservationEvents,
+        refunds,
         clock: clock.now,
         logger: { error: vi.fn() },
     });
@@ -1423,6 +1481,7 @@ function createChangeService({
         availabilityService,
         overbookingService,
         reservationEvents,
+        refunds,
         availabilityCache,
         auditLogger,
     };
@@ -1559,6 +1618,30 @@ describe("ReservationService.changeReservation", () => {
             RESERVATION_EVENT_TYPES.CHANGED,
             RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
             RESERVATION_EVENT_TYPES.REFUND_REQUESTED,
+        ]);
+    });
+
+    it("creates one refund per paid room in the change transaction (RN043, RF092)", async () => {
+        const { service, refunds } = createChangeService();
+
+        await service.changeReservation(
+            CUSTOMER,
+            RESERVATION_ID,
+            buildStayChangeInput(),
+        );
+
+        expect(refunds.requestRoomRefunds).toHaveBeenCalledWith(
+            RESERVATION_ID,
+            [ROOM_ITEM_A, ROOM_ITEM_B].map((reservationRoomId) => ({
+                reservationRoomId,
+                createdAt: ROOM_ITEM_CREATED_AT,
+                amount: "440.00",
+            })),
+            { transaction: true },
+        );
+        expect(refunds.dispatchRefunds).toHaveBeenCalledWith([
+            `refund-${ROOM_ITEM_A}`,
+            `refund-${ROOM_ITEM_B}`,
         ]);
     });
 

@@ -130,6 +130,19 @@ describe("createNotificationDispatchHandler", () => {
                 occurredAt: OCCURRED_AT,
             },
         ],
+        [
+            "REFUND_UPDATED",
+            {
+                type: "REFUND_UPDATED",
+                refundId: REVIEW_ID,
+                reservationId: RESERVATION_ID,
+                reservationRoomId: REPLY_ID,
+                userId: CUSTOMER_ID,
+                amount: "440.00",
+                status: "COMPLETED",
+                occurredAt: OCCURRED_AT,
+            },
+        ],
     ])("accepts the %s payload", (_, payload) => {
         const { handler } = buildHandler();
 

@@ -4,6 +4,7 @@ import { createAnalyticsAggregationHandler } from "./handlers/analytics-aggregat
 import { createNotificationDispatchHandler } from "./handlers/notification-dispatch-handler.js";
 import { createCheckInReminderHandler } from "./handlers/checkin-reminder-handler.js";
 import { createMediaCleanupHandler } from "./handlers/media-cleanup-handler.js";
+import { createRefundHandler } from "./handlers/refund-handler.js";
 
 export const jobHandlers = Object.freeze([
     createReservationExpirationHandler(),
@@ -12,4 +13,5 @@ export const jobHandlers = Object.freeze([
     createNotificationDispatchHandler(),
     createCheckInReminderHandler(),
     createMediaCleanupHandler(),
+    createRefundHandler(),
 ]);

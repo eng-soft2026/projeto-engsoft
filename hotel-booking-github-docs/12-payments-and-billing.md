@@ -165,6 +165,13 @@ Reserva com múltiplos quartos deve permitir reembolso apenas do `ReservationRoo
 
 O valor reembolsável de um quarto é o `total_price` do `ReservationRoom` (valor bruto do item + taxa de serviço do item), já calculado por item e gravado como snapshot.
 
+## Processamento do reembolso
+
+- O `REFUND` (`REQUESTED`, valor = `total_price` do item) é gravado na mesma transação do cancelamento ou da alteração, no primeiro `PAYMENT` `PAID` da reserva criado depois do item e sem reembolso desse item; item sem pagamento pago não gera linha. O webhook grava os seus pela regra acima.
+- Depois do commit cada reembolso vira um job `refund.process` (doc 24) com `jobId` = id do reembolso. O worker marca `PROCESSING` e chama o Stripe (`refunds.create` com `payment_intent`, valor em centavos, `metadata.refundId` e chave de idempotência do reembolso; antes procura em `refunds.list` um reembolso com o mesmo `refundId`, então nunca devolve 2×).
+- Stripe `succeeded`: `COMPLETED` com `stripe_refund_id`. Recusa (`StripeInvalidRequestError`/`StripeCardError`) ou reembolso `failed`/`canceled`: `FAILED` sem nova tentativa. Stripe fora do ar ou reembolso ainda `pending`: nova tentativa (doc 24); na 3ª falha, `FAILED`. Reembolso `COMPLETED` não é reprocessado; `FAILED` reenfileirado pelo admin (DLQ) é tentado de novo.
+- `COMPLETED` e `FAILED` notificam o cliente (`REFUND_UPDATED`, doc 13); `FAILED` também alerta os administradores.
+
 ## Webhooks
 
 - validar assinatura;

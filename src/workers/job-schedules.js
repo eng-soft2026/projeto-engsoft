@@ -3,9 +3,11 @@ import { reservationExpirationService } from "../services/reservation-expiration
 import { analyticsAggregationService } from "../services/analytics-aggregation-service.js";
 import { checkInReminderService } from "../services/checkin-reminder-service.js";
 import { mediaCleanupService } from "../services/media-cleanup-service.js";
+import { refundService } from "../services/refund-service.js";
 
 const MS_PER_MINUTE = 60 * 1000;
 const CHECKIN_REMINDER_INTERVAL_MINUTES = 15;
+const REFUND_DISPATCH_INTERVAL_MINUTES = 5;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export const jobSchedules = Object.freeze([
@@ -30,5 +32,10 @@ export const jobSchedules = Object.freeze([
         type: JOB_TYPES.MEDIA_CLEANUP,
         intervalMs: MS_PER_DAY,
         shouldPublish: async () => mediaCleanupService.isEnabled(),
+    }),
+    Object.freeze({
+        type: JOB_TYPES.REFUND_PROCESS,
+        intervalMs: REFUND_DISPATCH_INTERVAL_MINUTES * MS_PER_MINUTE,
+        shouldPublish: () => refundService.hasStaleRequestedRefunds(),
     }),
 ]);

@@ -4,7 +4,9 @@ import { HOTEL_EVENT_TYPES } from "../modules/hotels/hotel-events.js";
 import { PermanentJobError } from "../modules/jobs/permanent-job-error.js";
 import { emailQueue as defaultEmailQueue } from "../modules/notifications/email-queue.js";
 import { NOTIFICATION_AUDIENCES } from "../modules/notifications/notification-audiences.js";
+import { REFUND_EVENT_TYPES } from "../modules/payments/refund-events.js";
 import {
+    buildRefundUpdatedNotifications,
     buildReservationNotifications,
     buildReviewRepliedNotifications,
     hasReservationNotifications,
@@ -275,6 +277,30 @@ export function createNotificationDispatchService({
         );
     }
 
+    async function dispatchRefundEvent(event, { jobId }) {
+        if (event.type !== REFUND_EVENT_TYPES.UPDATED) {
+            throw new PermanentJobError(`Unknown refund event ${event.type}`);
+        }
+        const reservation = await reservationRepository.findByIdWithHotel(
+            event.reservationId,
+        );
+        if (!reservation) {
+            throw new PermanentJobError("Reservation not found");
+        }
+        return deliver(
+            buildRefundUpdatedNotifications({ event, reservation }),
+            { customerId: reservation.userId },
+            {
+                jobId,
+                type: event.type,
+                metadata: {
+                    ...buildEventMetadata(event),
+                    reservationCode: reservation.code,
+                },
+            },
+        );
+    }
+
     function isEventOf(eventTypes, type) {
         return Object.values(eventTypes).includes(type);
     }
@@ -289,12 +315,16 @@ export function createNotificationDispatchService({
         if (isEventOf(REVIEW_EVENT_TYPES, event.type)) {
             return dispatchReviewEvent(event, options);
         }
+        if (isEventOf(REFUND_EVENT_TYPES, event.type)) {
+            return dispatchRefundEvent(event, options);
+        }
         throw new PermanentJobError(`Unknown event ${event.type}`);
     }
 
     return Object.freeze({
         dispatchEvent,
         dispatchHotelEvent,
+        dispatchRefundEvent,
         dispatchReservationEvent,
         dispatchReviewEvent,
     });

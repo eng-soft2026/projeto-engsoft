@@ -9,9 +9,13 @@ import { toDecimalString } from "../../utils/money.js";
 import { RESERVATION_CHANGE_TYPES } from "../reservations/change-rules.js";
 import { RESERVATION_EVENT_TYPES } from "../reservations/reservation-events.js";
 import { NOTIFICATION_AUDIENCES } from "./notification-audiences.js";
-import { buildReservationDetails } from "./templates/email-fields.js";
+import { REFUND_STATUSES } from "../../constants/payment.js";
+import {
+    buildReservationDetails,
+    formatAmount,
+} from "./templates/email-fields.js";
 
-const ADMIN_OVERBOOKING_PATH = "/admin";
+const ADMIN_HOME_PATH = "/admin";
 
 const CANCELLED_BY_FOR_CUSTOMER = Object.freeze({
     [USER_ROLES.CUSTOMER]: "por você",
@@ -191,7 +195,7 @@ function buildOverbookingNotifications({ summary, event, unit }) {
             message,
             email: {
                 template: EMAIL_TEMPLATES.ADMIN_ALERT,
-                data: { title, message, details, path: ADMIN_OVERBOOKING_PATH },
+                data: { title, message, details, path: ADMIN_HOME_PATH },
             },
         },
     ];
@@ -234,5 +238,65 @@ export function buildReviewRepliedNotifications(reply) {
                 },
             },
         },
+    ];
+}
+
+const REFUND_TEXTS = Object.freeze({
+    [REFUND_STATUSES.COMPLETED]: {
+        title: "Reembolso concluído",
+        describe: (code, amount) =>
+            `O reembolso de ${amount} da reserva ${code} foi concluído.`,
+    },
+    [REFUND_STATUSES.FAILED]: {
+        title: "Reembolso não concluído",
+        describe: (code, amount) =>
+            `Não foi possível concluir o reembolso de ${amount} da reserva ${code}.`,
+    },
+});
+
+function buildRefundFailedAdminAlert(event, reservation, title, message) {
+    return {
+        audience: NOTIFICATION_AUDIENCES.ADMINS,
+        title,
+        message,
+        email: {
+            template: EMAIL_TEMPLATES.ADMIN_ALERT,
+            data: {
+                title,
+                message,
+                details: [
+                    { label: "Reserva", value: reservation.code },
+                    { label: "Valor", value: formatAmount(event.amount) },
+                    { label: "Reembolso", value: event.refundId },
+                ],
+                path: ADMIN_HOME_PATH,
+            },
+        },
+    };
+}
+
+export function buildRefundUpdatedNotifications({ event, reservation }) {
+    const { title, describe } = REFUND_TEXTS[event.status];
+    const message = describe(reservation.code, formatAmount(event.amount));
+    const customer = {
+        audience: NOTIFICATION_AUDIENCES.CUSTOMER,
+        title,
+        message,
+        email: {
+            template: EMAIL_TEMPLATES.REFUND_UPDATED,
+            data: {
+                reservationId: reservation.id,
+                reservationCode: reservation.code,
+                amount: event.amount,
+                status: event.status,
+            },
+        },
+    };
+    if (event.status !== REFUND_STATUSES.FAILED) {
+        return [customer];
+    }
+    return [
+        customer,
+        buildRefundFailedAdminAlert(event, reservation, title, message),
     ];
 }

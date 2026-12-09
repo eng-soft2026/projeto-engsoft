@@ -95,7 +95,7 @@ REVIEW_REPLIED              hotel respondeu à avaliação     -> autor da avali
 - `MANAGER_ALERT`: título, mensagem, detalhes e link sob `/manager` (para a reserva, `/manager/reservations/:id`).
 - O cancelamento diz quem cancelou (cliente, hotel ou administração, RN040) e leva o motivo informado.
 - Reserva criada sem `hold_expires_at` notifica o cliente só in-app (o e-mail precisa do prazo).
-- `REFUND_REQUESTED` não vai para a fila (BE-93 trata reembolsos); eventos de pagamento ainda não têm publisher.
+- `REFUND_REQUESTED` não vai para a fila: o reembolso vira `REFUND` e job `refund.process` (doc 12). O worker publica `REFUND_UPDATED` quando o reembolso fica `COMPLETED` ou `FAILED` -> cliente (`REFUND_UPDATED`); `FAILED` também -> administradores (`ADMIN_ALERT`, link /admin). O `jobId` deriva do reembolso e do status. Eventos de pagamento ainda não têm publisher.
 
 
 ## Implementação de e-mail

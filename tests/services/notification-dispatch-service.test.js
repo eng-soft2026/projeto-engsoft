@@ -693,3 +693,81 @@ describe("createNotificationDispatchService reservation and review events (BE-87
         expect(world.hotelRepository.findById).toHaveBeenCalledWith(HOTEL_ID);
     });
 });
+
+describe("refund notifications (doc 13)", () => {
+    const REFUND_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+    function buildRefundEvent(status) {
+        return {
+            type: "REFUND_UPDATED",
+            refundId: REFUND_ID,
+            reservationId: RESERVATION_ID,
+            reservationRoomId: ROOM_ITEM_ID,
+            userId: CUSTOMER_ID,
+            amount: "440.00",
+            status,
+            occurredAt: OCCURRED_AT,
+        };
+    }
+
+    it("tells the customer that the refund was completed", async () => {
+        const world = createWorld();
+
+        const result = await world.service.dispatchEvent(
+            buildRefundEvent("COMPLETED"),
+            { jobId: JOB_ID },
+        );
+
+        expect(result).toEqual({ recipientCount: 1 });
+        const [notification] = readNotifications(world.notificationRepository);
+        expect(notification).toMatchObject({
+            userId: CUSTOMER_ID,
+            type: "REFUND_UPDATED",
+            title: "Reembolso concluído",
+            metadata: expect.objectContaining({
+                refundId: REFUND_ID,
+                reservationCode: "RSV-ABC123",
+            }),
+        });
+        expect(findEmail(world.emailQueue, CUSTOMER_ID)).toMatchObject({
+            template: "REFUND_UPDATED",
+            data: {
+                reservationId: RESERVATION_ID,
+                reservationCode: "RSV-ABC123",
+                amount: "440.00",
+                status: "COMPLETED",
+            },
+        });
+    });
+
+    it("alerts the customer and the administrators of a failed refund", async () => {
+        const world = createWorld();
+
+        const result = await world.service.dispatchEvent(
+            buildRefundEvent("FAILED"),
+            { jobId: JOB_ID },
+        );
+
+        expect(result).toEqual({ recipientCount: 3 });
+        expect(findEmail(world.emailQueue, ADMIN_ID)).toMatchObject({
+            template: "ADMIN_ALERT",
+            data: expect.objectContaining({
+                title: "Reembolso não concluído",
+                path: "/admin",
+            }),
+        });
+        expect(findEmail(world.emailQueue, CUSTOMER_ID).data.status).toBe(
+            "FAILED",
+        );
+    });
+
+    it("fails permanently when the reservation is gone", async () => {
+        const world = createWorld({ reservation: null });
+
+        await expect(
+            world.service.dispatchEvent(buildRefundEvent("COMPLETED"), {
+                jobId: JOB_ID,
+            }),
+        ).rejects.toBeInstanceOf(PermanentJobError);
+    });
+});

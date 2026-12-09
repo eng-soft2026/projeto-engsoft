@@ -40,14 +40,18 @@ function buildContext({ secretKey = SECRET_KEY } = {}) {
         retrieve: vi.fn(async () => INTENT),
         cancel: vi.fn(async () => ({ ...INTENT, status: "canceled" })),
     };
-    const createClient = vi.fn(() => ({ paymentIntents }));
+    const refunds = {
+        list: vi.fn(async () => ({ data: [] })),
+        create: vi.fn(async () => ({ id: "re_1", status: "succeeded" })),
+    };
+    const createClient = vi.fn(() => ({ paymentIntents, refunds }));
     const logger = { error: vi.fn() };
     const gateway = createStripeGateway({
         getConfig: () => ({ secretKey }),
         createClient,
         logger,
     });
-    return { gateway, paymentIntents, createClient, logger };
+    return { gateway, paymentIntents, refunds, createClient, logger };
 }
 
 describe("createStripeGateway", () => {
@@ -208,6 +212,76 @@ describe("createStripeGateway", () => {
         );
 
         expect(paymentIntents.retrieve).not.toHaveBeenCalled();
+    });
+
+    it("refunds an amount in cents keyed by the refund id", async () => {
+        const { gateway, refunds } = buildContext();
+
+        await expect(
+            gateway.refundPayment({
+                refundId: "refund-1",
+                intentId: "pi_1",
+                amount: "1100.00",
+            }),
+        ).resolves.toEqual({ id: "re_1", status: "succeeded" });
+
+        expect(refunds.list).toHaveBeenCalledWith({
+            payment_intent: "pi_1",
+            limit: 100,
+        });
+        expect(refunds.create).toHaveBeenCalledWith(
+            {
+                payment_intent: "pi_1",
+                amount: 110000,
+                metadata: { refundId: "refund-1" },
+            },
+            { idempotencyKey: "refund-refund-1" },
+        );
+    });
+
+    it("returns the refund Stripe already has for the refund id", async () => {
+        const { gateway, refunds } = buildContext();
+        refunds.list.mockResolvedValue({
+            data: [
+                { id: "re_other", status: "succeeded", metadata: {} },
+                {
+                    id: "re_9",
+                    status: "pending",
+                    metadata: { refundId: "refund-1" },
+                },
+            ],
+        });
+
+        await expect(
+            gateway.refundPayment({
+                refundId: "refund-1",
+                intentId: "pi_1",
+                amount: "1100.00",
+            }),
+        ).resolves.toEqual({ id: "re_9", status: "pending" });
+
+        expect(refunds.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["StripeInvalidRequestError", PaymentRefusedError],
+        ["StripeConnectionError", ServiceUnavailableError],
+    ])("translates %s on a refund", async (type, expected) => {
+        const { gateway, refunds, logger } = buildContext();
+        refunds.create.mockRejectedValue(buildStripeError(type, "some_code"));
+
+        await expect(
+            gateway.refundPayment({
+                refundId: "refund-1",
+                intentId: "pi_1",
+                amount: "1100.00",
+            }),
+        ).rejects.toBeInstanceOf(expected);
+
+        expect(logger.error).toHaveBeenCalledWith(
+            "Payment provider request failed",
+            { operation: "refund", errorType: type, errorCode: "some_code" },
+        );
     });
 
     it("configures the SDK with a timeout and retries", async () => {

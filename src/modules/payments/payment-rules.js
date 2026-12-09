@@ -117,3 +117,24 @@ export function listFullRefunds(payment, rooms) {
             amount: totalPrice,
         }));
 }
+
+function hasRoomRefund(payment, reservationRoomId) {
+    return payment.refunds.some(
+        (refund) => refund.reservationRoomId === reservationRoomId,
+    );
+}
+
+export function assignRoomRefunds(paidPayments, rooms) {
+    return rooms
+        .filter(({ amount }) => compareAmounts(amount, 0) > 0)
+        .flatMap(({ reservationRoomId, createdAt, amount }) => {
+            const payment = paidPayments.find(
+                (candidate) =>
+                    candidate.createdAt >= createdAt &&
+                    !hasRoomRefund(candidate, reservationRoomId),
+            );
+            return payment
+                ? [{ paymentId: payment.id, reservationRoomId, amount }]
+                : [];
+        });
+}
