@@ -1226,6 +1226,7 @@ REJECT_REPORT
 RELOCATE
 DEACTIVATE
 REACTIVATE
+REQUEUE
 ```
 
 Logs são imutáveis. `user_id` fica `NULL` quando o ator é o sistema (webhooks e jobs). `reason` é obrigatório nas ações administrativas (RN108). A conta de banco usada pela aplicação não deve possuir permissão de `UPDATE` ou `DELETE` em `AUDIT_LOG`.
@@ -1236,7 +1237,7 @@ Definições da implementação:
 id            CHAR(36) UUID
 user_id       CHAR(36) nullable, FK -> USER.id ON DELETE RESTRICT
 action        VARCHAR(50), uma das ações acima (lista aberta, constantes em src/constants/audit.js)
-entity_type   VARCHAR(50), HOTEL, USER, RESERVATION, REVIEW_REPORT ou PROMOTION
+entity_type   VARCHAR(50), HOTEL, USER, RESERVATION, REVIEW_REPORT, PROMOTION ou JOB_EXECUTION
 entity_id     CHAR(36)
 before_data   JSON nullable
 after_data    JSON nullable

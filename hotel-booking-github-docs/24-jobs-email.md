@@ -88,6 +88,7 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 - Ordem: grava o status, republica com confirmação do broker e só então faz o ack. Uma mensagem reentregue (`redelivered`) com retry ou DLQ já gravado só é republicada. Uma queda durante o handler executa a mesma tentativa de novo: os handlers devem ser idempotentes.
 - Falha de infraestrutura (MySQL ou broker) não consome tentativa: a mensagem volta para a fila após 5 s.
 - `sensitiveFields` (caminhos como `data.token`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
+- DLQ: só `ADMIN` lista os jobs com erro (`GET /api/admin/jobs`, de `JOB_EXECUTION`) e reenfileira um job `DEAD_LETTERED` com motivo e auditoria (`POST /api/admin/jobs/:id/requeue`, doc 10): mesmo `jobId`, `attempt = 1`, registro `PENDING` com `attempts = 0`. Job com payload mascarado não é reenfileirado. Além do worker, só esse reenfileiramento escreve em `JOB_EXECUTION`.
 - Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
 
 ### Jobs agendados

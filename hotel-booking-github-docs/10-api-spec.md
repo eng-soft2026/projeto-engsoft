@@ -121,6 +121,9 @@ FAVORITE_LIST_NOT_FOUND
 FAVORITE_LIST_ALREADY_EXISTS
 FAVORITE_ITEM_NOT_FOUND
 FAVORITE_ITEM_ALREADY_EXISTS
+JOB_NOT_FOUND
+JOB_NOT_DEAD_LETTERED
+JOB_NOT_REQUEUEABLE
 ```
 
 - `VALIDATION_ERROR`: entrada inválida (Zod). A `message` é a do primeiro problema encontrado. CPF com formato ou dígitos verificadores inválidos usa `INVALID_CPF`, e CNPJ, `INVALID_CNPJ`.
@@ -157,6 +160,9 @@ FAVORITE_ITEM_ALREADY_EXISTS
 - `FAVORITE_LIST_ALREADY_EXISTS`: o usuário já tem uma lista desse tipo com o mesmo nome. Responde `409`.
 - `FAVORITE_ITEM_NOT_FOUND`: o item não existe na lista. Responde `404`.
 - `FAVORITE_ITEM_ALREADY_EXISTS`: o hotel ou quarto já está na lista. Responde `409`.
+- `JOB_NOT_FOUND`: job inexistente em `JOB_EXECUTION`. Responde `404`.
+- `JOB_NOT_DEAD_LETTERED`: só job `DEAD_LETTERED` pode ser reenfileirado. Responde `409`.
+- `JOB_NOT_REQUEUEABLE`: o payload gravado tem campos mascarados (`sensitiveFields`, doc 24) e não pode ser republicado. Responde `409`.
 
 ## Status HTTP
 
@@ -456,6 +462,8 @@ PATCH /api/admin/reservations/:id
 GET /api/admin/review-reports
 POST /api/admin/review-reports/:id/accept
 POST /api/admin/review-reports/:id/reject
+GET /api/admin/jobs
+POST /api/admin/jobs/:id/requeue
 ```
 
 - `GET /api/admin/analytics` (só `ADMIN`, RF100): `from` e `to` opcionais em par (`AAAA-MM-DD`, início inclusivo e fim exclusivo, até 366 dias). O padrão é o mês corrente em `America/Sao_Paulo`. Retorna `data: { period, global, byHotel }`.
@@ -470,6 +478,8 @@ POST /api/admin/review-reports/:id/reject
 - `POST /api/admin/users/:id/deactivate` e `POST /api/admin/users/:id/reactivate`: apenas `ADMIN`. Corpo com `reason` (1 a 1000 caracteres, RN108). Mudam `is_active` e gravam o `AUDIT_LOG` (`DEACTIVATE`/`REACTIVATE`, entidade `USER`, `before_data`/`after_data` com `isActive`) na mesma transação; respondem `200` com o usuário atualizado (mesmos campos da lista). O desativado não autentica e sua sessão deixa de valer na próxima requisição (RN118). O administrador não desativa a si mesmo (`409 CANNOT_DEACTIVATE_SELF`); desativar quem já está inativo ou reativar quem já está ativo responde `409 INVALID_USER_STATUS`; usuário inexistente, `404 USER_NOT_FOUND`. Um administrador pode desativar outro.
 - `GET /api/admin/review-reports?status&page&pageSize`: só `ADMIN` (RF076, RN057). `status` de `REVIEW_REPORT` (padrão `PENDING`), paginada, mais antigas primeiro. Item: `{ id, reviewId, reason, status, createdAt, reviewedAt, reviewedByUserId, reportedBy { id, name }, review { id, overallScore, comment, isHidden, createdAt, hotel { id, name } } }`.
 - `POST /api/admin/review-reports/:id/accept` e `POST /api/admin/review-reports/:id/reject`: só `ADMIN`, corpo `{ reason }` (1 a 1000, RN108). Numa transação com a avaliação travada, só denúncia `PENDING` é resolvida (outra `409 REVIEW_REPORT_ALREADY_RESOLVED`; inexistente `404 REVIEW_REPORT_NOT_FOUND`). `accept` oculta a avaliação (`is_hidden`, nunca apaga) e marca `ACCEPTED` todas as denúncias pendentes dela; `reject` marca só esta `REJECTED` e mantém a avaliação. Grava `reviewed_by_user_id`, `reviewed_at` e `AUDIT_LOG` (entidade `REVIEW_REPORT`, `HIDE_REVIEW` ou `REJECT_REPORT`, motivo em `reason`). `REVIEWED` não é usado. Avaliação oculta sai das notas e leituras públicas. `200` com `data: { report }` no formato da lista.
+- `GET /api/admin/jobs?status=&type=&page=&pageSize=`: só `ADMIN` (DLQ, doc 15, doc 24), lê `JOB_EXECUTION`. `status` `failed` (`DEAD_LETTERED`, padrão) ou `retrying` (`RETRY_SCHEDULED`); `type` opcional, um nome de fila do doc 24. Ordem `createdAt` decrescente; paginação padrão. Item: `{ id, type, status, attempts, lastError, payload, referenceType, referenceId, correlationId, scheduledAt, executedAt, createdAt }` (`payload` com os `sensitiveFields` mascarados).
+- `POST /api/admin/jobs/:id/requeue`: só `ADMIN`, corpo `{ reason }` (1 a 1000, RN108). Só job `DEAD_LETTERED` (outro `409 JOB_NOT_DEAD_LETTERED`; inexistente `404 JOB_NOT_FOUND`; payload mascarado `409 JOB_NOT_REQUEUEABLE`). Numa transação, volta o registro para `PENDING` com `attempts = 0` e grava o `AUDIT_LOG` (`REQUEUE`, entidade `JOB_EXECUTION`, `before_data`/`after_data` com `type`, `status`, `attempts`); depois do commit publica o mesmo `jobId` e payload com `attempt = 1` (novo ciclo de 3 tentativas; handlers idempotentes pelo `jobId`). Broker recusou: o registro volta a `DEAD_LETTERED` e responde `503 SERVICE_UNAVAILABLE` (o `AUDIT_LOG` fica). A mensagem antiga continua em `X.dlq`. `200` com `data: { job }` no formato da lista.
 - `GET /api/admin/audit-logs?actor=&action=&entity=&entityId=&result=&requestId=&from=&to=&page=&pageSize=`: apenas `ADMIN` (doc 14, RN107), somente leitura. Filtros opcionais: `actor` (UUID do usuário), `action` e `entity` (catálogos do doc 25 §25), `entityId`, `result` (`SUCCESS`/`FAILURE`), `requestId`, `from`/`to` em `AAAA-MM-DD`, dias inclusivos em `America/Sao_Paulo`, cada um opcional, com `from <= to`. Ordem `createdAt` decrescente; paginação padrão. Cada item traz todas as colunas do `AUDIT_LOG` (`beforeData`, `afterData`, `reason`, `result`, `requestId`, `ipAddress`, `userAgent`, `createdAt`) e `actor { id, name, email }`, `null` quando o ator é o sistema. Filtro inválido, `400`.
 - `PATCH /api/admin/reservations/:id`: apenas `ADMIN` (RF107). Mesmo corpo, regras, efeitos e resposta do `PATCH /api/reservations/:id` (estadia ou só hóspedes, status `CONFIRMED`/`PARTIALLY_CANCELLED`, até 24 h antes do check-in, reembolso dos itens pagos e novo hold), para a reserva de qualquer cliente, mais `reason` obrigatório (1 a 1000 caracteres, RN108; ausente `400`). Grava o `AUDIT_LOG` (`UPDATE`, entidade `RESERVATION`) na mesma transação da alteração; falha no log desfaz a alteração (RN070). `before_data`/`after_data`: `status`, `checkIn`, `checkOut`, `totalAmount`, `roomIds` e `guestCount` dos itens ativos, sem dados pessoais dos hóspedes. Os itens antigos ficam com `cancelled_by_user_id` do administrador. Reserva inexistente, `404 RESERVATION_NOT_FOUND`.
 - As quatro ações de hotel são exclusivas do `ADMIN`, exigem corpo JSON com `reason` (1 a 1000 caracteres, RN108), gravam o `AUDIT_LOG` na mesma transação da mudança de status (RN070, RN122) e respondem `200` com o hotel atualizado. Um status de origem incompatível responde `409 INVALID_HOTEL_STATUS`.

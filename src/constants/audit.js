@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = Object.freeze({
     RELOCATE: "RELOCATE",
     DEACTIVATE: "DEACTIVATE",
     REACTIVATE: "REACTIVATE",
+    REQUEUE: "REQUEUE",
 });
 
 export const AUDIT_ENTITY_TYPES = Object.freeze({
@@ -25,6 +26,7 @@ export const AUDIT_ENTITY_TYPES = Object.freeze({
     RESERVATION: "RESERVATION",
     REVIEW_REPORT: "REVIEW_REPORT",
     PROMOTION: "PROMOTION",
+    JOB_EXECUTION: "JOB_EXECUTION",
 });
 
 export const AUDIT_REASON_MAX_LENGTH = 1000;

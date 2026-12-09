@@ -401,4 +401,28 @@ describe("createJobProcessor", () => {
 
         expect(context.readRow().lastError).toBe("x".repeat(1000));
     });
+
+    it("runs a job requeued by an administrator as a new attempt 1", async () => {
+        const context = buildContext({
+            row: buildRow({
+                status: "PENDING",
+                attempts: 0,
+                lastError: "Error: SMTP down",
+            }),
+        });
+        const message = buildMessage(buildEnvelope());
+
+        await context.process(message);
+
+        expect(context.handle).toHaveBeenCalledOnce();
+        expect(context.repository.markProcessing).toHaveBeenCalledWith(
+            JOB_ID,
+            1,
+        );
+        expect(context.readRow()).toMatchObject({
+            status: "COMPLETED",
+            attempts: 1,
+        });
+        expect(context.channel.ack).toHaveBeenCalledWith(message);
+    });
 });

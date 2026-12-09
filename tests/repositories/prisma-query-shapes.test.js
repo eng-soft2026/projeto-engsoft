@@ -1093,6 +1093,33 @@ const QUERIES = [
                 lastError: "Error: SMTP down",
             }),
     ],
+    [
+        "jobExecutions.listForAdmin",
+        () =>
+            jobExecutions.listForAdmin({
+                status: "DEAD_LETTERED",
+                type: "email.send",
+                skip: 0,
+                take: 20,
+            }),
+    ],
+    [
+        "jobExecutions.countForAdmin",
+        () => jobExecutions.countForAdmin({ status: "RETRY_SCHEDULED" }),
+    ],
+    ["jobExecutions.findForAdmin", () => jobExecutions.findForAdmin(ID)],
+    [
+        "jobExecutions.requeueIfDeadLettered",
+        () =>
+            jobExecutions.requeueIfDeadLettered(
+                ID,
+                new Date("2026-12-09T12:00:00.000Z"),
+            ),
+    ],
+    [
+        "jobExecutions.restoreDeadLettered",
+        () => jobExecutions.restoreDeadLettered(ID, 3),
+    ],
     ["reviewReports.hasReportBy", () => reviewReports.hasReportBy(ID, ID)],
     [
         "reviewReports.create",

@@ -1,6 +1,5 @@
+import { JOB_REDACTED_VALUE } from "../constants/job-execution.js";
 import { JOB_QUEUE_NAMES } from "../modules/jobs/job-queues.js";
-
-const MASKED_VALUE = "[REDACTED]";
 
 function assertValidHandler(handler) {
     if (!JOB_QUEUE_NAMES.includes(handler.type)) {
@@ -39,7 +38,7 @@ function maskPath(target, path) {
         typeof parent === "object" &&
         Object.hasOwn(parent, lastKey);
     if (canMask) {
-        parent[lastKey] = MASKED_VALUE;
+        parent[lastKey] = JOB_REDACTED_VALUE;
     }
 }
 

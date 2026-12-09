@@ -7,6 +7,8 @@ import * as adminHotelActionsBlock from "../../../src/app/api/admin/hotels/[id]/
 import * as adminHotelActionsRequestChanges from "../../../src/app/api/admin/hotels/[id]/request-changes/route.js";
 import * as adminHotelActionsUnblock from "../../../src/app/api/admin/hotels/[id]/unblock/route.js";
 import * as adminHotels from "../../../src/app/api/admin/hotels/route.js";
+import * as adminJobs from "../../../src/app/api/admin/jobs/route.js";
+import * as adminJobRequeue from "../../../src/app/api/admin/jobs/[id]/requeue/route.js";
 import * as adminReservation from "../../../src/app/api/admin/reservations/[id]/route.js";
 import * as adminReviewReports from "../../../src/app/api/admin/review-reports/route.js";
 import * as adminReviewReportAccept from "../../../src/app/api/admin/review-reports/[id]/accept/route.js";
@@ -106,6 +108,9 @@ vi.mock("../../../src/services/amenity-association-service.js", () => ({
 vi.mock("../../../src/services/admin-audit-log-service.js", () => ({
     adminAuditLogService: service,
 }));
+vi.mock("../../../src/services/admin-job-service.js", () => ({
+    adminJobService: service,
+}));
 vi.mock("../../../src/services/admin-review-report-service.js", () => ({
     adminReviewReportService: service,
 }));
@@ -194,6 +199,8 @@ const ROUTE_HANDLERS = new Map([
     ["/api/admin/hotels/:id/request-changes", adminHotelActionsRequestChanges],
     ["/api/admin/hotels/:id/unblock", adminHotelActionsUnblock],
     ["/api/admin/audit-logs", adminAuditLogs],
+    ["/api/admin/jobs", adminJobs],
+    ["/api/admin/jobs/:id/requeue", adminJobRequeue],
     ["/api/admin/reservations/:id", adminReservation],
     ["/api/admin/review-reports", adminReviewReports],
     ["/api/admin/review-reports/:id/accept", adminReviewReportAccept],
@@ -340,7 +347,7 @@ describe("HTTP authorization matrix", () => {
     });
 
     it("maps every protected matrix entry to an HTTP handler", () => {
-        expect(PROTECTED_ROUTES).toHaveLength(115);
+        expect(PROTECTED_ROUTES).toHaveLength(117);
         for (const entry of PROTECTED_ROUTES) {
             expect(getHandler(entry), routeKey(entry)).toEqual(
                 expect.any(Function),
