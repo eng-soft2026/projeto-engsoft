@@ -3,6 +3,7 @@ import {
     RESERVATION_STATUSES,
 } from "../constants/reservation-statuses.js";
 import { getPrisma } from "../lib/prisma.js";
+import { EXPIRABLE_STATUSES } from "../modules/reservations/expiration-rules.js";
 import {
     ENDED_STATUSES,
     RESERVATION_TABS,
@@ -129,6 +130,15 @@ const RESERVATION_CANCELLATION_FIELDS = Object.freeze({
             },
         },
         orderBy: { roomNumberSnapshot: "asc" },
+    },
+});
+
+const RESERVATION_EXPIRATION_FIELDS = Object.freeze({
+    id: true,
+    status: true,
+    holdExpiresAt: true,
+    rooms: {
+        select: { status: true, room: { select: { unitId: true } } },
     },
 });
 
@@ -347,6 +357,49 @@ export function createReservationRepository(getClient = getPrisma) {
 
         async lockForUpdate(id, client) {
             await client.$queryRaw`SELECT id FROM reservation WHERE id = ${id} FOR UPDATE`;
+        },
+
+        async listOverdueIds(now, limit, client = getClient()) {
+            const reservations = await client.reservation.findMany({
+                where: {
+                    status: { in: [...EXPIRABLE_STATUSES] },
+                    holdExpiresAt: { lte: now },
+                    rooms: {
+                        some: {
+                            status: RESERVATION_ROOM_STATUSES.PENDING_PAYMENT,
+                        },
+                    },
+                },
+                select: { id: true },
+                orderBy: [{ holdExpiresAt: "asc" }, { id: "asc" }],
+                take: limit,
+            });
+            return reservations.map(({ id }) => id);
+        },
+
+        findForExpiration(id, client = getClient()) {
+            return client.reservation.findUnique({
+                where: { id },
+                select: RESERVATION_EXPIRATION_FIELDS,
+            });
+        },
+
+        async cancelPendingRooms(
+            { reservationId, cancelledAt, reason },
+            client = getClient(),
+        ) {
+            const { count } = await client.reservationRoom.updateMany({
+                where: {
+                    reservationId,
+                    status: RESERVATION_ROOM_STATUSES.PENDING_PAYMENT,
+                },
+                data: {
+                    status: RESERVATION_ROOM_STATUSES.CANCELLED,
+                    cancelledAt,
+                    cancellationReason: reason,
+                },
+            });
+            return count;
         },
 
         findForPayment(id, client = getClient()) {
