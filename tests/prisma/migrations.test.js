@@ -975,6 +975,103 @@ describe("prisma migrations", () => {
         });
     });
 
+    describe("promotions (doc 25 §20, doc 23, RN091-098)", () => {
+        it("stores the discount, the offer and stay periods and the usage counters", () => {
+            const body = readTableBody("promotion");
+
+            expect(body).toContain("`created_by_user_id` CHAR(36) NOT NULL");
+            expect(body).toContain("`name` VARCHAR(150) NOT NULL");
+            expect(body).toContain(
+                "`discount_type` ENUM('PERCENTAGE', 'FIXED_AMOUNT') NOT NULL",
+            );
+            expect(body).toContain("`discount_value` DECIMAL(12, 2) NOT NULL");
+            for (const column of [
+                "valid_from",
+                "valid_until",
+                "stay_from",
+                "stay_until",
+            ]) {
+                expect(body).toContain(`\`${column}\` DATE NOT NULL`);
+            }
+            expect(body).toContain(
+                "`minimum_nights` SMALLINT UNSIGNED NOT NULL DEFAULT 1",
+            );
+            expect(body).toContain(
+                "`minimum_subtotal_amount` DECIMAL(12, 2) NULL",
+            );
+            expect(body).toContain("`usage_limit` INTEGER UNSIGNED NULL");
+            expect(body).toContain(
+                "`usage_count` INTEGER UNSIGNED NOT NULL DEFAULT 0",
+            );
+            expect(body).toContain("`is_active` BOOLEAN NOT NULL DEFAULT true");
+            expect(body).toContain(
+                "INDEX `promotion_is_active_valid_from_valid_until_idx`(`is_active`, `valid_from`, `valid_until`)",
+            );
+        });
+
+        it("keeps the CHECKs for the discount range, the periods, the minimums and the usage limit", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_discount_value_check` CHECK ((`discount_type` = 'PERCENTAGE' AND `discount_value` BETWEEN 1 AND 70) OR (`discount_type` = 'FIXED_AMOUNT' AND `discount_value` >= 1.00));",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_valid_period_check` CHECK (`valid_until` >= `valid_from`);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_stay_period_check` CHECK (`stay_until` >= `stay_from`);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_minimum_nights_check` CHECK (`minimum_nights` >= 1);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_minimum_subtotal_check` CHECK (`minimum_subtotal_amount` IS NULL OR `minimum_subtotal_amount` > 0);",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_usage_check` CHECK (`usage_limit` IS NULL OR (`usage_limit` >= 1 AND `usage_count` <= `usage_limit`));",
+            );
+        });
+
+        it.each([
+            ["promotion_hotel", "hotel_id", "hotel"],
+            ["promotion_unit", "unit_id", "hotel_unit"],
+            ["promotion_room_type", "room_type_id", "room_type"],
+            ["promotion_room", "room_id", "room"],
+        ])(
+            "links %s by a composite key with RESTRICT foreign keys",
+            (table, column, target) => {
+                const body = readTableBody(table);
+                const sql = readAllMigrationsSql();
+
+                expect(body).toContain("`promotion_id` CHAR(36) NOT NULL");
+                expect(body).toContain(`\`${column}\` CHAR(36) NOT NULL`);
+                expect(body).toContain(
+                    `PRIMARY KEY (\`promotion_id\`, \`${column}\`)`,
+                );
+                expect(body).toContain(
+                    `INDEX \`${table}_${column}_idx\`(\`${column}\`)`,
+                );
+                expect(sql).toContain(
+                    `ALTER TABLE \`${table}\` ADD CONSTRAINT \`${table}_promotion_id_fkey\` FOREIGN KEY (\`promotion_id\`) REFERENCES \`promotion\`(\`id\`) ON DELETE RESTRICT`,
+                );
+                expect(sql).toContain(
+                    `ALTER TABLE \`${table}\` ADD CONSTRAINT \`${table}_${column}_fkey\` FOREIGN KEY (\`${column}\`) REFERENCES \`${target}\`(\`id\`) ON DELETE RESTRICT`,
+                );
+            },
+        );
+
+        it("links the promotion creator and the reserved room snapshot with RESTRICT", () => {
+            const sql = readAllMigrationsSql();
+
+            expect(sql).toContain(
+                "ALTER TABLE `promotion` ADD CONSTRAINT `promotion_created_by_user_id_fkey` FOREIGN KEY (`created_by_user_id`) REFERENCES `user`(`id`) ON DELETE RESTRICT",
+            );
+            expect(sql).toContain(
+                "ALTER TABLE `reservation_room` ADD CONSTRAINT `reservation_room_promotion_id_fkey` FOREIGN KEY (`promotion_id`) REFERENCES `promotion`(`id`) ON DELETE RESTRICT",
+            );
+        });
+    });
+
     describe("daily_metric (doc 25 §24, doc 14)", () => {
         it("stores the day, the scope and the zeroed metrics", () => {
             const body = readTableBody("daily_metric");

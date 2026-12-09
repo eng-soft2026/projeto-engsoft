@@ -27,7 +27,7 @@ Topologia (`src/modules/jobs/topology.js`, declarada pelo publisher antes da pri
 
 Responsabilidades:
 
-- `reservation.expiration`: cancela reservas em `PENDING_PAYMENT` cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis);
+- `reservation.expiration`: cancela reservas não pagas cujo `hold_expires_at` passou (o hold em si expira por TTL no Redis): `PENDING_PAYMENT`, ou `PARTIALLY_CANCELLED` quando os quartos restantes ainda estão `PENDING_PAYMENT`. Reserva e quartos pendentes viram `CANCELLED` (motivo "Prazo de pagamento expirado.", sem autor), até 100 por job, uma transação por reserva com a linha travada e atualização condicional ao status: reserva confirmada antes não é tocada. Depois do commit invalida o cache de disponibilidade. Payload vazio;
 - `media.cleanup`: remove do Cloudinary uploads órfãos de cadastros que falharam;
 - `analytics.aggregate`: consolida `DAILY_METRIC` e reconstrói contadores do Redis a partir do MySQL.
 
@@ -85,6 +85,10 @@ O envelope é validado com Zod (`jobEnvelopeSchema` em `src/modules/jobs/job-pub
 - Falha de infraestrutura (MySQL ou broker) não consome tentativa: a mensagem volta para a fila após 5 s.
 - `sensitiveFields` (caminhos como `data.resetUrl`) são mascarados em `JOB_EXECUTION.payload`, mas seguem na mensagem, inclusive em `X.retry` e `X.dlq`.
 - Sem conexão, o worker reconecta com espera de 1 s até 30 s. Em `SIGTERM`/`SIGINT`, para de consumir e espera os jobs em andamento por até 30 s.
+
+### Jobs agendados
+
+O próprio worker publica os jobs periódicos declarados em `src/workers/job-schedules.js` (`{ type, intervalMs, shouldPublish }`), só quando `shouldPublish` encontra trabalho. `reservation.expiration`: verificação a cada 1 minuto. Com mais de um worker o job pode sair repetido, sem efeito, porque o handler é idempotente.
 
 ## Idempotência
 

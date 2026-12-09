@@ -184,6 +184,7 @@ model User {
     reviewedReports     ReviewReport[]       @relation("ReviewReportReviewer")
     favoriteHotelLists  FavoriteHotelList[]
     favoriteRoomLists   FavoriteRoomList[]
+    createdPromotions   Promotion[]
 
     @@map("user")
 }
@@ -225,6 +226,7 @@ model Hotel {
     roomTypes   RoomType[]
     images      HotelImage[]
     favorites   FavoriteHotelItem[]
+    promotions  PromotionHotel[]
     dailyMetrics DailyMetric[]
 
     @@index([status])
@@ -328,6 +330,7 @@ model HotelUnit {
     blocks  UnitBlock[]
     searchImpressions SearchImpression[]
     searchClicks      SearchClick[]
+    promotions        PromotionUnit[]
     dailyMetrics      DailyMetric[]
 
     @@map("hotel_unit")
@@ -418,6 +421,7 @@ model RoomType {
     amenities RoomTypeAmenity[]
     history RoomTypeHistory[]
     images  RoomTypeImage[]
+    promotions PromotionRoomType[]
     dailyMetrics DailyMetric[]
 
     @@index([hotelId])
@@ -458,6 +462,7 @@ model Room {
     blocks       RoomBlock[]
     reservations ReservationRoom[]
     favorites    FavoriteRoomItem[]
+    promotions   PromotionRoom[]
 
     @@unique([unitId, number])
     @@index([roomTypeId])
@@ -657,6 +662,7 @@ model ReservationRoom {
     reservation Reservation            @relation(fields: [reservationId], references: [id], onDelete: Restrict)
     room        Room                   @relation(fields: [roomId], references: [id], onDelete: Restrict)
     cancelledBy User?                  @relation(fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+    promotion   Promotion?             @relation(fields: [promotionId], references: [id], onDelete: Restrict)
     nights      ReservationRoomNight[]
     guests      Guest[]
     review      Review?
@@ -1013,6 +1019,88 @@ model JobExecution {
     @@index([status, scheduledAt])
     @@index([referenceType, referenceId])
     @@map("job_execution")
+}
+
+model Promotion {
+    id                    String       @id @default(uuid()) @db.Char(36)
+    createdByUserId       String       @map("created_by_user_id") @db.Char(36)
+    name                  String       @db.VarChar(150)
+    discountType          DiscountType @map("discount_type")
+    discountValue         Decimal      @map("discount_value") @db.Decimal(12, 2)
+    validFrom             DateTime     @map("valid_from") @db.Date
+    validUntil            DateTime     @map("valid_until") @db.Date
+    stayFrom              DateTime     @map("stay_from") @db.Date
+    stayUntil             DateTime     @map("stay_until") @db.Date
+    minimumNights         Int          @default(1) @map("minimum_nights") @db.UnsignedSmallInt
+    minimumSubtotalAmount Decimal?     @map("minimum_subtotal_amount") @db.Decimal(12, 2)
+    usageLimit            Int?         @map("usage_limit") @db.UnsignedInt
+    usageCount            Int          @default(0) @map("usage_count") @db.UnsignedInt
+    isActive              Boolean      @default(true) @map("is_active")
+    createdAt             DateTime     @default(now()) @map("created_at")
+    updatedAt             DateTime     @updatedAt @map("updated_at")
+
+    createdBy        User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+    hotels           PromotionHotel[]
+    units            PromotionUnit[]
+    roomTypes        PromotionRoomType[]
+    rooms            PromotionRoom[]
+    reservationRooms ReservationRoom[]
+
+    @@index([createdByUserId])
+    @@index([isActive, validFrom, validUntil])
+    @@map("promotion")
+}
+
+model PromotionHotel {
+    promotionId String   @map("promotion_id") @db.Char(36)
+    hotelId     String   @map("hotel_id") @db.Char(36)
+    createdAt   DateTime @default(now()) @map("created_at")
+
+    promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+    hotel     Hotel @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+
+    @@id([promotionId, hotelId])
+    @@index([hotelId])
+    @@map("promotion_hotel")
+}
+
+model PromotionUnit {
+    promotionId String   @map("promotion_id") @db.Char(36)
+    unitId      String   @map("unit_id") @db.Char(36)
+    createdAt   DateTime @default(now()) @map("created_at")
+
+    promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+    unit      HotelUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+    @@id([promotionId, unitId])
+    @@index([unitId])
+    @@map("promotion_unit")
+}
+
+model PromotionRoomType {
+    promotionId String   @map("promotion_id") @db.Char(36)
+    roomTypeId  String   @map("room_type_id") @db.Char(36)
+    createdAt   DateTime @default(now()) @map("created_at")
+
+    promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+    roomType  RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+    @@id([promotionId, roomTypeId])
+    @@index([roomTypeId])
+    @@map("promotion_room_type")
+}
+
+model PromotionRoom {
+    promotionId String   @map("promotion_id") @db.Char(36)
+    roomId      String   @map("room_id") @db.Char(36)
+    createdAt   DateTime @default(now()) @map("created_at")
+
+    promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+    room      Room @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+    @@id([promotionId, roomId])
+    @@index([roomId])
+    @@map("promotion_room")
 }
 
 model DailyMetric {
