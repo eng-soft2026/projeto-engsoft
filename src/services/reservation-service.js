@@ -1,4 +1,5 @@
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from "../constants/audit.js";
+import { PAYMENT_METHODS } from "../constants/payment.js";
 import { RESERVATION } from "../constants/reservation.js";
 import { RESERVATION_HOLD } from "../constants/reservation-hold.js";
 import {
@@ -27,6 +28,7 @@ import {
     normalizeAuditReason,
 } from "../modules/audit/audit-logger.js";
 import { availabilityCache as defaultAvailabilityCache } from "../modules/availability/availability-cache.js";
+import { getMaxInstallments } from "../modules/payments/payment-rules.js";
 import {
     canManageHotel,
     canViewHotel,
@@ -146,6 +148,10 @@ export function toPublicReservation(reservation) {
             ...toMoney(reservation),
             totalAmount: toDecimalString(reservation.totalAmount),
         },
+        maxInstallments: getMaxInstallments({
+            method: PAYMENT_METHODS.CREDIT_CARD,
+            grossAmount: reservation.grossAmount,
+        }),
         rooms: reservation.rooms.map(toPublicRoom),
         createdAt: reservation.createdAt.toISOString(),
     };

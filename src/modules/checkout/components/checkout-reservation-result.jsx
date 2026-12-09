@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Card, CardTitle } from "../../../components/ui/card.jsx";
 import { useHoldCountdown } from "../../../hooks/use-hold-countdown.js";
 import { formatCalendarDate } from "../../../utils/calendar-date.js";
+import { PaymentPanel } from "../../payments/components/payment-panel.jsx";
 import { formatPrice } from "../../room-types/room-type-labels.js";
 import { SEARCH_PATH } from "../../search/search-href.js";
 import { HOLD_EXPIRED_MESSAGE } from "../checkout-messages.js";
@@ -39,15 +40,18 @@ function ExpiredHold() {
     );
 }
 
-function HeldPayment({ expiresAt, totals }) {
-    const { remainingMs, phase, isExpired } = useHoldCountdown(expiresAt);
+function HeldPayment({ reservation }) {
+    const { remainingMs, phase, isExpired } = useHoldCountdown(
+        reservation.holdExpiresAt,
+    );
     if (isExpired) {
         return <ExpiredHold />;
     }
     return (
         <>
             <HoldCountdown remainingMs={remainingMs} phase={phase} />
-            <TotalToPay totals={totals} />
+            <TotalToPay totals={reservation.totals} />
+            <PaymentPanel reservation={reservation} />
         </>
     );
 }
@@ -78,10 +82,7 @@ export function CheckoutReservationResult({ reservation }) {
                 ))}
             </ul>
             {reservation.holdExpiresAt ? (
-                <HeldPayment
-                    expiresAt={reservation.holdExpiresAt}
-                    totals={reservation.totals}
-                />
+                <HeldPayment reservation={reservation} />
             ) : (
                 <TotalToPay totals={reservation.totals} />
             )}

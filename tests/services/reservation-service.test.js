@@ -3,7 +3,10 @@ import { Decimal } from "../../src/generated/prisma/internal/prismaNamespace.ts"
 import { ConflictError, ERROR_CODES } from "../../src/lib/errors.js";
 import { RESERVATION_EVENT_TYPES } from "../../src/modules/reservations/reservation-events.js";
 import { createPricingService } from "../../src/services/pricing-service.js";
-import { createReservationService } from "../../src/services/reservation-service.js";
+import {
+    createReservationService,
+    toPublicReservation,
+} from "../../src/services/reservation-service.js";
 import { buildGuest } from "../helpers/factories/guest-factory.js";
 import { createFakeClock } from "../helpers/factories/fake-clock.js";
 
@@ -2325,4 +2328,37 @@ describe("ReservationService stay outcomes (no-show, completed)", () => {
         expect(error.code).toBe(ERROR_CODES.RESERVATION_NOT_FOUND);
         expect(reservationRepository.updateRoomsStatus).not.toHaveBeenCalled();
     });
+});
+
+describe("toPublicReservation", () => {
+    function buildRecord(grossAmount) {
+        return {
+            id: "reservation-1",
+            code: "ABCD2345",
+            status: "PENDING_PAYMENT",
+            checkIn: new Date("2026-12-10T00:00:00.000Z"),
+            checkOut: new Date("2026-12-12T00:00:00.000Z"),
+            holdExpiresAt: new Date(NOW),
+            subtotalAmount: new Decimal(grossAmount),
+            discountAmount: new Decimal("0"),
+            grossAmount: new Decimal(grossAmount),
+            serviceFee: new Decimal("150.00"),
+            platformCommission: new Decimal("150.00"),
+            totalAmount: new Decimal(grossAmount).plus("150.00"),
+            rooms: [],
+            createdAt: new Date(NOW),
+        };
+    }
+
+    it.each([
+        ["1500.00", 1],
+        ["1500.01", 12],
+    ])(
+        "informs the credit card installments for a gross of %s",
+        (grossAmount, expected) => {
+            expect(
+                toPublicReservation(buildRecord(grossAmount)).maxInstallments,
+            ).toBe(expected);
+        },
+    );
 });

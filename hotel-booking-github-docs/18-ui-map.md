@@ -17,7 +17,7 @@
 ### Autenticadas
 
 - Checkout / reserva (`/checkout`: lê o carrinho do navegador; resumo por quarto e total calculados no servidor; quartos que deixaram de estar disponíveis aparecem marcados e precisam ser removidos; hóspedes por quarto com CPF e capacidade; ao confirmar cria o hold e a reserva, e `ROOM_NOT_AVAILABLE` volta ao carrinho com aviso; depois mostra a contagem do hold pelo `holdExpiresAt` do servidor (aviso aos 2 min; expirado esconde o total e leva de volta à busca); link "Carrinho" no menu do cliente)
-- Pagamento
+- Pagamento (no `/checkout`, abaixo da contagem do hold, depois de criada a reserva: forma de pagamento (crédito, débito, PIX) e parcelas só no crédito até o `maxInstallments` da reserva; `POST /api/payments/create-intent` e Stripe Payment Element (`@stripe/stripe-js`, chave `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` só `pk_test_`), dados do cartão só no Stripe; recusa mostra a mensagem e mantém a contagem; "Pagamento confirmado" só quando `GET /api/reservations/:id` responde `CONFIRMED` (webhook))
 - Confirmação
 - Minhas reservas
 - Detalhe da reserva
