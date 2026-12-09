@@ -577,6 +577,13 @@ export const ROUTE_ACCESS_TABLE = Object.freeze(
                 "Only the customer who owns the reservation may pay it; others get 404.",
         },
         {
+            path: "/api/payments/webhook",
+            method: "POST",
+            access: "public",
+            resourceAccess:
+                "Only requests signed by Stripe (webhook secret); others get 400.",
+        },
+        {
             path: "/api/reservation-holds",
             method: "POST",
             access: "roles",

@@ -109,6 +109,7 @@ Administrador possui acesso global.
 - validar webhook;
 - idempotência;
 - nunca confirmar pagamento apenas pelo front-end;
+- webhook: assinatura conferida com `STRIPE_WEBHOOK_SECRET` (em desenvolvimento, `stripe listen --forward-to localhost:3000/api/payments/webhook`); `STRIPE_WEBHOOK_EVENT.payload` guarda só um resumo (ids, status, valor, código do erro), sem `client_secret` nem dados do pagador;
 - `STRIPE_SECRET_KEY` só em modo de teste (`sk_test_` ou `rk_test_`): qualquer outra chave é recusada e o pagamento responde `503`;
 - a chave de idempotência do PaymentIntent é o `id` do `PAYMENT` (uma por tentativa); o `clientSecret` só vai na resposta ao dono da reserva, nunca no banco nem no log.
 
