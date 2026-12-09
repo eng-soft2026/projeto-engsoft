@@ -92,9 +92,10 @@ describe("buildManagerAnalyticsCharts", () => {
     });
 
     it("returns an empty chart set when the selected period has no data", () => {
-        expect(
-            buildManagerAnalyticsCharts(analytics([])),
-        ).toEqual({ hasData: false, charts: [] });
+        expect(buildManagerAnalyticsCharts(analytics([]))).toEqual({
+            hasData: false,
+            charts: [],
+        });
     });
 
     it("returns an empty chart set when analytics is absent", () => {

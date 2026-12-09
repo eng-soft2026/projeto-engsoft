@@ -120,7 +120,9 @@ function buildDailyAnalytics({ period, roomItems, soldNights, units }) {
     }
 
     const dates = listPeriodDates(period);
-    const entries = new Map(dates.map((date) => [date, createDailyEntry(date)]));
+    const entries = new Map(
+        dates.map((date) => [date, createDailyEntry(date)]),
+    );
 
     for (const item of roomItems) {
         const date = dateToCalendarDate(item.reservation.checkIn);
@@ -338,15 +340,9 @@ export function createManagerDashboardService({
                     checkOut: calendarDateToDate(period.to),
                 };
                 const [roomItems, soldNights, units] = await Promise.all([
-                    managerDashboardRepository.listAnalyticsRooms(
-                        scope,
-                        range,
-                    ),
+                    managerDashboardRepository.listAnalyticsRooms(scope, range),
                     managerDashboardRepository.listSoldNights(scope, range),
-                    managerDashboardRepository.findUnitCapacities(
-                        scope,
-                        range,
-                    ),
+                    managerDashboardRepository.findUnitCapacities(scope, range),
                 ]);
                 return {
                     ...cached.dashboard,

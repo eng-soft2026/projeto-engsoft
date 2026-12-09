@@ -155,9 +155,7 @@ export function formatManagerAnalyticsAxisTick(value, chartKind) {
         const minorUnits = Math.trunc(Number(value));
         const sign = minorUnits < 0 ? "-" : "";
         const digits = String(Math.abs(minorUnits)).padStart(3, "0");
-        return formatPrice(
-            `${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`,
-        );
+        return formatPrice(`${sign}${digits.slice(0, -2)}.${digits.slice(-2)}`);
     }
     if (chartKind === "rate") {
         return `${String(value).replace(".", ",")}%`;

@@ -123,7 +123,9 @@ function AnalyticsTimeSeriesChart({ chart }) {
                             stroke={
                                 chart.key === "cancellations"
                                     ? "var(--color-danger)"
-                                    : SERIES_COLORS[index % SERIES_COLORS.length]
+                                    : SERIES_COLORS[
+                                          index % SERIES_COLORS.length
+                                      ]
                             }
                             strokeWidth={2}
                             dot={false}

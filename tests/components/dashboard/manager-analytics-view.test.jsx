@@ -4,9 +4,7 @@ import { ManagerAnalyticsView } from "../../../src/modules/dashboard/components/
 
 vi.mock("recharts", () => ({
     Line: () => null,
-    LineChart: ({ children }) => (
-        <div data-testid="line-chart">{children}</div>
-    ),
+    LineChart: ({ children }) => <div data-testid="line-chart">{children}</div>,
     CartesianGrid: () => null,
     ResponsiveContainer: ({ children }) => <div>{children}</div>,
     Tooltip: () => null,
